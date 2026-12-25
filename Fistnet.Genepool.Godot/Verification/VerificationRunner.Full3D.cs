@@ -11,9 +11,9 @@ public partial class VerificationRunner
 {
     private static readonly Full3DPreset[] Full3DPresets = { Full3DPreset.Fit, Full3DPreset.Oblique, Full3DPreset.Side };
 
-    /// <summary>The middle of the board at every preset.</summary>
+    /// <summary>The middle of the board, and its front edge seen from the side.</summary>
     private static readonly (Full3DPreset Preset, float X, float Y)[] Full3DPickingPoses =
-        { (Full3DPreset.Fit, 50, 50), (Full3DPreset.Oblique, 50, 50), (Full3DPreset.Side, 50, 50) };
+        { (Full3DPreset.Fit, 50, 50), (Full3DPreset.Oblique, 50, 50), (Full3DPreset.Side, 50, 50), (Full3DPreset.Side, 20, 99) };
 
     private async Task Full3DChecks()
     {
@@ -387,7 +387,7 @@ public partial class VerificationRunner
                     if (expected.PassedGap) gaps++;
                     if (expected.Ground == (expected.Organism ?? expected.Ground)) groundRight++;
                 }
-                Check($"picking agrees with the projected drawn triangles: population {population}, {preset} at {x},{y}", wrong <= 1 &&
+                Check($"picking agrees with the projected drawn triangles: population {population}, {preset} at {x},{y}", wrong == 0 &&
                     // Separate far bodies stay within their own cell on screen in the steep whole-board view.
                     (covering > 0 && gaps > 0 || population < 10_000 && preset == Full3DPreset.Fit),
                     $"samples={samples}; wrong={wrong}; organism covers another cell={covering}; seen through a gap={gaps}; " +
@@ -595,7 +595,7 @@ public partial class VerificationRunner
             Color soil = AveragePatch(lit, view.BoardCamera.UnprojectPosition(new Vector3(47.5f, 0, 49.5f)), 3);
             Color food = BoardView3D.FoodColor(main.DisplayedFrame!.Cells[4947].Food);
             measurements.Add(new { kind = "full3d_colour", lit = detail.Trim(), soilSeen = soil.ToHtml(false), soilSource = food.ToHtml(false) });
-            Check("lit bodies stay close to their DNA colour", worst <= .30, $"largest channel error={worst:0.000}; {detail}");
+            Check("lit bodies stay close to their DNA colour", worst <= .20, $"largest channel error={worst:0.000}; {detail}");
             Check("the food ground keeps its exact colour", ColorDistance(soil, food) < .03f, $"seen={soil.ToHtml(false)}; source={food.ToHtml(false)}");
         }
     }
