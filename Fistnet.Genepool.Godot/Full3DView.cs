@@ -42,6 +42,9 @@ public partial class Full3DView : global::Godot.Control
     public long SubmittedTriangleCount { get; private set; }
     public int DrawnBatchCount { get; private set; }
     public double LastUploadMilliseconds { get; private set; }
+    /// <summary>Running totals, so checks and benchmarks can see how often and how long a drawn frame uploads.</summary>
+    public int UploadCount { get; private set; }
+    public double TotalUploadMilliseconds { get; private set; }
     public BoardLayer Layer
     {
         get => layer;
@@ -170,6 +173,7 @@ public partial class Full3DView : global::Godot.Control
         }
         overlay?.QueueRedraw();
         LastUploadMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        UploadCount++; TotalUploadMilliseconds += LastUploadMilliseconds;
     }
 
     private void UploadGround(ViewFrame shown)

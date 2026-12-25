@@ -671,14 +671,15 @@ public partial class VerificationRunner
         const double warmupSeconds = 3, sampleSeconds = 7, snapshotHz = 10;
         const long firstSampleSlot = 30, lastReplaySlot = 99; const int expectedSampleSnapshots = 70;
         static int CountSampleSlots(long first, long last) => (int)Math.Max(0, Math.Min(last, lastReplaySlot) - Math.Max(first, firstSampleSlot) + 1);
-        foreach (var (population, preset) in new[] { (0, Full3DPreset.Fit), (1000, Full3DPreset.Fit), (10_000, Full3DPreset.Fit),
-            (0, Full3DPreset.Oblique), (1000, Full3DPreset.Oblique), (10_000, Full3DPreset.Oblique), (10_000, Full3DPreset.Side) })
+        foreach (var (population, preset, moving) in new[] { (0, Full3DPreset.Fit, false), (1000, Full3DPreset.Fit, false), (10_000, Full3DPreset.Fit, false),
+            (0, Full3DPreset.Oblique, false), (1000, Full3DPreset.Oblique, false), (10_000, Full3DPreset.Oblique, false), (10_000, Full3DPreset.Side, false),
+            (10_000, Full3DPreset.Oblique, true) })
         {
             ViewFrame fixture = Full3DFixture(population, 800 + population + (int)preset);
             main.DisplayFrame(fixture, true); main.FullView.SetPreset(preset);
             var intervals = new List<double>(700); var uploads = new List<double>(100);
             long started = Stopwatch.GetTimestamp(), previous = started, ended = started, nextReplaySlot = 1; long? sampleStarted = null;
-            int replayed = 0, skipped = 0;
+            int replayed = 0, skipped = 0, step = 0, uploadsBefore = main.FullView.UploadCount, mostUploads = 0; double spentBefore = main.FullView.TotalUploadMilliseconds;
             GD.Print($"FULL3D_BENCHMARK population={population} preset={preset}: warmup3s sample7s replay10Hz");
             while (true)
             {
@@ -686,18 +687,22 @@ public partial class VerificationRunner
                 long now = Stopwatch.GetTimestamp(); double elapsed = (now - started) / (double)Stopwatch.Frequency;
                 if (elapsed >= warmupSeconds) { sampleStarted ??= previous; intervals.Add((now - previous) * 1000d / Stopwatch.Frequency); ended = now; }
                 previous = now;
+                int frameUploads = main.FullView.UploadCount - uploadsBefore; double spent = main.FullView.TotalUploadMilliseconds - spentBefore;
+                uploadsBefore += frameUploads; spentBefore += spent;
+                if (elapsed >= warmupSeconds && frameUploads > 0) { uploads.Add(spent); mostUploads = Math.Max(mostUploads, frameUploads); }
                 if (elapsed >= warmupSeconds + sampleSeconds) { skipped += CountSampleSlots(nextReplaySlot, lastReplaySlot); break; }
+                if (moving) MoveFull3DCamera(main.FullView, step++);
                 long dueSlot = Math.Min((long)Math.Floor(elapsed * snapshotHz), lastReplaySlot);
                 if (dueSlot < nextReplaySlot) continue;
                 skipped += CountSampleSlots(nextReplaySlot, dueSlot - 1);
                 main.DisplayFrame(fixture with { Season = fixture.Season + (int)dueSlot }, false);
-                if (dueSlot >= firstSampleSlot) { replayed++; uploads.Add(main.FullView.LastUploadMilliseconds); }
+                if (dueSlot >= firstSampleSlot) replayed++;
                 nextReplaySlot = dueSlot + 1;
             }
             intervals.Sort(); uploads.Sort();
             double seconds = sampleStarted.HasValue ? (ended - sampleStarted.Value) / (double)Stopwatch.Frequency : 0;
             double p95 = intervals.Count > 0 ? intervals[(int)Math.Ceiling(intervals.Count * .95) - 1] : double.PositiveInfinity;
-            var result = new { kind = "full3d_renderer", population, preset = preset.ToString(), width = GetTree().Root.Size.X, height = GetTree().Root.Size.Y,
+            var result = new { kind = "full3d_renderer", population, preset = preset.ToString(), movingCamera = moving, uploadsPerFrameAtMost = mostUploads, framesWithUpload = uploads.Count, width = GetTree().Root.Size.X, height = GetTree().Root.Size.Y,
                 drawnOrganisms = main.FullView.OrganismInstanceCount, lowBodies = main.FullView.LowBodyCount, middleBodies = main.FullView.MiddleBodyCount,
                 nearBodies = main.FullView.NearBodyCount, organs = main.FullView.OrganInstanceCount, triangles = main.FullView.SubmittedTriangleCount,
                 batches = main.FullView.DrawnBatchCount, frames = intervals.Count, averageFps = seconds > 0 ? intervals.Count / seconds : 0,
@@ -706,10 +711,20 @@ public partial class VerificationRunner
                 sampleSnapshotsReplayed = replayed, sampleSnapshotsSkipped = skipped, simulationCalculationIncluded = false,
                 notes = "Frame rate capped at 60. Main-loop intervals, not hardware presentation timings." };
             measurements.Add(result); GD.Print(JsonSerializer.Serialize(result));
-            string label = $"population {population} {preset}";
+            string label = $"population {population} {preset}{(moving ? " moving camera" : "")}";
             Check("Full 3D benchmark sample coverage " + label, intervals.Count > 0 && seconds >= sampleSeconds, $"{seconds:0.000}s", false);
             Check("Full 3D benchmark replay coverage " + label, replayed == expectedSampleSnapshots && skipped == 0, $"{replayed}/{expectedSampleSnapshots}; skipped {skipped}", false);
             Check("Full 3D benchmark frame budget " + label, p95 <= 33.3, $"p95 {p95:0.00}ms", false);
         }
+    }
+
+    /// <summary>One frame of dragging and wheeling at once, through the real input path. It circles, so the view stays over the board.</summary>
+    private static void MoveFull3DCamera(Full3DView view, int step)
+    {
+        Vector2 at = view.Size * new Vector2(.5f, .55f), to = at + new Vector2(MathF.Cos(step * .1f), MathF.Sin(step * .1f)) * 6;
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = true, Position = at });
+        view._GuiInput(new InputEventMouseMotion { Position = to, Relative = to - at, ButtonMask = MouseButtonMask.Middle });
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = false, Position = to });
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = step / 3 % 2 == 0 ? MouseButton.WheelDown : MouseButton.WheelUp, Pressed = true, Position = to });
     }
 }
