@@ -8,13 +8,15 @@ public partial class Full3DView
 {
     private const float FieldOfViewDegrees = 35;
     /// <summary>Tallest body without organs, for the two distant tiers.</summary>
-    private const float BodyHeight = .20f;
+    private const float BodyHeight = .16f;
     private Full3DPreset preset;
     private float elevation = Mathf.DegToRad(55), distance = 100;
     private bool fitted = true, dragging;
     private Vector2 focus = new(50, 50);
     private Vector2? dragAnchor;
     private Vector2I lastViewportSize;
+    private (Vector2 Size, Vector2 Board, float Elevation)? wholeBoardKey;
+    private (float Distance, Vector2 Focus) wholeBoard;
     // Native camera planes, normals outward. They are the only source of visibility and the minimap outline.
     private Plane[] frustum = System.Array.Empty<Plane>();
     private Vector3 cameraPosition, cameraForward = Vector3.Forward;
@@ -38,21 +40,39 @@ public partial class Full3DView
     /// <summary>Close enough to inspect one organism, but always above the tallest tissue.</summary>
     private float MinimumDistance => Math.Max(3.2f, (Full3DShapes.MaximumHeight + .25f) / MathF.Sin(elevation));
 
-    private float FitDistance()
+    /// <summary>The closest camera that shows the whole board, and the ground point it looks at to centre it.</summary>
+    private (float Distance, Vector2 Focus) WholeBoard()
     {
-        Vector2 half = BoardSize / 2;
-        float margin = 14, focal = FocalPixels;
+        var key = (Size, BoardSize, elevation);
+        if (wholeBoardKey == key) return wholeBoard;
+        const float margin = 14;
+        float focal = FocalPixels, sin = MathF.Sin(elevation), cos = MathF.Cos(elevation);
         float usableX = Math.Max(1, Size.X / 2 - margin), usableY = Math.Max(1, Size.Y / 2 - margin);
-        float sin = MathF.Sin(elevation), cos = MathF.Cos(elevation), result = MinimumDistance;
-        foreach (float z in new[] { -half.Y, half.Y })
+        Vector2 half = BoardSize / 2;
+        // Screen height of a ground point z cells in front of the focus; perspective puts the middle of the board above it.
+        float Row(float z, float away) => z * sin * focal / Math.Max(.01f, away - z * cos);
+        float Shift(float away)
         {
-            float depth = z * cos;
-            result = Math.Max(result, depth + half.X * focal / usableX);
-            result = Math.Max(result, depth + MathF.Abs(z) * sin * focal / usableY);
+            float low = -half.Y, high = half.Y;
+            for (int i = 0; i < 30; i++)
+            {
+                float middle = (low + high) / 2;
+                if (Row(half.Y - middle, away) + Row(-half.Y - middle, away) > 0) low = middle; else high = middle;
+            }
+            return (low + high) / 2;
         }
-        return result;
+        float near = MinimumDistance, far = 20 * (half.X + half.Y) + MinimumDistance;
+        for (int i = 0; i < 40; i++)
+        {
+            float away = (near + far) / 2, shift = Shift(away), depth = away - (half.Y - shift) * cos;
+            bool fits = depth > .1f && Row(half.Y - shift, away) <= usableY && half.X * focal / depth <= usableX;
+            if (fits) far = away; else near = away;
+        }
+        wholeBoardKey = key;
+        return wholeBoard = (far, half + new Vector2(0, Shift(far)));
     }
 
+    private float FitDistance() => WholeBoard().Distance;
     public void SetPreset(Full3DPreset value)
     {
         if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
@@ -121,7 +141,7 @@ public partial class Full3DView
         if (camera == null || viewport == null || !IsVisibleInTree()) return;
         Vector2 board = BoardSize;
         float fit = FitDistance();
-        if (fitted) { distance = fit; focus = board / 2; }
+        if (fitted) (distance, focus) = WholeBoard();
         distance = Math.Clamp(distance, MinimumDistance, Math.Max(MinimumDistance, fit));
         focus = new Vector2(Math.Clamp(focus.X, 0, board.X), Math.Clamp(focus.Y, 0, board.Y));
         float sin = MathF.Sin(elevation), cos = MathF.Cos(elevation);

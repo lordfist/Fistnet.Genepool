@@ -156,7 +156,7 @@ public partial class VerificationRunner
             Vector2 low = Vector2.Inf, high = -Vector2.Inf; bool behind = false;
             for (int corner = 0; corner < 8; corner++)
             {
-                Vector3 point = center + new Vector3((corner & 1) == 0 ? -.64f : .64f, (corner & 2) == 0 ? 0 : .66f, (corner & 4) == 0 ? -.64f : .64f);
+                Vector3 point = center + new Vector3((corner & 1) == 0 ? -.78f : .78f, (corner & 2) == 0 ? 0 : .62f, (corner & 4) == 0 ? -.78f : .78f);
                 if (view.BoardCamera.IsPositionBehind(point)) { behind = true; break; }
                 Vector2 pixel = view.BoardCamera.UnprojectPosition(point); low = low.Min(pixel); high = high.Max(pixel);
             }
@@ -274,7 +274,7 @@ public partial class VerificationRunner
         {
             view.SetPreset(preset); view.CenterOn(50, 50); await Frames(2);
             Vector2 Local(Vector3 point) => view.BoardCamera.UnprojectPosition(point) * view.Size / (Vector2)view.BoardViewport.Size;
-            Check($"picking a body centre: {preset}", view.CellAt(Local(new Vector3(50.5f, .12f, 50.5f))) == (50, 50));
+            Check($"picking a body centre: {preset}", view.CellAt(Local(new Vector3(50.5f, .08f, 50.5f))) == (50, 50));
             Check($"picking an empty cell: {preset}", view.CellAt(Local(new Vector3(52.5f, 0, 50.5f))) == (52, 50));
             Check($"picking outside the view: {preset}", view.CellAt(new Vector2(-1, 20)) == null && view.CellAt(view.Size + Vector2.One) == null);
             if (preset == Full3DPreset.Fit) continue;
@@ -313,9 +313,9 @@ public partial class VerificationRunner
                     if (expected.Ground == (expected.Organism ?? expected.Ground)) groundRight++;
                 }
                 // A ray exactly along a shared triangle edge may differ in the last float digit.
-                Check($"picking agrees with the projected drawn triangles: population {population}, {preset}", wrong <= 1 && gaps > 0 &&
-                    // Separate far bodies are too low to cover a neighbouring cell from the steep whole-board view.
-                    (covering > 0 || population < 10_000 && preset == Full3DPreset.Fit),
+                Check($"picking agrees with the projected drawn triangles: population {population}, {preset}", wrong <= 1 &&
+                    // Separate far bodies stay within their own cell on screen in the steep whole-board view.
+                    (covering > 0 && gaps > 0 || population < 10_000 && preset == Full3DPreset.Fit),
                     $"samples={samples}; wrong={wrong}; organism covers another cell={covering}; seen through a gap={gaps}; " +
                     $"a ground-only picker would get {samples - groundRight} wrong{first}");
             }
@@ -405,7 +405,8 @@ public partial class VerificationRunner
         Check("zooming above the horizon and to the limit keeps the camera above all tissue", view.BoardCamera.Position.IsFinite() &&
             view.BoardCamera.Position.Y > Full3DShapes.MaximumHeight + .2f, view.BoardCamera.Position.ToString());
         view.ZoomBy(.00001f); await Frames(1);
-        Check("zooming out ends at the whole board", Math.Abs(view.Zoom - 1) < .001f && view.Focus == new Vector2(50, 50));
+        Check("zooming out ends at the whole board", Math.Abs(view.Zoom - 1) < .001f && new[] { Vector3.Zero, new Vector3(100, 0, 0),
+            new Vector3(100, 0, 100), new Vector3(0, 0, 100) }.All(corner => InNativeImage(view, corner)));
     }
 
     private async Task Full3DSelectionChecks()
@@ -552,7 +553,7 @@ public partial class VerificationRunner
                 offenders++; if (first.Length == 0) first = $"; first {Step5RgbSamples[i].Name} at ({x},{y}): {now.ToHtml(false)}, ground {before.ToHtml(false)}";
             }
         }
-        Check("the far view shows plain DNA colour without dark or pale outlines", view.DetailLevel == 1 && changed > 300 && offenders == 0 && worst <= .04,
+        Check("the far view shows plain DNA colour without dark or pale outlines", view.DetailLevel == 1 && changed > 160 && offenders == 0 && worst <= .04,
             $"changed pixels={changed}; outline pixels={offenders}; largest centre channel error={worst:0.000}{first}", false);
     }
 
