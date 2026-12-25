@@ -143,6 +143,7 @@ public partial class Full3DView : global::Godot.Control
             if (resized)
             {
                 occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count];
+                foreach (Batch batch in batches.Values) SetBounds(batch);
             }
             for (int i = 0; i < occupied.Length; i++) occupied[i] = value.Cells[i].OrganismId.HasValue;
         }
@@ -226,14 +227,13 @@ public partial class Full3DView : global::Godot.Control
             var instances = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = part.Shape.CreateMesh() };
             batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = tissueMaterial,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off } };
-            world!.AddChild(batch.Node); batches.Add(part.Shape, batch);
+            world!.AddChild(batch.Node); batches.Add(part.Shape, batch); SetBounds(batch);
         }
         if ((batch.Count + 1) * Stride > batch.Buffer.Length)
         {
             int capacity = Math.Max(32, batch.Count * 2);
             System.Array.Resize(ref batch.Buffer, capacity * Stride);
             batch.Instances.InstanceCount = capacity;
-            batch.Instances.CustomAabb = new Aabb(new Vector3(-1, -.1f, -1), new Vector3(frame!.Width + 2, 1, frame.Height + 2));
         }
         Span<float> row = batch.Buffer.AsSpan(batch.Count++ * Stride, Stride);
         Basis basis = part.Transform.Basis; Vector3 origin = part.Transform.Origin;
@@ -242,6 +242,10 @@ public partial class Full3DView : global::Godot.Control
         row[8] = basis.X.Z; row[9] = basis.Y.Z; row[10] = basis.Z.Z; row[11] = origin.Z;
         row[12] = color.R; row[13] = color.G; row[14] = color.B; row[15] = color.A;
     }
+
+    /// <summary>Every batch may hold organisms anywhere on the board, so its bounds are the whole board.</summary>
+    private void SetBounds(Batch batch) =>
+        batch.Instances.CustomAabb = new Aabb(new Vector3(-1, -.1f, -1), new Vector3(frame!.Width + 2, 1, frame.Height + 2));
 
     /// <summary>Stable decoration derived from the organism's own seed; it never draws simulation randomness.</summary>
     private static float Vary(uint seed, uint salt)

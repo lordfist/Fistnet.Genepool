@@ -262,6 +262,15 @@ public partial class VerificationRunner
         }
         Check("clicks right after a camera change select what the next image shows", early && wrong == 0 && organisms > 100 &&
             outline.SequenceEqual(main.Minimap.ViewFootprint), $"clicks={clicks.Length}; on organisms={organisms}; wrong={wrong}");
+
+        foreach (var (width, height) in new[] { (40, 30), (150, 120) })
+        {
+            var cells = Enumerable.Range(0, width * height).Select(i => full.Cells[i / width % 100 * 100 + i % width % 100] with { X = i % width, Y = i / width, OrganismId = i + 1 }).ToArray();
+            view.SetFrame(full with { RunId = 652 + width, Width = width, Height = height, Cells = System.Array.AsReadOnly(cells), Selected = null! }); await Frames(2);
+            var bounds = view.BoardViewport.FindChildren("*", nameof(MultiMeshInstance3D), true, false).OfType<MultiMeshInstance3D>().Select(node => node.Multimesh.CustomAabb).ToArray();
+            Check($"every batch covers a board of {width} x {height}", bounds.Length > 0 && view.OrganismInstanceCount == cells.Length &&
+                bounds.All(box => box.Encloses(new Aabb(Vector3.Zero, new Vector3(width, .62f, height))) && box.Size.X <= width + 2 && box.Size.Z <= height + 2), "batches=" + bounds.Length);
+        }
     }
 
     /// <summary>All drawn triangles projected by the native camera; a pixel is resolved in screen space.</summary>
