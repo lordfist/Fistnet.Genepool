@@ -35,6 +35,8 @@ public partial class Full3DView
     public Rect2 VisibleArea { get; private set; }
     public bool SelectionIsHistorical => selectedOrganismId.HasValue && frame != null && SelectedPosition() is { Alive: false };
 
+    /// <summary>Width in pixels of a cell at a point in front of the camera.</summary>
+    internal float CellPixelsAt(Vector3 point) => FocalPixels / Math.Max(.01f, (point - cameraPosition).Dot(cameraForward));
     private float FocalPixels => Math.Max(1, Size.Y) / (2 * MathF.Tan(Mathf.DegToRad(FieldOfViewDegrees) / 2));
     private Vector2 BoardSize => new(frame?.Width ?? 100, frame?.Height ?? 100);
     /// <summary>Close enough to inspect one organism, but always above the tallest tissue.</summary>
@@ -150,7 +152,7 @@ public partial class Full3DView
         cameraPosition = new Vector3(focus.X, 0, focus.Y) + back * distance; cameraForward = -back;
         // Nothing drawn can be nearer than where the lowest view ray meets the top of the tissue.
         float half = Mathf.DegToRad(FieldOfViewDegrees) / 2;
-        float near = Math.Max(.05f, .9f * (cameraPosition.Y - Full3DShapes.MaximumHeight) / (sin + cos * MathF.Tan(half)));
+        float near = Math.Max(.05f, .9f * (cameraPosition.Y - MovingHeight) / (sin + cos * MathF.Tan(half)));
         float far = near + 1;
         foreach (float z in new[] { -1f, board.Y + 1 })
             far = Math.Max(far, (new Vector3(focus.X, 0, z) - cameraPosition).Dot(cameraForward) + 2);
@@ -185,24 +187,31 @@ public partial class Full3DView
         VisibleArea = new Rect2(low, high - low);
     }
 
-    /// <summary>The detail tier an organism in this cell needs, or 0 when none of its tissue can be in view.</summary>
-    private byte VisibleTier(int x, int y)
+    /// <summary>The detail tier an organism in this cell needs, or 0 when none of its tissue can be in view, on its way included.</summary>
+    private byte VisibleTier(int x, int y, Motion motion)
     {
         float depth = (new Vector3(x + .5f, 0, y + .5f) - cameraPosition).Dot(cameraForward);
         float pixels = depth > .01f ? FocalPixels / depth : float.MaxValue;
         byte tier = (byte)(pixels < 12 ? 1 : pixels < 32 ? 2 : 3);
-        float height = tier == 3 ? Full3DShapes.MaximumHeight : BodyHeight;
-        var center = new Vector3(x + .5f, height / 2, y + .5f);
+        bool acts = tier == 3 && motion.Acts;
+        float height = acts ? MovingHeight : tier == 3 ? Full3DShapes.MaximumHeight : BodyHeight, side = acts ? MovingReach : Full3DShapes.Reach;
+        // A glide needs the whole way from the source cell.
+        Vector2 half = motion.Glide / 2; float sideX = side + MathF.Abs(half.X), sideZ = side + MathF.Abs(half.Y);
+        var center = new Vector3(x + .5f + half.X, height / 2, y + .5f + half.Y);
         foreach (Plane plane in frustum)
         {
-            float reach = (MathF.Abs(plane.Normal.X) + MathF.Abs(plane.Normal.Z)) * Full3DShapes.Reach + MathF.Abs(plane.Normal.Y) * height / 2;
+            float reach = MathF.Abs(plane.Normal.X) * sideX + MathF.Abs(plane.Normal.Z) * sideZ + MathF.Abs(plane.Normal.Y) * height / 2;
             if (plane.DistanceTo(center) > reach) return 0;
         }
         return tier;
     }
 
-    /// <summary>The tier an organism has in the frame that this camera draws. Upload and picking both use it, so they always agree.</summary>
-    private byte CurrentTier(int index) => layer != BoardLayer.Food && occupied[index] ? VisibleTier(index % frame!.Width, index / frame.Width) : (byte)0;
+    /// <summary>
+    /// The tier an organism has in the frame that this camera draws. Upload and picking both use it, so they always agree at rest.
+    /// Picking leaves out the motion on purpose: it tests the resting shape at the organism's own cell.
+    /// </summary>
+    private byte CurrentTier(int index, Motion motion = default) =>
+        layer != BoardLayer.Food && occupied[index] ? VisibleTier(index % frame!.Width, index / frame.Width, motion) : (byte)0;
 
     /// <summary>The tier last drawn for a cell: 0 none, 1 low body, 2 body, 3 body with organs.</summary>
     public int DrawnTier(int x, int y) => frame != null && BoardPresentation.ContainsCell(x, y, frame.Width, frame.Height) &&
@@ -226,7 +235,8 @@ public partial class Full3DView
     }
 
     /// <summary>
-    /// The cell a click selects: the nearest drawn organism triangle on the ray, otherwise the ground cell behind it.
+    /// The cell a click selects: the nearest organism triangle on the ray, otherwise the ground cell behind it.
+    /// While something glides, grows or moves an organ, this still tests its resting shape at its own cell.
     /// </summary>
     public (int X, int Y)? CellAt(Vector2 local)
     {

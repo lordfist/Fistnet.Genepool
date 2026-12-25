@@ -31,6 +31,7 @@ public partial class VerificationRunner
         await Full3DMinimapChecks();
         await Full3DEdgeAndResizeChecks();
         await Full3DSelectionChecks();
+        await Full3DMotionChecks();
         if (gpu)
         {
             await Full3DImageChecks();

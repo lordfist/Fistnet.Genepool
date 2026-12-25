@@ -18,7 +18,7 @@ public partial class Main
     public void SetViewMode(ViewMode mode)
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
-        bool panelTextChanges = (CurrentView == ViewMode.Full3D) != (mode == ViewMode.Full3D);
+        bool entersFull3D = CurrentView != ViewMode.Full3D && mode == ViewMode.Full3D, panelTextChanges = entersFull3D || CurrentView == ViewMode.Full3D && mode != ViewMode.Full3D;
         CurrentView = mode;
         CameraBox.Select((int)mode);
         BoardView.Visible = mode == ViewMode.Original2D;
@@ -26,7 +26,7 @@ public partial class Main
         FullView.Visible = mode == ViewMode.Full3D;
         Minimap.Visible = mode != ViewMode.Original2D;
         foreach (Button button in presetButtons) button.Visible = mode == ViewMode.Full3D;
-        BoardView.ShowMarkers = DepthView.ShowMarkers = MarkersToggle.ButtonPressed;
+        BoardView.ShowMarkers = DepthView.ShowMarkers = FullView.ShowMarkers = MarkersToggle.ButtonPressed;
         BoardView.ShowTrail = DepthView.ShowTrail = TrailToggle.ButtonPressed;
         for (int i = 0; i < foodSwatches.Count; i++)
         {
@@ -39,7 +39,8 @@ public partial class Main
         if (DepthView.IsNodeReady()) DepthView.BoardViewport.RenderTargetUpdateMode = RenderWhen(DepthView.Visible);
         if (FullView.IsNodeReady()) FullView.BoardViewport.RenderTargetUpdateMode = RenderWhen(FullView.Visible);
         if (IsDepthView) DepthView.Angled = mode == ViewMode.HabitatAngled;
-        if (DisplayedFrame is { } frame) ShowFrameInCurrentView(frame);
+        // Full 3D did not watch while it was hidden, so it starts at rest.
+        if (DisplayedFrame is { } frame) { if (entersFull3D) FullView.SetFrame(frame, atRest: true); else ShowFrameInCurrentView(frame); }
         ShowSelectionInViews();
         if (panelTextChanges) UpdateInspector();
         UpdateViewStatus();

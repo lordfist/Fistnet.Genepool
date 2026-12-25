@@ -9,13 +9,13 @@ namespace Fistnet.Genepool.GodotViewer;
 /// <summary>A completed snapshot drawn as raised organisms on the food ground, seen by a perspective camera.</summary>
 public partial class Full3DView : global::Godot.Control
 {
-    private const int Stride = 16;
+    private const int Stride = 20;
     private ViewFrame? frame;
     private SubViewport? viewport;
     private Node3D? world;
     private Camera3D? camera;
     private MeshInstance3D? ground;
-    private ShaderMaterial? groundMaterial, tissueMaterial;
+    private ShaderMaterial? groundMaterial, bodyMaterial, organMaterial;
     private ImageTexture? groundTexture;
     private Node2D? overlay;
     private readonly Dictionary<Full3DShapes.Shape, Batch> batches = new();
@@ -84,10 +84,17 @@ public partial class Full3DView : global::Godot.Control
     internal IReadOnlyList<Part> DrawnParts(int x, int y)
     {
         byte tier = (byte)DrawnTier(x, y);
-        if (tier == 0) return System.Array.Empty<Part>();
+        return tier == 0 ? System.Array.Empty<Part>() : RestingParts(x, y, tier);
+    }
+
+    internal IReadOnlyList<Part> RestingParts(int x, int y, byte tier)
+    {
         PlaceOrganism(frame!.Cells[y * frame.Width + x], tier);
         return parts.ToArray();
     }
+
+    /// <summary>The node that draws every instance of one shape, so checks can look at a single organ type.</summary>
+    internal MultiMeshInstance3D? NodeOf(Full3DShapes.Shape shape) => batches.TryGetValue(shape, out Batch? batch) ? batch.Node : null;
 
     public override void _Ready()
     {
@@ -104,7 +111,8 @@ public partial class Full3DView : global::Godot.Control
         container.AddChild(viewport);
         world = new Node3D { Name = "Full3DBoard" }; viewport.AddChild(world);
         groundMaterial = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
-        tissueMaterial = new ShaderMaterial { Shader = new Shader { Code = TissueShader } };
+        bodyMaterial = new ShaderMaterial { Shader = new Shader { Code = BodyShader } };
+        organMaterial = new ShaderMaterial { Shader = new Shader { Code = OrganShader } };
         ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
         world.AddChild(ground);
         // From the upper left and slightly in front, so the visible flanks of tall tissue stay readable.
@@ -129,25 +137,30 @@ public partial class Full3DView : global::Godot.Control
     // Right before drawing, after every input, snapshot and layout change of the frame.
     public override void _EnterTree() => RenderingServer.FramePreDraw += UploadChanges;
 
-    public void SetFrame(ViewFrame? value)
+    /// <param name="atRest">Shows the season without its movements, for a view that was not watching when they began.</param>
+    public void SetFrame(ViewFrame? value, bool atRest = false)
     {
+        if (atRest) { Rest(); seasonShownAt = MotionClock(); }
         if (ReferenceEquals(frame, value)) return;
         if (value != null && (value.Width <= 0 || value.Height <= 0 || (long)value.Width * value.Height > 1_000_000 ||
             value.Cells.Count != value.Width * value.Height))
             throw new ArgumentException("Invalid board dimensions.", nameof(value));
         bool newWorld = frame == null || value == null || frame.RunId != value.RunId;
         bool resized = frame?.Width != value?.Width || frame?.Height != value?.Height;
-        frame = value; groundStale = true;
+        ViewFrame? before = frame; frame = value; groundStale = true;
         if (value != null)
         {
             if (resized)
             {
-                occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count];
+                occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count]; motions = new Motion[value.Cells.Count];
                 foreach (Batch batch in batches.Values) SetBounds(batch);
             }
             for (int i = 0; i < occupied.Length; i++) occupied[i] = value.Cells[i].OrganismId.HasValue;
         }
         if (newWorld) { selectedCell = null; selectedOrganismId = null; }
+        if (newWorld || resized || atRest) { Rest(); playedSeason = value?.Season ?? 0; seasonShownAt = MotionClock(); }
+        else if (value!.Season > playedSeason) StartMotions(before!, value);
+        else if (value.Season != before!.Season) Rest();
         if (newWorld || resized) Fit(); else Invalidate();
     }
 
@@ -160,13 +173,15 @@ public partial class Full3DView : global::Godot.Control
         if (camera == null || !IsVisibleInTree()) return;
         // Layout may settle after this node was processed. Transforms are normally passed on earlier in the frame than this.
         if (cameraStale || lastViewportSize != viewport!.Size) { UpdateCamera(); camera.ForceUpdateTransform(); }
-        if (organismsStale) Upload();
+        double time = MotionClock(); bool stale = organismsStale;
+        if (stale) Upload(time);
+        ShowMotions(time, stale);
     }
 
-    private void Upload()
+    private void Upload(double time)
     {
         long started = Stopwatch.GetTimestamp();
-        organismsStale = false;
+        organismsStale = false; uploadedAt = time;
         foreach (Batch batch in batches.Values) batch.Count = 0;
         OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = DrawnBatchCount = 0;
         SubmittedTriangleCount = 0;
@@ -174,8 +189,13 @@ public partial class Full3DView : global::Godot.Control
         if (frame != null)
         {
             if (groundStale) { UploadGround(frame); groundStale = false; GroundUploadCount++; }
+            bool moving = time < motionEnd, travelling = moving && time < travelStart + travelLength;
             for (int i = 0; i < drawnTiers.Length; i++)
-                if ((drawnTiers[i] = CurrentTier(i)) != 0) AddOrganism(frame.Cells[i], drawnTiers[i]);
+            {
+                Motion motion = moving ? motions[i] : default;
+                if (!travelling) motion = motion with { Glide = default, Grows = false };
+                if ((drawnTiers[i] = CurrentTier(i, motion)) != 0) AddOrganism(frame.Cells[i], drawnTiers[i], motion);
+            }
         }
         foreach (var (shape, batch) in batches)
         {
@@ -211,22 +231,26 @@ public partial class Full3DView : global::Godot.Control
         else groundTexture.Update(image);
     }
 
-    private void AddOrganism(ViewCell cell, byte tier)
+    private void AddOrganism(ViewCell cell, byte tier, Motion motion)
     {
         Color color = BoardView3D.ColonyColor(cell, highlightedPattern);
         PlaceOrganism(cell, tier);
-        foreach (Part part in parts) AddInstance(part, color);
+        Vector2 way = motion.Grows ? new Vector2(9, 0) : motion.Glide;
+        for (int i = 0; i < parts.Count; i++)
+            // The shader keeps few digits, so the start is counted from this upload. Part 0 is the body, then come the slots.
+            if (motion.Acts && i == motion.Slot + 1) AddInstance(parts[i], color, way, (float)(motion.Start - uploadedAt), PackAction(motion));
+            else AddInstance(parts[i], color, way, 0, 0);
         OrganismInstanceCount++;
         if (tier == 1) LowBodyCount++; else if (tier == 2) MiddleBodyCount++; else NearBodyCount++;
         OrganInstanceCount += parts.Count - 1;
     }
 
-    private void AddInstance(Part part, Color color)
+    private void AddInstance(Part part, Color color, Vector2 way, float start, float action)
     {
         if (!batches.TryGetValue(part.Shape, out Batch? batch))
         {
-            var instances = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = part.Shape.CreateMesh() };
-            batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = tissueMaterial,
+            var instances = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = part.Shape.CreateMesh() };
+            batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = part.Shape.Peaks == null ? bodyMaterial : organMaterial,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off } };
             world!.AddChild(batch.Node); batches.Add(part.Shape, batch); SetBounds(batch);
         }
@@ -242,6 +266,7 @@ public partial class Full3DView : global::Godot.Control
         row[4] = basis.X.Y; row[5] = basis.Y.Y; row[6] = basis.Z.Y; row[7] = origin.Y;
         row[8] = basis.X.Z; row[9] = basis.Y.Z; row[10] = basis.Z.Z; row[11] = origin.Z;
         row[12] = color.R; row[13] = color.G; row[14] = color.B; row[15] = color.A;
+        row[16] = way.X; row[17] = way.Y; row[18] = start; row[19] = action;
     }
 
     /// <summary>Every batch may hold organisms anywhere on the board, so its bounds are the whole board.</summary>
@@ -337,8 +362,8 @@ public partial class Full3DView : global::Godot.Control
             batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
         }
         batches.Clear();
-        groundTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); tissueMaterial?.Shader?.Dispose();
-        groundMaterial?.Dispose(); tissueMaterial?.Dispose(); camera?.Environment?.Dispose();
+        groundTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
+        groundMaterial?.Dispose(); bodyMaterial?.Dispose(); organMaterial?.Dispose(); camera?.Environment?.Dispose();
     }
 
     private const string GroundShader = """
@@ -355,12 +380,4 @@ public partial class Full3DView : global::Godot.Control
         }
         """;
 
-    private const string TissueShader = """
-        shader_type spatial;
-        render_mode cull_disabled, diffuse_lambert, specular_disabled;
-        void fragment() {
-            ALBEDO = COLOR.rgb * UV.x;
-            ROUGHNESS = 1.0;
-        }
-        """;
 }

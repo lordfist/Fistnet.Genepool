@@ -23,6 +23,8 @@ internal sealed class Full3DShapes
         /// <summary>Baked shade in U: 1 keeps the DNA colour, lower darkens hollows and organ bases.</summary>
         internal required Vector2[] Shades { get; init; }
         internal required int[] Indices { get; init; }
+        /// <summary>Organs only: position and tilt, then normal and reach, at the height of the organ's movement. Four values per vertex.</summary>
+        internal (float[] Positions, float[] Normals)? Peaks { get; init; }
         internal Aabb Bounds { get; init; }
         internal int TriangleCount => Indices.Length / 3;
 
@@ -34,8 +36,15 @@ internal sealed class Full3DShapes
             arrays[(int)Mesh.ArrayType.Normal] = Normals;
             arrays[(int)Mesh.ArrayType.TexUV] = Shades;
             arrays[(int)Mesh.ArrayType.Index] = Indices;
+            Mesh.ArrayFormat format = 0;
+            if (Peaks is { } peaks)
+            {
+                arrays[(int)Mesh.ArrayType.Custom0] = peaks.Positions; arrays[(int)Mesh.ArrayType.Custom1] = peaks.Normals;
+                format = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift |
+                    (long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
+            }
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, format);
             return mesh;
         }
     }
@@ -59,7 +68,7 @@ internal sealed class Full3DShapes
             middle[index] = BakeMat(field, MiddleCells, 2, out _);
             if (variant == 0) low[mask] = Flatten(BakeMat(field, LowCells, 0, out _));
         }
-        for (int type = 0; type < OrganTypes; type++) organs[type] = BakeOrgan(type);
+        for (int type = 0; type < OrganTypes; type++) organs[type] = WithPeak(BakeOrgan(type, false), BakeOrgan(type, true), type);
     }
 
     internal Shape Low(int mask) => low[mask];
@@ -284,60 +293,93 @@ internal sealed class Full3DShapes
             Indices = indices.ToArray(), Bounds = new Aabb(low, high - low) };
     }
 
+    /// <summary>How far each organ leans over (radians) and reaches out (cells) when it acts on another cell. Numbered as DnaTypes.</summary>
+    private static readonly (float Tilt, float Reach)[] aims =
+        { (0, 0), (0, .25f), (0, .24f), (1.15f, .28f), (0, 0), (0, 0), (.55f, .06f), (.60f, .08f) };
+
+    /// <summary>Joins an organ to its pose at the height of its movement. Both have the same vertices in the same order.</summary>
+    private static Shape WithPeak(Shape rest, Shape peak, int type)
+    {
+        var positions = new float[rest.Vertices.Length * 4]; var normals = new float[positions.Length];
+        float longest = rest.Vertices.Max(vertex => vertex.Length());
+        for (int i = 0; i < rest.Vertices.Length; i++)
+        {
+            Vector3 position = peak.Vertices[i], normal = peak.Normals[i];
+            positions[i * 4] = position.X; positions[i * 4 + 1] = position.Y; positions[i * 4 + 2] = position.Z; positions[i * 4 + 3] = aims[type].Tilt;
+            normals[i * 4] = normal.X; normals[i * 4 + 1] = normal.Y; normals[i * 4 + 2] = normal.Z;
+            // The root stays in the mat and the tip goes all the way.
+            normals[i * 4 + 3] = aims[type].Reach * rest.Vertices[i].Length() / longest;
+        }
+        return new Shape { Vertices = rest.Vertices, Normals = rest.Normals, Shades = rest.Shades, Indices = rest.Indices, Bounds = rest.Bounds, Peaks = (positions, normals) };
+    }
+
     /// <summary>One organ rooted at the origin, growing up +Y and outward along +X. Numbered as DnaTypes.</summary>
-    private static Shape BakeOrgan(int type)
+    /// <param name="peak">Bakes the pose at the height of the organ's movement instead of the resting one.</param>
+    private static Shape BakeOrgan(int type, bool peak)
     {
         var build = new OrganBuilder();
+        float Pose(float rest, float moved) => peak ? moved : rest;
         switch (type)
         {
             case 0: // Eat reserves: a sac on a short stalk, with a bud.
                 build.Tube(6, (0, -.02f, 0, .028f), (.02f, .05f, 0, .024f));
-                build.Ball(new Vector3(.03f, .105f, 0), .068f, 8, 6);
-                build.Ball(new Vector3(.088f, .055f, .035f), .034f, 6, 4);
+                // Contracts as its stored food is spent.
+                build.Ball(new Vector3(.03f, Pose(.105f, .072f), 0), Pose(.068f, .038f), 8, 6);
+                build.Ball(new Vector3(Pose(.088f, .066f), Pose(.055f, .044f), Pose(.035f, .026f)), Pose(.034f, .022f), 6, 4);
                 break;
             case 1: // Move: a creeping runner with a raised, curled tip.
-                build.Tube(6, (-.02f, .01f, 0, .026f), (.07f, .032f, .022f, .025f), (.15f, .026f, -.020f, .023f),
-                    (.215f, .040f, .010f, .021f), (.245f, .082f, .018f, .019f), (.222f, .108f, .012f, .016f), (.200f, .090f, .004f, .010f));
+                // Stretches and unrolls its tip.
+                build.Tube(6, (-.02f, .01f, 0, .026f), (.07f, Pose(.032f, .050f), Pose(.022f, .008f), .025f), (.15f, Pose(.026f, .060f), Pose(-.020f, -.008f), .023f),
+                    (Pose(.215f, .225f), Pose(.040f, .066f), Pose(.010f, .004f), .021f), (Pose(.245f, .285f), Pose(.082f, .070f), Pose(.018f, .008f), .019f),
+                    (Pose(.222f, .335f), Pose(.108f, .064f), Pose(.012f, .006f), .016f), (Pose(.200f, .370f), Pose(.090f, .052f), .004f, .010f));
                 break;
             case 2: // Gather: a fan of rootlets on the ground.
                 for (int i = -2; i <= 2; i++)
                 {
                     float angle = i * .42f, x = MathF.Cos(angle), z = MathF.Sin(angle);
-                    build.Tube(5, (0, .018f, 0, .021f), (.09f * x, .034f, .09f * z, .016f), (.19f * x, .010f, .19f * z + i * .008f, .008f));
+                    // Arches up and dips its tips.
+                    float far = Pose(.19f, .23f);
+                    build.Tube(5, (0, .018f, 0, .021f), (.09f * x, Pose(.034f, .105f), .09f * z, .016f), (far * x, Pose(.010f, .004f), far * z + i * .008f, .008f));
                 }
                 break;
             case 3: // Attack: a slender barbed thorn.
-                build.Tube(6, (0, -.02f, 0, .036f), (.008f, .12f, 0, .026f), (.022f, .27f, 0, .013f), (.036f, .40f, 0, .001f));
-                build.Tube(4, (.012f, .15f, 0, .014f), (.065f, .215f, .02f, .001f));
-                build.Tube(4, (.015f, .21f, 0, .012f), (-.030f, .275f, -.02f, .001f));
+            {
+                float length = Pose(1, 1.3f);
+                build.Tube(6, (0, -.02f, 0, .036f), (.008f, .12f * length, 0, .026f), (.022f, .27f * length, 0, .013f), (.036f, .40f * length, 0, .001f));
+                build.Tube(4, (.012f, .15f * length, 0, .014f), (.065f, .215f * length, .02f, .001f));
+                build.Tube(4, (.015f, .21f * length, 0, .012f), (-.030f, .275f * length, -.02f, .001f));
                 break;
+            }
             case 4: // Reproduce: a half-open bloom.
                 build.Tube(5, (0, -.02f, 0, .020f), (.022f, .11f, 0, .016f), (.030f, .235f, 0, .018f));
                 for (int i = 0; i < 5; i++)
-                    build.Petal(new Vector3(.030f, .225f, 0), i * Mathf.Tau / 5, .062f, .115f, .046f);
+                    build.Petal(new Vector3(.030f, .225f, 0), i * Mathf.Tau / 5, Pose(.062f, .155f), Pose(.115f, .050f), Pose(.046f, .062f));
                 break;
             case 5: // Mutate: a curled fiddlehead.
             {
                 var points = new List<(float, float, float, float)> { (0, -.02f, 0, .024f), (.004f, .10f, 0, .021f), (.010f, .19f, 0, .019f) };
                 for (int i = 0; i <= 10; i++)
                 {
-                    float turn = MathF.PI - i * .62f, radius = .056f * (1 - i * .078f);
-                    points.Add((.066f + radius * MathF.Cos(turn), .235f + radius * MathF.Sin(turn), i * .002f, .018f - i * .0011f));
+                    // Curled up, or unrolled into a nearly straight frond of about the same length.
+                    float turn = MathF.PI - i * .62f, radius = .056f * (1 - i * .078f), bend = i * .085f;
+                    points.Add((Pose(.066f + radius * MathF.Cos(turn), .010f + i * .022f * MathF.Sin(bend / 2)),
+                        Pose(.235f + radius * MathF.Sin(turn), .235f + i * .021f * MathF.Cos(bend / 2)), i * .002f, .018f - i * .0011f));
                 }
                 build.Tube(5, points.ToArray());
                 break;
             }
             case 6: // Heal: a round pad tilted outward.
-                build.Tube(5, (0, -.02f, 0, .022f), (.02f, .075f, 0, .018f));
-                build.Disc(new Vector3(.045f, .100f, 0), new Vector3(.32f, 1, 0).Normalized(), .092f, .020f, 9);
+                build.Tube(5, (0, -.02f, 0, .022f), (.02f, Pose(.075f, .205f), 0, .018f));
+                build.Disc(new Vector3(.045f, Pose(.100f, .235f), 0), new Vector3(Pose(.32f, .10f), 1, 0).Normalized(), Pose(.092f, .105f), .020f, 9);
                 break;
             default: // Infect: a cluster of spores on a stalk.
                 build.Tube(5, (0, -.02f, 0, .020f), (-.006f, .10f, 0, .016f), (.012f, .205f, 0, .014f));
-                build.Ball(new Vector3(.012f, .250f, 0), .036f, 6, 4);
+                // Swells.
+                build.Ball(new Vector3(.012f, Pose(.250f, .275f), 0), Pose(.036f, .060f), 6, 4);
                 for (int i = 0; i < 4; i++)
                 {
                     float angle = i * Mathf.Tau / 4 + .4f;
-                    build.Ball(new Vector3(.012f + .046f * MathF.Cos(angle), .222f + (i & 1) * .022f, .046f * MathF.Sin(angle)), .029f, 6, 4);
+                    build.Ball(new Vector3(.012f + Pose(.046f, .078f) * MathF.Cos(angle), .222f + (i & 1) * .022f, Pose(.046f, .078f) * MathF.Sin(angle)), Pose(.029f, .050f), 6, 4);
                 }
                 break;
         }
