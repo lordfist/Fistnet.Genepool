@@ -6,18 +6,18 @@ selected rendering pixels and geometry, UI control boundaries, deterministic
 reference scenarios and production smoke checks. A passing run establishes these
 contracts; whether the simulation is more enjoyable to watch remains a human check.
 
-## Visual Studio 2026 and .NET 10
+## Visual Studio 2026 and .NET 11
 
 Open the primary `D:\Posao\Fistnet.Genepool\Fistnet.Genepool.slnx` in Visual
 Studio 2026. All six projects, including the Godot viewer, remain in the solution;
 the legacy `.sln` is retained with matching project/configuration mappings.
-The projects target `net10.0-windows7.0`; the App and Tests execute as x64
+The projects target `net11.0-windows7.0`; the App and Tests execute as x64
 processes. The Windows platform suffix retains the existing API targeting intent;
 it is not a claim of supported deployment on Windows 7.
 
-The solution's `global.json` requests .NET SDK `10.0.401`, permits
+The solution's `global.json` requests .NET SDK `11.0.100`, permits
 `latestPatch` roll-forward and excludes prerelease SDKs. This keeps SDK selection
-within the specified .NET 10 feature band. Use Visual Studio 2026 and an installed
+within the specified .NET 11 feature band. Use Visual Studio 2026 and an installed
 SDK that satisfies this policy.
 
 Build the solution in Debug or Release. Set **Fistnet.Genepool.Tests** as the startup
@@ -48,15 +48,15 @@ From PowerShell, use the configuration you have just built:
 Set-Location -LiteralPath 'D:\Posao\Fistnet.Genepool'
 
 # Default checks, excluding the longer scenarios group.
-& '.\Fistnet.Genepool.Tests\bin\Debug\net10.0-windows7.0\Fistnet.Genepool.Tests.exe'
+& '.\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe'
 $LASTEXITCODE
 
 # All checks, including the reference comparison scenarios.
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --all
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --all
 $LASTEXITCODE
 
 # Only the reference comparison scenarios.
-& '.\Fistnet.Genepool.Tests\bin\Debug\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --group scenarios
+& '.\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --group scenarios
 $LASTEXITCODE
 ```
 
@@ -85,7 +85,7 @@ checks passed, **1** means a check failed, and **2** means malformed selection o
 To run one bounded scenario and receive its result as JSON on stdout:
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --scenario 11 128 reference
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --scenario 11 128 reference
 ```
 
 The last argument is `reference` or `production`. The CLI accepts **1 through 128
@@ -159,8 +159,8 @@ candidates, and equivalent full execution state under serial/bounded cell phases
 Timing measurements are separate opt-in commands:
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --performance-micro
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --performance-fixture 100 large serial 4
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --performance-micro
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --performance-fixture 100 large serial 4
 ```
 
 Micro measurements use fixed decision/completion and child-construction work,
@@ -173,7 +173,7 @@ constant; these are computation measurements, not population-survival trials.
 ## Runner checks and optional output
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Debug\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --runner-negative-control
+& '.\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --runner-negative-control
 $LASTEXITCODE  # Expected: 7
 ```
 
@@ -224,8 +224,8 @@ original `--scenario` command and its 1..128 season range remain unchanged.
 Longer diagnostic measurements use a separate explicitly invoked command:
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 11 2048 reference on 1 no-render
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 29 512 production off 8 render 10
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 11 2048 reference on 1 no-render
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 29 512 production off 8 render 10
 ```
 
 Arguments are seed, requested seasons (1..2048), mode (`reference`/`production`),
@@ -289,7 +289,7 @@ checkpoint maximum or individual season reports when a maximum is required.
 For repeatable *synthetic workload* measurements at fixed occupancy:
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-fixture 50 large on 4
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-fixture 50 large on 4
 ```
 
 Fixture arguments are occupancy (0/10/50/100 percent), history (`early`/`large`),
@@ -373,7 +373,7 @@ comparison. None is automatically selected as a new default.
 The explicit scenario command is:
 
 ```powershell
-& .\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe --ecology-scenario 11 2048 production default on
+& .\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe --ecology-scenario 11 2048 production default on
 ```
 
 Arguments after the command are a signed integer seed, 1..2048 seasons,

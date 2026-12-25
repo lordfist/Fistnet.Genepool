@@ -11,9 +11,9 @@ function Write-IfChanged([string] $Path, [string] $Text) {
 
 $viewerRoot = Split-Path -Parent $PSScriptRoot
 $repoRoot = Split-Path -Parent $viewerRoot
-$editor = Join-Path $repoRoot '.tools\godot\4.7.2\Godot_v4.7.2-stable_mono_win64.exe'
+$editor = Join-Path $repoRoot '.tools\godot\4.8\Godot_v4.8-stable_mono_win64.exe'
 if (-not (Test-Path -LiteralPath $editor -PathType Leaf)) {
-    throw 'Godot .NET 4.7.2 is missing. Follow the download instructions in the viewer README.'
+    throw 'Godot .NET 4.8 is missing. Follow the download instructions in the viewer README.'
 }
 $processData = Join-Path $repoRoot '.tools\godot-process'
 $roaming = Join-Path $processData 'roaming'
@@ -50,9 +50,9 @@ New-Item -ItemType Directory -Path $properties -Force | Out-Null
 $json = $profile | ConvertTo-Json -Depth 6
 Write-IfChanged (Join-Path $properties 'launchSettings.json') ($json + [Environment]::NewLine)
 
-# Godot 4.7.2: ExternalEditorId.VisualStudio = 1; this is the portable editor's settings file.
-# https://github.com/godotengine/godot/blob/4.7.2-stable/modules/mono/editor/GodotTools/GodotTools/ExternalEditorId.cs
-$settingsPath = Join-Path (Split-Path -Parent $editor) 'editor_data\editor_settings-4.7.tres'
+# Godot 4.8: ExternalEditorId.VisualStudio = 1; this is the portable editor's settings file.
+# https://github.com/godotengine/godot/blob/4.8-stable/modules/mono/editor/GodotTools/GodotTools/ExternalEditorId.cs
+$settingsPath = Join-Path (Split-Path -Parent $editor) 'editor_data\editor_settings-4.8.tres'
 if ([IO.File]::Exists($settingsPath)) {
     $settings = [IO.File]::ReadAllText($settingsPath)
     $settingPattern = '(?m)^dotnet/editor/external_editor\s*=\s*[^\r\n]*'

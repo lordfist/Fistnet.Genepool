@@ -2,14 +2,14 @@
 
 This application uses the existing Control/Dna simulation in a Godot window. The original Windows Forms application is still a startup choice in the same solution. Starting both applications creates independent simulations.
 
-## Visual Studio 2026 and .NET 10
+## Visual Studio 2026 and .NET 11
 
 1. Close the portable Godot editor before regenerating its settings. From the repository root, run `& .\Fistnet.Genepool.Godot\tools\Setup.ps1` in PowerShell. Run Setup again after moving the checkout; it regenerates local absolute paths and selects Visual Studio as Godot's C# editor.
-2. Open the primary root `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All six projects target .NET 10; `global.json` requests SDK `10.0.401` with `latestPatch` roll-forward and prerelease SDKs disabled. The legacy `.sln` remains available with matching project/configuration mappings.
+2. Open the primary root `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All six projects target .NET 11; `global.json` requests SDK `11.0.100` with `latestPatch` roll-forward and prerelease SDKs disabled. The legacy `.sln` remains available with matching project/configuration mappings.
 3. Set **Fistnet.Genepool.Godot** as the startup project and select the **Genepool (Godot)** executable launch profile. Build, then press **F5**.
 4. For the original viewer, select **Fistnet.Genepool.App** as the startup project.
 
-Setup enables native debugging as required by the [Godot C# Visual Studio instructions](https://docs.godotengine.org/en/4.7/tutorials/scripting/c_sharp/c_sharp_basics.html#visual-studio-windows-only). The generated `Properties/launchSettings.json` is local configuration. Godot's external-editor setting uses its built-in Visual Studio integration; no custom editor path or global IDE preference is changed.
+Setup enables native debugging as required by the [Godot C# Visual Studio instructions](https://docs.godotengine.org/en/4.8/tutorials/scripting/c_sharp/c_sharp_basics.html#visual-studio-windows-only). The generated `Properties/launchSettings.json` is local configuration. Godot's external-editor setting uses its built-in Visual Studio integration; no custom editor path or global IDE preference is changed.
 
 ## Launch from PowerShell
 
@@ -25,19 +25,19 @@ Build **Debug** in Visual Studio first, and rebuild after C# changes. These comm
 
 The helper requires the Debug assembly to exist. Godot development launches load that assembly; building the solution in Release maps the Godot project to ExportRelease and does not change what these development commands run. A compiled Godot C# library is not a `dotnet run` application. Standalone exported packaging and its matching export templates are deferred.
 
-Both launch paths explicitly select the Compatibility renderer. The profile confines the process's application-data and temporary directories to `.tools/godot-process`, uses `.tools/nuget/packages`, and sets no machine-wide environment variables or PATH entries. The portable editor's `._sc_` marker keeps its settings in `.tools/godot/4.7.2/editor_data`. Close Godot before running Setup so an open editor cannot overwrite its updated preferences on exit.
+Both launch paths explicitly select the Compatibility renderer. The profile confines the process's application-data and temporary directories to `.tools/godot-process`, uses `.tools/nuget/packages`, and sets no machine-wide environment variables or PATH entries. The portable editor's `._sc_` marker keeps its settings in `.tools/godot/4.8/editor_data`. Close Godot before running Setup so an open editor cannot overwrite its updated preferences on exit.
 
 ## Editor dependency and attribution
 
-Use **Godot .NET 4.7.2 stable, Windows x64**, with its complete `GodotSharp` companion directory. The verified distribution is installed at `.tools/godot/4.7.2`; its main executable is `Godot_v4.7.2-stable_mono_win64.exe`. Use that executable for debugging. The console companion is a separate file.
+Use **Godot .NET 4.8 stable, Windows x64**, with its complete `GodotSharp` companion directory. The verified distribution is installed at `.tools/godot/4.8`; its main executable is `Godot_v4.8-stable_mono_win64.exe`. Use that executable for debugging. The console companion is a separate file.
 
-- [Official version archive](https://godotengine.org/download/archive/4.7.2-stable/)
-- [Official .NET Windows x64 ZIP](https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_win64.zip)
-- [Publisher release metadata](https://github.com/godotengine/godot-builds/releases/expanded_assets/4.7.2-stable) and [SHA-512 checksums](https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/SHA512-SUMS.txt)
+- [Official version archive](https://godotengine.org/download/archive/4.8-stable/)
+- [Official .NET Windows x64 ZIP](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip)
+- [Publisher release metadata](https://github.com/godotengine/godot-builds/releases/expanded_assets/4.8-stable) and [SHA-512 checksums](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/SHA512-SUMS.txt)
 
-The downloaded ZIP's verified SHA-256 is `a2a48473a7414c5f19fab690518caebb738c09ef9601f6bd2388676a7f53b3c0`. To prepare another checkout, verify that ZIP, extract its contents into `.tools/godot/4.7.2` with the executable directly in that directory, retain all companion files, add an empty `._sc_` file beside the executable, and run Setup. Setup performs no download or installation. If editor settings have not yet been generated, launch the editor once, close it, and rerun Setup.
+The downloaded ZIP's verified SHA-256 is `b541d52f0da14d4e568d1bea2a60f3d3d35fd3598d9ccf18c831ba5b276dadf6`. To prepare another checkout, verify that ZIP, extract its contents into `.tools/godot/4.8` with the executable directly in that directory, retain all companion files, add an empty `._sc_` file beside the executable, and run Setup. Setup performs no download or installation. If editor settings have not yet been generated, launch the editor once, close it, and rerun Setup.
 
-This viewer uses **Godot Engine**, developed by Juan Linietsky, Ariel Manzur and Godot contributors, under the [MIT license](https://godotengine.org/license/). Godot also includes third-party components with their own notices; retain the [versioned copyright and license information](https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt) when preparing a distributable package. See Godot's [attribution guidance](https://docs.godotengine.org/en/4.7/about/complying_with_licenses.html). This first view uses built-in geometry and UI controls and requires no external artwork pack.
+This viewer uses **Godot Engine**, developed by Juan Linietsky, Ariel Manzur and Godot contributors, under the [MIT license](https://godotengine.org/license/). Godot also includes third-party components with their own notices; retain the [versioned copyright and license information](https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt) when preparing a distributable package. See Godot's [attribution guidance](https://docs.godotengine.org/en/4.8/about/complying_with_licenses.html). This first view uses built-in geometry and UI controls and requires no external artwork pack.
 
 ## Controls and observation
 
@@ -81,8 +81,8 @@ Step 5's implementation review and current renderer captures are in `KnowledgeBa
 After building the root solution, run the existing console test suite in either configuration:
 
 ```powershell
-& .\Fistnet.Genepool.Tests\bin\Debug\net10.0-windows7.0\Fistnet.Genepool.Tests.exe --all
-& .\Fistnet.Genepool.Tests\bin\Release\net10.0-windows7.0\Fistnet.Genepool.Tests.exe --all
+& .\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe --all
+& .\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe --all
 ```
 
 The opt-in `Scenes/Verification.tscn` exercises real Godot controls, transformed selection, pixels, settings, simulation passivity and shutdown. `KnowledgeBase/tools/run_godot_checks.py` runs it with an external deadline and current-result files. With an existing Python 3.11+ runtime, use `--mode headless` for logic, `--mode smoke` for the actual GPU window, or `--mode benchmark` for the 45-second renderer workload. Run graphics measurements while the desktop is otherwise idle. The runner deliberately replaces its current reports and previews; it does not create historical test archives. See the implementation review for the verified local Python path.
