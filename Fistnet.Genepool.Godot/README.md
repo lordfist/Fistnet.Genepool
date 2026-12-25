@@ -49,7 +49,7 @@ The original 2D board uses two reusable GPU instance batches and detached comple
 
 ## Habitat and depth views — R03 Step 4
 
-The default viewer uses a Godot 3D viewport with a centred, shallow perspective view across the board. Its level front edge is wider than its level back edge, forming a trapezoid, and the grid recedes into the distance. Choose **Habitat · top-down** for a direct overhead orthographic view, or **Original 2D** for the earlier renderer. All three observe the same running world; switching views does not restart it. The Windows Forms application remains a separate startup project.
+The default viewer uses a Godot 3D viewport with a centred, shallow perspective view across the board. Its level front edge is wider than its level back edge, forming a trapezoid, and the grid recedes into the distance. Choose **Habitat · top-down** for a direct overhead orthographic view, or **Original 2D** for the earlier renderer. All of these and **Full 3D** (below) observe the same running world; switching views does not restart it. The Windows Forms application remains a separate startup project.
 
 The terrain runs from brown dirt through olive to green using the existing food quantity. Close views reveal small grass fans. Organisms look like flat, irregular mould colonies with fuzzy edges. Their decorative shape stays stable as they move. Base colours use the same full 24-bit RGB mapping as WinForms: the eight ordered DNA action types provide three bits each. Target directions and learned preferences are not encoded, so matching colours do not imply identical behaviour or a species. These materials are generated on the GPU and require no downloaded artwork or new dependency.
 
@@ -76,6 +76,14 @@ The owner accepted Step 4's camera, ground and navigation, then requested the or
 
 Step 5's implementation review and current renderer captures are in `KnowledgeBase/R03_STEP5_GRAPHICS_RESULT.md`. Passing checks do not establish owner visual acceptance or close R03 automatically.
 
+## Full 3D view — R04 Step 3, rough first version
+
+Choose **Full 3D** in the view list. Organisms are low, branching mats with real thickness: a mat joins occupied side neighbours, thins out towards empty cells, and carries eight small organs decoded from the eight DNA action types in its colour. The first DNA slot has the largest organ. Shape and turn vary per organism but carry no information. The other views are unchanged and the viewer still starts in Habitat.
+
+**Fit** shows the whole board, **Oblique** looks across it, and **Side** is low enough to see thickness and the horizon. The wheel zooms and right/middle drag pans; there is no free orbit. A click selects the frontmost organism actually drawn at that pixel, otherwise the ground cell. The minimap outlines the ground that is really in view, also when the horizon is visible. Whole-board bodies are flat DNA colour without outlines; relief and organs appear as cells get larger on screen.
+
+This version has no gestures, action cues, shadows, sound or moving materials. It does not show what an organism did in the season.
+
 ## Repeatable verification
 
 After building the root solution, run the existing console test suite in either configuration:
@@ -99,6 +107,8 @@ For R04 Step 1, supply `--build-report r04_step1_builds.json` and `--build-stage
 | `step4-headless` | `r04_step1_godot_step4_headless.json` |
 | `step4` | `r04_step1_godot_step4_verification.json` |
 | `step4-benchmark` | `r04_step1_godot_step4_benchmark.json` |
+
+The Full 3D view has its own modes: `full3d` (report `r04_step3_full3d_headless.json` when run headless, otherwise `r04_step3_full3d_verification.json`) and `full3d-benchmark` (`r04_step3_full3d_benchmark.json`).
 
 The build evidence must identify the Debug assembly used by these development checks. Solution Release builds compile the Godot ExportRelease configuration; these Debug runtime checks do not verify an exported Release application. Use an existing Python 3.11+ runtime with `-X utf8 -B` and preserve the runner's bounded process and current-result cleanup behavior.
 

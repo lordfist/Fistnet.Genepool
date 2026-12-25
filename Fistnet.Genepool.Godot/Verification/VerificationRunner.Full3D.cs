@@ -621,6 +621,8 @@ public partial class VerificationRunner
     private async Task Full3DCaptures(Main main, string world)
     {
         GetTree().Root.Size = new Vector2I(1920, 1080);
+        // The text above the board refreshes less often than the board itself.
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
         Full3DView view = main.FullView; ViewFrame frame = main.DisplayedFrame!;
         // The most crowded place that also has open edges, away from the border.
         int Around(ViewCell cell) => Enumerable.Range(-3, 7).Sum(dy => Enumerable.Range(-3, 7).Count(dx =>
