@@ -1,0 +1,343 @@
+using System.Diagnostics;
+using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
+using Godot;
+using BoardLayer = Fistnet.Genepool.Control.Presentation.BoardLayer;
+
+namespace Fistnet.Genepool.GodotViewer;
+
+/// <summary>A completed snapshot drawn as raised organisms on the food ground, seen by a perspective camera.</summary>
+public partial class Full3DView : global::Godot.Control
+{
+    private const int Stride = 16;
+    private ViewFrame? frame;
+    private SubViewport? viewport;
+    private Node3D? world;
+    private Camera3D? camera;
+    private MeshInstance3D? ground;
+    private ShaderMaterial? groundMaterial, tissueMaterial;
+    private ImageTexture? groundTexture;
+    private Node2D? overlay;
+    private readonly Dictionary<Full3DShapes.Shape, Batch> batches = new();
+    private readonly List<Part> parts = new(9);
+    private bool[] occupied = System.Array.Empty<bool>();
+    private byte[] drawnTiers = System.Array.Empty<byte>();
+    private bool stale = true;
+    private BoardLayer layer;
+    private string? highlightedPattern;
+    private long? selectedOrganismId;
+    private (int X, int Y)? selectedCell;
+
+    public event Action<int, int>? CellPicked;
+    public event Action? ViewChanged;
+    public ViewFrame? Frame => frame;
+    public SubViewport BoardViewport => viewport ?? throw new InvalidOperationException("Board is not ready.");
+    public Camera3D BoardCamera => camera ?? throw new InvalidOperationException("Board is not ready.");
+    /// <summary>Organisms submitted in the last upload, in total and by detail tier.</summary>
+    public int OrganismInstanceCount { get; private set; }
+    public int LowBodyCount { get; private set; }
+    public int MiddleBodyCount { get; private set; }
+    public int NearBodyCount { get; private set; }
+    public int OrganInstanceCount { get; private set; }
+    public long SubmittedTriangleCount { get; private set; }
+    public int DrawnBatchCount { get; private set; }
+    public double LastUploadMilliseconds { get; private set; }
+    public BoardLayer Layer
+    {
+        get => layer;
+        set { if (layer == value) return; if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value)); layer = value; Invalidate(); }
+    }
+    public string? HighlightedPattern
+    {
+        get => highlightedPattern;
+        set { if (highlightedPattern == value) return; highlightedPattern = value; Invalidate(); }
+    }
+    public long? SelectedOrganismId
+    {
+        get => selectedOrganismId;
+        set { if (selectedOrganismId == value) return; selectedOrganismId = value; overlay?.QueueRedraw(); }
+    }
+    public (int X, int Y)? SelectedCell
+    {
+        get => selectedCell;
+        set { if (selectedCell == value) return; selectedCell = value; overlay?.QueueRedraw(); }
+    }
+
+    /// <summary>One mesh and every visible instance of it.</summary>
+    private sealed class Batch
+    {
+        internal required MultiMesh Instances { get; init; }
+        internal required MultiMeshInstance3D Node { get; init; }
+        internal float[] Buffer = System.Array.Empty<float>();
+        internal int Count;
+    }
+
+    /// <summary>A placed shape. Upload and picking both take their geometry from here.</summary>
+    internal readonly record struct Part(Full3DShapes.Shape Shape, Transform3D Transform);
+
+    /// <summary>The geometry last drawn for one cell, for checks that compare it with the camera image and picking.</summary>
+    internal IReadOnlyList<Part> DrawnParts(int x, int y)
+    {
+        byte tier = (byte)DrawnTier(x, y);
+        if (tier == 0) return System.Array.Empty<Part>();
+        PlaceOrganism(frame!.Cells[y * frame.Width + x], tier);
+        return parts.ToArray();
+    }
+
+    public override void _Ready()
+    {
+        ClipContents = true; MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.Click;
+        MouseDefaultCursorShape = CursorShape.Drag; CustomMinimumSize = new Vector2(240, 240);
+        SizeFlagsHorizontal = SizeFlags.ExpandFill; SizeFlagsVertical = SizeFlags.ExpandFill;
+        TooltipText = "Wheel to zoom at the cursor. Right or middle drag to pan. Click an organism to select it.";
+        var container = new SubViewportContainer { Name = "Full3DViewportContainer", Stretch = true, StretchShrink = 1,
+            MouseFilter = MouseFilterEnum.Ignore, MouseTarget = false };
+        AddChild(container); container.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        viewport = new SubViewport { Name = "Full3DViewport", OwnWorld3D = true, Msaa3D = Viewport.Msaa.Msaa4X,
+            Size = new Vector2I(Math.Max(2, (int)Size.X), Math.Max(2, (int)Size.Y)),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        container.AddChild(viewport);
+        world = new Node3D { Name = "Full3DBoard" }; viewport.AddChild(world);
+        groundMaterial = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
+        tissueMaterial = new ShaderMaterial { Shader = new Shader { Code = TissueShader } };
+        ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
+        world.AddChild(ground);
+        // From the upper left and slightly in front, so the visible flanks of tall tissue stay readable.
+        world.AddChild(new DirectionalLight3D { Name = "Sun", LightEnergy = .78f, ShadowEnabled = false,
+            Basis = Basis.LookingAt(new Vector3(.55f, -1, -.35f)) });
+        camera = new Camera3D
+        {
+            Name = "Full3DCamera", Projection = Camera3D.ProjectionType.Perspective, KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true,
+            Environment = new global::Godot.Environment
+            {
+                BackgroundMode = global::Godot.Environment.BGMode.Color, BackgroundColor = new Color("11191d"),
+                AmbientLightSource = global::Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = Colors.White, AmbientLightEnergy = .36f
+            }
+        };
+        world.AddChild(camera);
+        overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawSelection;
+        Resized += UpdateCamera; VisibilityChanged += () => { if (stale) UpdateCamera(); };
+        UpdateCamera();
+    }
+
+    public void SetFrame(ViewFrame? value)
+    {
+        if (ReferenceEquals(frame, value)) return;
+        if (value != null && (value.Width <= 0 || value.Height <= 0 || (long)value.Width * value.Height > 1_000_000 ||
+            value.Cells.Count != value.Width * value.Height))
+            throw new ArgumentException("Invalid board dimensions.", nameof(value));
+        bool newWorld = frame == null || value == null || frame.RunId != value.RunId;
+        bool resized = frame?.Width != value?.Width || frame?.Height != value?.Height;
+        frame = value;
+        if (newWorld) { selectedCell = null; selectedOrganismId = null; }
+        if (newWorld || resized) Fit(); else Invalidate();
+    }
+
+    /// <summary>A hidden view only remembers that it is out of date; it uploads when it is shown again.</summary>
+    private void Invalidate()
+    {
+        stale = true;
+        if (camera != null && IsVisibleInTree()) Upload();
+    }
+
+    private void Upload()
+    {
+        long started = Stopwatch.GetTimestamp();
+        stale = false;
+        foreach (Batch batch in batches.Values) batch.Count = 0;
+        OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = DrawnBatchCount = 0;
+        SubmittedTriangleCount = 0;
+        ground!.Visible = frame != null;
+        if (frame != null)
+        {
+            UploadGround(frame);
+            int count = frame.Width * frame.Height;
+            if (occupied.Length != count) { occupied = new bool[count]; drawnTiers = new byte[count]; }
+            System.Array.Clear(drawnTiers);
+            for (int i = 0; i < count; i++) occupied[i] = frame.Cells[i].OrganismId.HasValue;
+            if (layer != BoardLayer.Food)
+                for (int i = 0; i < count; i++)
+                    if (occupied[i]) AddOrganism(frame.Cells[i], i);
+        }
+        foreach (var (shape, batch) in batches)
+        {
+            batch.Node.Visible = batch.Count > 0;
+            batch.Instances.VisibleInstanceCount = batch.Count;
+            if (batch.Count == 0) continue;
+            RenderingServer.MultimeshSetBuffer(batch.Instances.GetRid(), batch.Buffer);
+            SubmittedTriangleCount += (long)shape.TriangleCount * batch.Count; DrawnBatchCount++;
+        }
+        overlay?.QueueRedraw();
+        LastUploadMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    private void UploadGround(ViewFrame shown)
+    {
+        var pixels = new byte[shown.Width * shown.Height * 4];
+        for (int i = 0; i < shown.Cells.Count; i++)
+        {
+            Color color = layer == BoardLayer.Organisms ? BoardView3D.OrganismsGroundColor : BoardView3D.FoodColor(shown.Cells[i].Food);
+            pixels[i * 4] = (byte)color.R8; pixels[i * 4 + 1] = (byte)color.G8; pixels[i * 4 + 2] = (byte)color.B8; pixels[i * 4 + 3] = 255;
+        }
+        using var image = Image.CreateFromData(shown.Width, shown.Height, false, Image.Format.Rgba8, pixels);
+        if (groundTexture == null || groundTexture.GetWidth() != shown.Width || groundTexture.GetHeight() != shown.Height)
+        {
+            groundTexture?.Dispose(); groundTexture = ImageTexture.CreateFromImage(image);
+            groundMaterial!.SetShaderParameter("cells", groundTexture);
+            groundMaterial.SetShaderParameter("board", new Vector2(shown.Width, shown.Height));
+            ground!.Position = new Vector3(shown.Width / 2f, 0, shown.Height / 2f);
+            ground.Scale = new Vector3(shown.Width, 1, shown.Height);
+        }
+        else groundTexture.Update(image);
+    }
+
+    private void AddOrganism(ViewCell cell, int index)
+    {
+        byte tier = VisibleTier(cell.X, cell.Y);
+        if (tier == 0) return;
+        drawnTiers[index] = tier;
+        Color color = BoardView3D.ColonyColor(cell, highlightedPattern);
+        PlaceOrganism(cell, tier);
+        foreach (Part part in parts) AddInstance(part, color);
+        OrganismInstanceCount++;
+        if (tier == 1) LowBodyCount++; else if (tier == 2) MiddleBodyCount++; else NearBodyCount++;
+        OrganInstanceCount += parts.Count - 1;
+    }
+
+    private void AddInstance(Part part, Color color)
+    {
+        if (!batches.TryGetValue(part.Shape, out Batch? batch))
+        {
+            var instances = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = part.Shape.CreateMesh() };
+            batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = tissueMaterial,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off } };
+            world!.AddChild(batch.Node); batches.Add(part.Shape, batch);
+        }
+        if ((batch.Count + 1) * Stride > batch.Buffer.Length)
+        {
+            int capacity = Math.Max(32, batch.Count * 2);
+            System.Array.Resize(ref batch.Buffer, capacity * Stride);
+            batch.Instances.InstanceCount = capacity;
+            batch.Instances.CustomAabb = new Aabb(new Vector3(-1, -.1f, -1), new Vector3(frame!.Width + 2, 1, frame.Height + 2));
+        }
+        Span<float> row = batch.Buffer.AsSpan(batch.Count++ * Stride, Stride);
+        Basis basis = part.Transform.Basis; Vector3 origin = part.Transform.Origin;
+        row[0] = basis.X.X; row[1] = basis.Y.X; row[2] = basis.Z.X; row[3] = origin.X;
+        row[4] = basis.X.Y; row[5] = basis.Y.Y; row[6] = basis.Z.Y; row[7] = origin.Y;
+        row[8] = basis.X.Z; row[9] = basis.Y.Z; row[10] = basis.Z.Z; row[11] = origin.Z;
+        row[12] = color.R; row[13] = color.G; row[14] = color.B; row[15] = color.A;
+    }
+
+    /// <summary>Stable decoration derived from the organism's own seed; it never draws simulation randomness.</summary>
+    private static float Vary(uint seed, uint salt)
+    {
+        uint value = (seed + 1) * 2654435761 ^ salt * 1597334677;
+        value ^= value >> 15; value *= 2246822519; value ^= value >> 13; value *= 3266489917; value ^= value >> 16;
+        return (value & 0xFFFFFF) / (float)0x1000000;
+    }
+
+    /// <summary>The action type in one DNA slot, from the colour code packed by the view collector.</summary>
+    internal static int SlotType(int colorArgb, int slot) => ((colorArgb & 0xFFFFFF) >> ((7 - slot) * 3)) & 7;
+
+    private int NeighbourMask(int x, int y)
+    {
+        int width = frame!.Width, index = y * width + x, mask = 0;
+        if (y > 0 && occupied[index - width]) mask |= Full3DShapes.North;
+        if (x < width - 1 && occupied[index + 1]) mask |= Full3DShapes.East;
+        if (y < frame.Height - 1 && occupied[index + width]) mask |= Full3DShapes.South;
+        if (x > 0 && occupied[index - 1]) mask |= Full3DShapes.West;
+        return mask;
+    }
+
+    /// <summary>Fills <see cref="parts"/> with the body first and then its organs.</summary>
+    private void PlaceOrganism(ViewCell cell, byte tier)
+    {
+        parts.Clear();
+        uint seed = (uint)MathF.Round(BoardView3D.ColonySeed(cell) * 65535);
+        int variant = (int)(Vary(seed, 1) * Full3DShapes.Variants), turn = (int)(Vary(seed, 2) * 4);
+        // A quarter turn moves local east to world north, so rotate the neighbour bits the other way.
+        int mask = NeighbourMask(cell.X, cell.Y); mask = (mask << turn | mask >> (4 - turn)) & 15;
+        float cos = turn == 0 ? 1 : turn == 2 ? -1 : 0, sin = turn == 1 ? 1 : turn == 3 ? -1 : 0;
+        float thickness = .92f + .14f * Vary(seed, 3);
+        var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
+        Full3DShapes shapes = Full3DShapes.Shared;
+        Full3DShapes.Shape body = tier == 1 ? shapes.Low(mask) : tier == 2 ? shapes.Middle(variant, mask) : shapes.Near(variant, mask);
+        parts.Add(new Part(body, new Transform3D(new Basis(new Vector3(cos, 0, -sin), new Vector3(0, thickness, 0), new Vector3(sin, 0, cos)), center)));
+        if (tier < 3) return;
+        float start = Vary(seed, 4) * Mathf.Tau;
+        for (int slot = 0; slot < 8; slot++)
+        {
+            // Slot 1 of the DNA stands tallest in the middle; the other seven surround it in order.
+            float angle = start + (slot + (Vary(seed, 10 + (uint)slot) - .5f) * .45f) * Mathf.Tau / 7;
+            float distance = slot == 0 ? .03f : .185f + .055f * Vary(seed, 20 + (uint)slot);
+            float scale = (slot == 0 ? 1.18f : .70f) * (.94f + .12f * Vary(seed, 30 + (uint)slot));
+            float x = MathF.Cos(angle), z = MathF.Sin(angle), offsetX = x * distance, offsetZ = z * distance;
+            float height = shapes.MatHeight(variant, mask, offsetX * cos - offsetZ * sin, offsetX * sin + offsetZ * cos);
+            var basis = new Basis(new Vector3(x, 0, z) * scale, Vector3.Up * scale, new Vector3(-z, 0, x) * scale);
+            parts.Add(new Part(shapes.Organ(SlotType(cell.ColorArgb, slot)), new Transform3D(basis,
+                center + new Vector3(offsetX, MathF.Max(.012f, height * thickness - .008f), offsetZ))));
+        }
+    }
+
+    public override void _GuiInput(InputEvent input)
+    {
+        if (input is InputEventMouseButton button)
+        {
+            if (button.Pressed && button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+            { if (button.Pressed) ZoomAt(button.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f, button.Position); AcceptEvent(); }
+            else if (button.ButtonIndex is MouseButton.Right or MouseButton.Middle)
+            {
+                dragAnchor = button.Pressed ? GroundAt(button.Position) : null; dragging = button.Pressed;
+                if (dragging) GrabFocus();
+                MouseDefaultCursorShape = dragging ? CursorShape.Move : CursorShape.Drag; AcceptEvent();
+            }
+            else if (button.Pressed && button.ButtonIndex == MouseButton.Left)
+            { GrabFocus(); if (CellAt(button.Position) is { } cell) CellPicked?.Invoke(cell.X, cell.Y); AcceptEvent(); }
+        }
+        else if (input is InputEventMouseMotion motion && dragging) { DragTo(motion.Position); AcceptEvent(); }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (viewport != null && Visible && lastViewportSize != viewport.Size) UpdateCamera();
+        if (dragging && !Input.IsMouseButtonPressed(MouseButton.Right) && !Input.IsMouseButtonPressed(MouseButton.Middle))
+        { dragging = false; dragAnchor = null; MouseDefaultCursorShape = CursorShape.Drag; }
+    }
+
+    public override void _Draw() => DrawRect(new Rect2(Vector2.Zero, Size), new Color("11191d"));
+
+    public override void _ExitTree()
+    {
+        foreach (Batch batch in batches.Values)
+        {
+            batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
+        }
+        batches.Clear();
+        groundTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); tissueMaterial?.Shader?.Dispose();
+        groundMaterial?.Dispose(); tissueMaterial?.Dispose(); camera?.Environment?.Dispose();
+    }
+
+    private const string GroundShader = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+        uniform sampler2D cells : filter_nearest, repeat_disable;
+        uniform vec2 board = vec2(100.0);
+        void fragment() {
+            vec2 place = UV * board;
+            vec2 edge = min(fract(place), 1.0 - fract(place));
+            vec2 pixel = max(fwidth(place), vec2(0.0001));
+            vec2 line = (1.0 - smoothstep(pixel * 0.5, pixel * 1.5, edge)) * (1.0 - smoothstep(vec2(0.04), vec2(0.09), pixel));
+            ALBEDO = texture(cells, UV).rgb * (1.0 - 0.18 * max(line.x, line.y));
+        }
+        """;
+
+    private const string TissueShader = """
+        shader_type spatial;
+        render_mode cull_disabled, diffuse_lambert, specular_disabled;
+        void fragment() {
+            ALBEDO = COLOR.rgb * UV.x;
+            ROUGHNESS = 1.0;
+        }
+        """;
+}

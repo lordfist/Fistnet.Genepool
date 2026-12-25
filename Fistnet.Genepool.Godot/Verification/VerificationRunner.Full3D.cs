@@ -1,0 +1,698 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
+using Godot;
+using DnaCommon = Fistnet.Genepool.Dna.Common;
+
+namespace Fistnet.Genepool.GodotViewer.Verification;
+
+public partial class VerificationRunner
+{
+    private static readonly Full3DPreset[] Full3DPresets = { Full3DPreset.Fit, Full3DPreset.Oblique, Full3DPreset.Side };
+
+    private async Task Full3DChecks()
+    {
+        Main main = viewer!;
+        GetTree().Root.Size = new Vector2I(1920, 1080);
+        main.DisplayFrame(Full3DFixture(1000, 600), true);
+        main.SetViewMode(ViewMode.Full3D); await Frames(4);
+        Check("Full 3D is the fourth selectable view and shows the displayed snapshot", main.CameraBox.ItemCount == 4 &&
+            main.CameraBox.GetItemText(3) == "Full 3D" && main.CurrentView == ViewMode.Full3D && ReferenceEquals(main.FullView.Frame, main.DisplayedFrame));
+        await Full3DViewSwitchChecks();
+        await Full3DVisibilityChecks();
+        Full3DShapeChecks();
+        await Full3DPickingChecks();
+        await Full3DMinimapChecks();
+        await Full3DEdgeAndResizeChecks();
+        await Full3DSelectionChecks();
+        if (gpu)
+        {
+            await Full3DImageChecks();
+            await Full3DClickCheck();
+        }
+        await Full3DLiveChecks();
+    }
+
+    /// <summary>A synthetic board whose colours are arbitrary DNA codes, so every organ type occurs in every slot.</summary>
+    private static ViewFrame Full3DFixture(int population, long run)
+    {
+        ViewFrame bare = ViewerFixtures.Create(population, run: run);
+        return bare with { Cells = System.Array.AsReadOnly(bare.Cells.Select(cell => cell.OrganismId is { } id ? cell with
+            { ColorArgb = unchecked((int)0xFF000000 | (int)((uint)id * 2654435761 >> 8)) } : cell).ToArray()) };
+    }
+
+    private static ViewFrame WithOrganisms(ViewFrame frame, params (int X, int Y, int Rgb)[] organisms)
+    {
+        var cells = frame.Cells.Select(cell => cell with { OrganismId = null, ColorArgb = 0, PatternKey = null! }).ToArray();
+        foreach (var organism in organisms)
+        {
+            int index = organism.Y * frame.Width + organism.X;
+            cells[index] = cells[index] with { OrganismId = index + 1, ColorArgb = unchecked((int)0xFF000000) | organism.Rgb, PatternKey = "specimen" };
+        }
+        return frame with { Cells = System.Array.AsReadOnly(cells), Population = organisms.Length, Selected = null! };
+    }
+
+    private async Task Full3DViewSwitchChecks()
+    {
+        Main main = viewer!;
+        foreach (ViewMode mode in new[] { ViewMode.HabitatAngled, ViewMode.HabitatTopDown, ViewMode.Original2D, ViewMode.Full3D })
+        {
+            main.SetViewMode((int)mode); await Frames(2);
+            static bool Renders(SubViewport viewport) => viewport.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled;
+            Check($"only the shown view renders: {mode}", main.CurrentView == mode && main.CameraBox.Selected == (int)mode &&
+                Renders(main.BoardView.BoardViewport) == (mode == ViewMode.Original2D) &&
+                Renders(main.DepthView.BoardViewport) == (mode is ViewMode.HabitatAngled or ViewMode.HabitatTopDown) &&
+                Renders(main.FullView.BoardViewport) == (mode == ViewMode.Full3D));
+        }
+        main.FullView.Layer = BoardLayer.Combined;
+        main.SetViewMode(ViewMode.HabitatAngled);
+        ViewFrame? before = main.FullView.Frame; int instances = main.FullView.OrganismInstanceCount;
+        main.DisplayFrame(Full3DFixture(3000, 600) with { Season = 70 }, true); main.FullView.ZoomBy(1.1f); await Frames(2);
+        Check("a hidden Full 3D view uploads nothing", ReferenceEquals(before, main.FullView.Frame) && instances == main.FullView.OrganismInstanceCount);
+        main.SetViewMode(ViewMode.Full3D); await Frames(2);
+        Check("showing Full 3D again catches up with the displayed snapshot", ReferenceEquals(main.FullView.Frame, main.DisplayedFrame) &&
+            main.FullView.OrganismInstanceCount > instances);
+
+        ViewCell chosen = main.DisplayedFrame!.Cells.First(cell => cell.OrganismId.HasValue && cell.X > 40 && cell.Y > 40);
+        main.SelectCell(chosen.X, chosen.Y); SelectLayerThroughUi(main, 1);
+        foreach (int mode in new[] { 0, 1, 2, 3 }) { main.SetViewMode(mode); await Frames(1); }
+        Check("switching through all four views keeps selection and layer", main.SelectedId == chosen.OrganismId &&
+            main.FullView.SelectedOrganismId == chosen.OrganismId && main.FullView.SelectedCell == (chosen.X, chosen.Y) && main.FullView.Layer == BoardLayer.Organisms);
+        SelectLayerThroughUi(main, 2);
+        Check("the Food layer draws no organisms", main.FullView.OrganismInstanceCount == 0);
+        SelectLayerThroughUi(main, 0);
+        // The real pattern row, so the highlight reaches this view the way a user sets it.
+        Button? row = Control<VBoxContainer>("PatternList").FindChildren("*", nameof(Button), true, false).OfType<Button>().FirstOrDefault();
+        row?.EmitSignal(Button.SignalName.Pressed); await Frames(2);
+        string? highlighted = main.FullView.HighlightedPattern;
+        foreach (int mode in new[] { 0, 1, 2, 3 }) { main.SetViewMode(mode); await Frames(1); }
+        Check("a highlighted pattern reaches Full 3D and survives view switches", highlighted != null &&
+            main.FullView.HighlightedPattern == highlighted && main.DepthView.HighlightedPattern == highlighted, "pattern=" + highlighted);
+        Control<VBoxContainer>("PatternList").FindChildren("*", nameof(Button), true, false).OfType<Button>().First().EmitSignal(Button.SignalName.Pressed);
+        await Frames(2);
+        Check("clearing the highlight reaches Full 3D", main.FullView.HighlightedPattern == null);
+    }
+
+    private async Task Full3DVisibilityChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        long run = 610;
+        foreach (int population in new[] { 0, 100, 5000, 10_000 })
+        {
+            ViewFrame fixture = Full3DFixture(population, run++);
+            main.DisplayFrame(fixture, true);
+            foreach (Full3DPreset preset in Full3DPresets)
+            {
+                view.SetPreset(preset); await Frames(2);
+                var (drawn, missed, extra) = CompareWithNativeView(view, fixture);
+                Check($"drawn organisms match the native camera: population {population}, {preset}", missed == 0 && extra == 0 &&
+                    drawn == view.OrganismInstanceCount && (population == 0 ? drawn == 0 : drawn > 0) &&
+                    (preset != Full3DPreset.Fit || drawn == population) && view.OrganInstanceCount == view.NearBodyCount * 8 &&
+                    view.LowBodyCount + view.MiddleBodyCount + view.NearBodyCount == drawn,
+                    $"drawn={drawn}; missed={missed}; extra={extra}; low={view.LowBodyCount}; middle={view.MiddleBodyCount}; near={view.NearBodyCount}; " +
+                    $"triangles={view.SubmittedTriangleCount}; batches={view.DrawnBatchCount}; upload={view.LastUploadMilliseconds:0.0}ms");
+            }
+        }
+        // Just below the bottom edge of the image: the cell centre is outside but its tall crown is inside.
+        ViewFrame full = main.DisplayedFrame!; view.SetPreset(Full3DPreset.Side); await Frames(2);
+        int crownOnly = 0;
+        foreach (ViewCell cell in full.Cells)
+        {
+            if (view.DrawnTier(cell.X, cell.Y) == 0) continue;
+            var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
+            if (!InNativeImage(view, center) && InNativeImage(view, center + Vector3.Up * .45f)) crownOnly++;
+        }
+        Check("organisms whose ground is off screen but whose top is visible are still drawn", crownOnly > 0, "count=" + crownOnly);
+    }
+
+    private static bool InNativeImage(Full3DView view, Vector3 point, float margin = 0)
+    {
+        if (view.BoardCamera.IsPositionBehind(point)) return false;
+        Vector2 pixel = view.BoardCamera.UnprojectPosition(point);
+        return new Rect2(Vector2.Zero, view.BoardViewport.Size).Grow(margin).HasPoint(pixel);
+    }
+
+    /// <summary>Uses only Godot's own projection. Production uses frustum planes against boxes.</summary>
+    private static (int Drawn, int Missed, int Extra) CompareWithNativeView(Full3DView view, ViewFrame frame)
+    {
+        int drawn = 0, missed = 0, extra = 0;
+        var image = new Rect2(Vector2.Zero, view.BoardViewport.Size);
+        foreach (ViewCell cell in frame.Cells)
+        {
+            bool isDrawn = view.DrawnTier(cell.X, cell.Y) != 0;
+            if (isDrawn) drawn++;
+            if (!cell.OrganismId.HasValue) { if (isDrawn) extra++; continue; }
+            var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
+            if (!isDrawn)
+            {
+                // Places where every organism has tissue: around its mat and up its middle organ.
+                bool visible = InNativeImage(view, center + Vector3.Up * .12f);
+                for (int i = 0; i < 12 && !visible; i++)
+                    visible = InNativeImage(view, center + new Vector3(MathF.Cos(i * .5236f), .1f, MathF.Sin(i * .5236f)) * .33f);
+                if (visible) missed++;
+                continue;
+            }
+            Vector2 low = Vector2.Inf, high = -Vector2.Inf; bool behind = false;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = center + new Vector3((corner & 1) == 0 ? -.78f : .78f, (corner & 2) == 0 ? 0 : .62f, (corner & 4) == 0 ? -.78f : .78f);
+                if (view.BoardCamera.IsPositionBehind(point)) { behind = true; break; }
+                Vector2 pixel = view.BoardCamera.UnprojectPosition(point); low = low.Min(pixel); high = high.Max(pixel);
+            }
+            if (!behind && !new Rect2(low, high - low).Grow(2).Intersects(image)) extra++;
+        }
+        return (drawn, missed, extra);
+    }
+
+    private void Full3DShapeChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        Check("DNA slots decode most significant first", Enumerable.Range(0, 8).All(slot => Full3DView.SlotType(unchecked((int)0xFF053977), slot) == slot));
+        // Still at the Side preset over a full board: near bodies with organs, in every neighbour situation at the borders.
+        float highest = 0, widest = 0; int organisms = 0;
+        foreach (ViewCell cell in main.DisplayedFrame!.Cells)
+        {
+            if (view.DrawnTier(cell.X, cell.Y) != 3) continue;
+            organisms++;
+            foreach (Full3DView.Part part in view.DrawnParts(cell.X, cell.Y))
+                foreach (Vector3 vertex in part.Shape.Vertices)
+                {
+                    Vector3 point = part.Transform * vertex; highest = MathF.Max(highest, point.Y);
+                    if (point.Y > 0) widest = MathF.Max(widest, MathF.Max(MathF.Abs(point.X - cell.X - .5f), MathF.Abs(point.Z - cell.Y - .5f)));
+                }
+        }
+        Check("all drawn tissue stays inside the bounds that visibility and picking use", organisms > 50 &&
+            highest <= Full3DShapes.MaximumHeight && widest <= Full3DShapes.Reach + .0001f, $"organisms={organisms}; highest={highest:0.000}; widest={widest:0.000}");
+
+        ViewFrame board = Full3DFixture(0, 640);
+        List<Vector3> Specimen(int x, int y)
+        {
+            ViewFrame moved = WithOrganisms(board with { RunId = 640 + x }, (x, y, 0x5A3C71));
+            moved = moved with { Cells = System.Array.AsReadOnly(moved.Cells.Select(cell => cell.OrganismId.HasValue ? cell with { OrganismId = 4711 } : cell).ToArray()) };
+            main.DisplayFrame(moved, true); view.SetDetailLevel(4); view.CenterOn(x + .5f, y + .5f);
+            return view.DrawnParts(x, y).SelectMany(part => part.Shape.Vertices.Select(vertex => part.Transform * vertex - new Vector3(x, 0, y))).ToList();
+        }
+        List<Vector3> here = Specimen(20, 30), there = Specimen(71, 64);
+        Check("a lone organism keeps its exact shape when it moves", here.Count > 500 && here.Count == there.Count &&
+            here.Zip(there).All(pair => pair.First.DistanceTo(pair.Second) < .0005f), $"vertices={here.Count}/{there.Count}");
+    }
+
+    /// <summary>All drawn triangles projected by the native camera; a pixel is resolved in screen space.</summary>
+    private sealed class ScreenGeometry
+    {
+        internal sealed record Item(int X, int Y, Rect2 Bounds, Vector2[] Pixels, float[] InverseDepth, float[] Heights, int[] Indices);
+        internal readonly List<Item> Items = new();
+        private readonly Full3DView view;
+
+        internal ScreenGeometry(Full3DView view)
+        {
+            this.view = view;
+            Transform3D inverse = view.BoardCamera.GlobalTransform.AffineInverse();
+            foreach (ViewCell cell in view.Frame!.Cells)
+                foreach (Full3DView.Part part in view.DrawnParts(cell.X, cell.Y))
+                {
+                    int count = part.Shape.Vertices.Length;
+                    var pixels = new Vector2[count]; var depths = new float[count]; var heights = new float[count];
+                    Vector2 low = Vector2.Inf, high = -Vector2.Inf; bool behind = false;
+                    for (int i = 0; i < count && !behind; i++)
+                    {
+                        Vector3 point = part.Transform * part.Shape.Vertices[i];
+                        float depth = -(inverse * point).Z;
+                        if (depth < .05f) { behind = true; break; }
+                        pixels[i] = view.BoardCamera.UnprojectPosition(point); depths[i] = 1 / depth; heights[i] = point.Y / depth;
+                        low = low.Min(pixels[i]); high = high.Max(pixels[i]);
+                    }
+                    if (!behind) Items.Add(new Item(cell.X, cell.Y, new Rect2(low, high - low), pixels, depths, heights, part.Shape.Indices));
+                }
+        }
+
+        /// <summary>The frontmost organism at a pixel, whether a nearer organism's outline box was passed through, and the ground cell.</summary>
+        internal ((int X, int Y)? Organism, bool PassedGap, (int X, int Y)? Ground) At(Vector2 pixel)
+        {
+            float nearest = 0; (int X, int Y)? organism = null;
+            var boxes = new List<(int X, int Y, float Depth)>();
+            foreach (Item item in Items)
+            {
+                if (!item.Bounds.HasPoint(pixel)) continue;
+                boxes.Add((item.X, item.Y, item.InverseDepth[0]));
+                for (int i = 0; i < item.Indices.Length; i += 3)
+                {
+                    int ia = item.Indices[i], ib = item.Indices[i + 1], ic = item.Indices[i + 2];
+                    Vector2 a = item.Pixels[ia], b = item.Pixels[ib], c = item.Pixels[ic];
+                    float area = (b - a).Cross(c - a);
+                    if (MathF.Abs(area) < 1e-9f) continue;
+                    float u = (b - pixel).Cross(c - pixel) / area, v = (c - pixel).Cross(a - pixel) / area, w = 1 - u - v;
+                    if (u < 0 || v < 0 || w < 0) continue;
+                    // 1/depth and height/depth are linear on screen, unlike depth and height.
+                    float inverseDepth = u * item.InverseDepth[ia] + v * item.InverseDepth[ib] + w * item.InverseDepth[ic];
+                    float height = (u * item.Heights[ia] + v * item.Heights[ib] + w * item.Heights[ic]) / inverseDepth;
+                    if (height > 0 && inverseDepth > nearest) { nearest = inverseDepth; organism = (item.X, item.Y); }
+                }
+            }
+            Vector3 origin = view.BoardCamera.ProjectRayOrigin(pixel), direction = view.BoardCamera.ProjectRayNormal(pixel);
+            (int X, int Y)? ground = null;
+            if (direction.Y < -.0001f)
+            {
+                Vector3 hit = origin - direction * (origin.Y / direction.Y);
+                int x = (int)MathF.Floor(hit.X), y = (int)MathF.Floor(hit.Z);
+                if (x >= 0 && y >= 0 && x < view.Frame!.Width && y < view.Frame.Height) ground = (x, y);
+            }
+            var answer = organism ?? ground;
+            return (organism, boxes.Any(box => box.Depth > nearest && (box.X, box.Y) != answer), ground);
+        }
+    }
+
+    private async Task Full3DPickingChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        ViewFrame board = Full3DFixture(0, 700);
+        // Slot 1 is Attack (3): a thorn in the middle, the tallest shape there is.
+        const int thorn = 3 << 21 | 0x012345;
+        main.DisplayFrame(WithOrganisms(board, (50, 50, thorn), (47, 50, thorn), (50, 46, 0x2AC5F1)), true);
+        foreach (Full3DPreset preset in Full3DPresets)
+        {
+            view.SetPreset(preset); view.CenterOn(50, 50); await Frames(2);
+            Vector2 Local(Vector3 point) => view.BoardCamera.UnprojectPosition(point) * view.Size / (Vector2)view.BoardViewport.Size;
+            Check($"picking a body centre: {preset}", view.CellAt(Local(new Vector3(50.5f, .08f, 50.5f))) == (50, 50));
+            Check($"picking an empty cell: {preset}", view.CellAt(Local(new Vector3(52.5f, 0, 50.5f))) == (52, 50));
+            Check($"picking outside the view: {preset}", view.CellAt(new Vector2(-1, 20)) == null && view.CellAt(view.Size + Vector2.One) == null);
+            if (preset == Full3DPreset.Fit) continue;
+            // The thorn's axis three quarters up: the ray continues to the ground in a cell farther back.
+            Vector3 tip = view.DrawnParts(50, 50)[1].Transform * new Vector3(.027f, .315f, 0);
+            Vector2 pixel = Local(tip); Vector2 ground = view.GroundAt(pixel)!.Value;
+            Check($"picking a tall tip selects its organism, not the cell behind it: {preset}", view.CellAt(pixel) == (50, 50) && (int)ground.Y < 50,
+                $"tip={tip}; ground behind={ground}; picked={view.CellAt(pixel)}");
+            Vector2 beside = Local(tip + new Vector3(.12f, 0, 0)); Vector2 through = view.GroundAt(beside)!.Value;
+            Check($"picking the gap beside a tall tip goes through to what is behind: {preset}",
+                view.CellAt(beside) == ((int)through.X, (int)through.Y) && (int)through.Y < 50, $"ground={through}; picked={view.CellAt(beside)}");
+        }
+        view.SetPreset(Full3DPreset.Fit); view.ZoomBy(.5f); await Frames(2);
+        Vector2 margin = view.Project(new Vector3(-1.5f, 0, 50))!.Value;
+        Check("picking beside the board selects nothing", new Rect2(Vector2.Zero, view.Size).HasPoint(margin) && view.CellAt(margin) == null, margin.ToString());
+
+        long run = 710;
+        foreach (int population in new[] { 1500, 10_000 })
+        {
+            main.DisplayFrame(Full3DFixture(population, run++), true);
+            foreach (Full3DPreset preset in Full3DPresets)
+            {
+                view.SetPreset(preset); view.CenterOn(50, 50); await Frames(2);
+                var geometry = new ScreenGeometry(view); var random = new Random(41);
+                int samples = 0, wrong = 0, covering = 0, gaps = 0, groundRight = 0; string first = "";
+                for (int i = 0; i < 600; i++)
+                {
+                    var pixel = new Vector2((float)random.NextDouble(), (float)random.NextDouble()) * (Vector2)view.BoardViewport.Size;
+                    var expected = geometry.At(pixel);
+                    var picked = view.CellAt(pixel * view.Size / (Vector2)view.BoardViewport.Size);
+                    samples++;
+                    if (picked != (expected.Organism ?? expected.Ground))
+                    { wrong++; if (first.Length == 0) first = $"; first at {pixel}: picked={picked}, expected={expected}"; }
+                    if (expected.Organism.HasValue && expected.Organism != expected.Ground) covering++;
+                    if (expected.PassedGap) gaps++;
+                    if (expected.Ground == (expected.Organism ?? expected.Ground)) groundRight++;
+                }
+                // A ray exactly along a shared triangle edge may differ in the last float digit.
+                Check($"picking agrees with the projected drawn triangles: population {population}, {preset}", wrong <= 1 &&
+                    // Separate far bodies stay within their own cell on screen in the steep whole-board view.
+                    (covering > 0 && gaps > 0 || population < 10_000 && preset == Full3DPreset.Fit),
+                    $"samples={samples}; wrong={wrong}; organism covers another cell={covering}; seen through a gap={gaps}; " +
+                    $"a ground-only picker would get {samples - groundRight} wrong{first}");
+            }
+        }
+    }
+
+    private async Task Full3DMinimapChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        foreach (var pose in new[] { (Full3DPreset.Fit, 50f, 50f), (Full3DPreset.Oblique, 50f, 50f), (Full3DPreset.Oblique, 3f, 96f),
+            (Full3DPreset.Side, 50f, 50f), (Full3DPreset.Side, 97f, 4f), (Full3DPreset.Side, 20f, 99f) })
+        {
+            view.SetPreset(pose.Item1);
+            if (pose.Item1 != Full3DPreset.Fit) view.CenterOn(pose.Item2, pose.Item3);
+            await Frames(2);
+            bool horizon = view.BoardCamera.ProjectRayNormal(new Vector2(view.BoardViewport.Size.X / 2f, 1)).Y > 0;
+            Vector2[] outline = main.Minimap.ViewFootprint.ToArray();
+            int inside = 0, wrong = 0;
+            // Every ground point of a fine lattice is either in the native image or not; the outline must say the same.
+            for (int row = 0; row < 400; row++)
+            for (int column = 0; column < 400; column++)
+            {
+                var ground = new Vector2(column * .25f + .125f, row * .25f + .125f);
+                var point = new Vector3(ground.X, 0, ground.Y);
+                bool seen = InNativeImage(view, point), sure = seen ? InNativeImage(view, point, -1) : !InNativeImage(view, point, 1);
+                if (seen) inside++;
+                if (sure && seen != InsidePolygon(ground, outline)) wrong++;
+            }
+            Check($"minimap outline matches the native image: {pose}, horizon {(horizon ? "in" : "out of")} view",
+                wrong == 0 && inside > 0 && outline.All(point => point.IsFinite() && point.X >= -.001f && point.Y >= -.001f && point.X <= 100.001f && point.Y <= 100.001f) &&
+                horizon == (pose.Item1 == Full3DPreset.Side), $"lattice points in view={inside}; wrong={wrong}; outline={string.Join(' ', outline)}");
+        }
+        view.SetPreset(Full3DPreset.Oblique);
+        main.Minimap._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = main.Minimap.Size * .25f });
+        await Frames(2);
+        Check("a minimap click moves the Full 3D camera and keeps its preset", view.Focus.X < 35 && view.Focus.Y < 35 && Math.Abs(view.ElevationDegrees - 35) < .01f,
+            "focus=" + view.Focus);
+    }
+
+    private async Task Full3DEdgeAndResizeChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        main.DisplayFrame(Full3DFixture(10_000, 720), true); await Frames(2);
+        float outside = 0; int borderOrganisms = 0;
+        foreach (var corner in new[] { (0, 0), (99, 0), (0, 99), (99, 99) })
+        {
+            view.SetDetailLevel(4); view.CenterOn(corner.Item1 + .5f, corner.Item2 + .5f); await Frames(1);
+            foreach (ViewCell cell in view.Frame!.Cells)
+            {
+                if ((cell.X is > 0 and < 99 && cell.Y is > 0 and < 99) || view.DrawnTier(cell.X, cell.Y) == 0) continue;
+                borderOrganisms++;
+                foreach (Full3DView.Part part in view.DrawnParts(cell.X, cell.Y))
+                    foreach (Vector3 vertex in part.Shape.Vertices)
+                    {
+                        Vector3 point = part.Transform * vertex;
+                        if (point.Y > 0) outside = MathF.Max(outside, MathF.Max(MathF.Max(-point.X, point.X - 100), MathF.Max(-point.Z, point.Z - 100)));
+                    }
+            }
+            Check($"the board corner stays pickable {corner}", view.CellAt(view.Project(new Vector3(corner.Item1 + .5f, .13f, corner.Item2 + .5f))!.Value) == corner);
+        }
+        Check("border organisms do not hang over the edge of the board", borderOrganisms > 20 && outside <= 0, $"organisms={borderOrganisms}; overhang={outside:0.000}");
+
+        foreach (var size in new[] { new Vector2I(1366, 768), new Vector2I(1920, 1080) })
+        {
+            GetTree().Root.Size = size; view.Fit(); await Frames(4);
+            bool whole = new[] { Vector3.Zero, new Vector3(100, 0, 0), new Vector3(100, 0, 100), new Vector3(0, 0, 100) }.All(corner => InNativeImage(view, corner));
+            view.SetPreset(Full3DPreset.Side); view.CenterOn(50.5f, 50.5f); await Frames(3);
+            var (_, missed, extra) = CompareWithNativeView(view, view.Frame!);
+            Check($"resizing keeps fit, visibility and picking coherent {size}", whole && missed == 0 && extra == 0 &&
+                view.CellAt(view.Project(view.DrawnParts(50, 50)[0].Transform * new Vector3(0, .13f, 0))!.Value) is { } picked && picked.X == 50 && picked.Y is 50 or 51,
+                $"whole board={whole}; missed={missed}; extra={extra}");
+            Check($"the Full 3D controls fit the window {size}", main.CameraBox.GetGlobalRect().End.X <= size.X &&
+                view.GetGlobalRect().End.X <= Control<TabContainer>("DetailTabs").GetGlobalRect().Position.X + 1 &&
+                Control<Button>("SideButton").Visible && Control<Button>("SideButton").GetGlobalRect().End.X <= size.X);
+        }
+
+        view.SetPreset(Full3DPreset.Oblique); view.CenterOn(50, 50); await Frames(2);
+        Vector2 anchor = view.Size * new Vector2(.3f, .7f), held = view.GroundAt(anchor)!.Value;
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Position = anchor });
+        Check("the wheel zooms at the cursor", view.GroundAt(anchor)!.Value.DistanceTo(held) < .02f && view.Distance < 40);
+        Vector2 end = anchor + new Vector2(140, -90); held = view.GroundAt(anchor)!.Value;
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = true, Position = anchor });
+        view._GuiInput(new InputEventMouseMotion { Position = end, Relative = end - anchor, ButtonMask = MouseButtonMask.Middle });
+        view._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = false, Position = end });
+        Check("dragging keeps the grabbed ground under the cursor", view.GroundAt(end)!.Value.DistanceTo(held) < .02f);
+        view.SetPreset(Full3DPreset.Side); view.ZoomAt(1.2f, new Vector2(view.Size.X / 2, 2)); view.ZoomBy(1000); await Frames(1);
+        Check("zooming above the horizon and to the limit keeps the camera above all tissue", view.BoardCamera.Position.IsFinite() &&
+            view.BoardCamera.Position.Y > Full3DShapes.MaximumHeight + .2f, view.BoardCamera.Position.ToString());
+        view.ZoomBy(.00001f); await Frames(1);
+        Check("zooming out ends at the whole board", Math.Abs(view.Zoom - 1) < .001f && new[] { Vector3.Zero, new Vector3(100, 0, 0),
+            new Vector3(100, 0, 100), new Vector3(0, 0, 100) }.All(corner => InNativeImage(view, corner)));
+    }
+
+    private async Task Full3DSelectionChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        ViewFrame alive = Step4Fixtures.Create(1000, run: 730);
+        main.DisplayFrame(alive, true); view.FocusSelection(); await Frames(2);
+        ViewOrganism followed = alive.Selected; int index = followed.Y * alive.Width + followed.X;
+        Check("a living selection is not marked as ended", main.SelectedId == followed.Id && !view.SelectionIsHistorical &&
+            view.Focus.DistanceTo(new Vector2(followed.X + .5f, followed.Y + .5f)) < .001f);
+        var cells = alive.Cells.ToArray(); cells[index] = cells[index] with { OrganismId = 900_002 };
+        var ended = alive with { Season = 65, Cells = System.Array.AsReadOnly(cells), Selected = followed with { IsAlive = false, Health = 0 } };
+        main.DisplayFrame(ended, true); await Frames(2);
+        Check("a replacement occupant does not inherit the selection", view.SelectedOrganismId == followed.Id && view.SelectionIsHistorical);
+        main.SelectCell(followed.X, followed.Y); await Frames(1);
+        Check("the replacement can be selected explicitly", view.SelectedOrganismId == 900_002 && !view.SelectionIsHistorical);
+        view.HighlightedPattern = "pattern-0";
+        main.DisplayFrame(alive with { RunId = 731, Season = 0, Selected = null! }, true); await Frames(1);
+        Check("restart clears selection and highlight", main.SelectedId == null && view.SelectedOrganismId == null && view.SelectedCell == null &&
+            view.HighlightedPattern == null && !view.SelectionIsHistorical);
+    }
+
+    private const string IdentityShader = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+        uniform bool ground = false;
+        void fragment() { ALBEDO = ground ? vec3(0.0) : COLOR.rgb; }
+        """;
+
+    /// <summary>Compares picking with real GPU pixels: every organism is drawn in one flat colour that names its cell.</summary>
+    private async Task Full3DImageChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        ViewFrame board = Full3DFixture(10_000, 740);
+        // Channels from 50 up: the engine's own colour conversion shifts darker values by several steps.
+        static int Name(int index) => (index % 25 * 8 + 50) << 16 | (index / 25 % 25 * 8 + 50) << 8 | (index / 625 * 8 + 50);
+        var cells = board.Cells.Select((cell, index) => index * 31 % 100 < 55 ? cell with { ColorArgb = unchecked((int)0xFF000000) | Name(index) } :
+            cell with { OrganismId = null }).ToArray();
+        main.DisplayFrame(board with { Cells = System.Array.AsReadOnly(cells), Selected = null! }, true);
+        using var tissue = new ShaderMaterial { Shader = new Shader { Code = IdentityShader } };
+        using var ground = new ShaderMaterial { Shader = new Shader { Code = IdentityShader } };
+        ground.SetShaderParameter("ground", true);
+        Viewport.Msaa smoothing = view.BoardViewport.Msaa3D; view.BoardViewport.Msaa3D = Viewport.Msaa.Disabled;
+        view.SelectedCell = null; view.SelectedOrganismId = null;
+        var replaced = new List<(GeometryInstance3D Node, Material Material)>();
+        try
+        {
+            foreach (Full3DPreset preset in Full3DPresets)
+            {
+                view.SetPreset(preset); view.CenterOn(50, 50); await Frames(1);
+                foreach (GeometryInstance3D node in view.BoardViewport.FindChildren("*", nameof(GeometryInstance3D), true, false).OfType<GeometryInstance3D>())
+                {
+                    if (node.MaterialOverride == tissue || node.MaterialOverride == ground) continue;
+                    replaced.Add((node, node.MaterialOverride)); node.MaterialOverride = node is MultiMeshInstance3D ? tissue : ground;
+                }
+                await Frames(4);
+                using Image image = view.BoardViewport.GetTexture().GetImage();
+                var random = new Random(43); int samples = 0, wrong = 0, organisms = 0, covering = 0; string first = "";
+                for (int attempt = 0; attempt < 6000 && samples < 1500; attempt++)
+                {
+                    int x = random.Next(1, image.GetWidth() - 1), y = random.Next(1, image.GetHeight() - 1);
+                    Color color = image.GetPixel(x, y);
+                    // Borders between two shapes depend on the exact raster rule, so sample inside flat areas only.
+                    bool flat = true;
+                    for (int dy = -1; dy <= 1 && flat; dy++) for (int dx = -1; dx <= 1 && flat; dx++) flat = image.GetPixel(x + dx, y + dy) == color;
+                    if (!flat) continue;
+                    samples++;
+                    Vector2 local = new Vector2(x + .5f, y + .5f) * view.Size / (Vector2)view.BoardViewport.Size;
+                    Vector2? groundPoint = view.GroundAt(local);
+                    (int X, int Y)? under = groundPoint is { } p && p.X >= 0 && p.Y >= 0 && p.X < 100 && p.Y < 100 ? ((int)p.X, (int)p.Y) : null;
+                    (int X, int Y)? expected = under;
+                    int red = (int)MathF.Round((color.R8 - 50) / 8f), green = (int)MathF.Round((color.G8 - 50) / 8f), blue = (int)MathF.Round((color.B8 - 50) / 8f);
+                    // Ground is black and the backdrop darker than any code.
+                    if (color.R8 > 40 && color.G8 > 40 && color.B8 > 40)
+                    {
+                        int index = red + green * 25 + blue * 625;
+                        expected = (index % 100, index / 100); organisms++;
+                        if (expected != under) covering++;
+                    }
+                    var picked = view.CellAt(local);
+                    if (picked != expected) { wrong++; if (first.Length == 0) first = $"; first at ({x},{y}) rgb={color.R8},{color.G8},{color.B8}: picked={picked}, expected={expected}"; }
+                }
+                Check($"picking agrees with GPU pixels: {preset}", samples >= 800 && wrong == 0 &&
+                    // Whole-board cells are about seven pixels wide, so few flat areas lie on a body and none on an overlap.
+                    (preset == Full3DPreset.Fit ? organisms > 40 : organisms > 200 && covering > 0),
+                    $"samples={samples}; organism pixels={organisms}; covering another cell={covering}; wrong={wrong}{first}");
+            }
+        }
+        finally
+        {
+            foreach (var (node, material) in replaced) node.MaterialOverride = material;
+            view.BoardViewport.Msaa3D = smoothing;
+            tissue.Shader.Dispose(); ground.Shader.Dispose();
+        }
+
+        await Full3DFarOutlineCheck();
+        var colors = new[] { 0xFF0000, 0x00FF00, 0x0000FF, 0x808080, 0xFFFFFF, 0x000000, 0xFF8000, 0x3399AA };
+        main.DisplayFrame(WithOrganisms(Full3DFixture(0, 741), colors.Select((rgb, i) => (46 + i % 4 * 2, 48 + i / 4 * 2, rgb)).ToArray()), true);
+        view.SetPreset(Full3DPreset.Fit); view.SetDetailLevel(4); view.CenterOn(49.5f, 49.5f); view.ZoomBy(.8f); await Frames(4);
+        using (Image lit = view.BoardViewport.GetTexture().GetImage())
+        {
+            double worst = 0; string detail = "";
+            for (int i = 0; i < colors.Length; i++)
+            {
+                Vector2 pixel = view.BoardCamera.UnprojectPosition(new Vector3(46.5f + i % 4 * 2, 0, 48.5f + i / 4 * 2) + new Vector3(-.10f, .115f, .06f));
+                Color seen = AveragePatch(lit, pixel, 3), source = Color.Color8((byte)(colors[i] >> 16), (byte)(colors[i] >> 8), (byte)colors[i]);
+                double error = Math.Max(Math.Abs(seen.R - source.R), Math.Max(Math.Abs(seen.G - source.G), Math.Abs(seen.B - source.B)));
+                worst = Math.Max(worst, error); detail += $"{colors[i]:X6}->{seen.R8:X2}{seen.G8:X2}{seen.B8:X2} ";
+            }
+            Color soil = AveragePatch(lit, view.BoardCamera.UnprojectPosition(new Vector3(47.5f, 0, 49.5f)), 3);
+            Color food = BoardView3D.FoodColor(main.DisplayedFrame!.Cells[4947].Food);
+            measurements.Add(new { kind = "full3d_colour", lit = detail.Trim(), soilSeen = soil.ToHtml(false), soilSource = food.ToHtml(false) });
+            Check("lit bodies stay close to their DNA colour", worst <= .30, $"largest channel error={worst:0.000}; {detail}");
+            Check("the food ground keeps its exact colour", ColorDistance(soil, food) < .03f, $"seen={soil.ToHtml(false)}; source={food.ToHtml(false)}");
+        }
+    }
+
+    /// <summary>Owner decision DEC-0038: below 12 pixels a body may only blend its own colour with the bare ground.</summary>
+    private async Task Full3DFarOutlineCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView; SelectLayerThroughUi(main, 0);
+        ViewFrame bare = Full3DFixture(0, 742);
+        ViewFrame occupied = WithOrganisms(bare, Step5RgbSamples.Select((sample, i) => (30 + i % 4 * 12, 30 + i / 4 * 12, sample.Rgb)).ToArray());
+        view.SetPreset(Full3DPreset.Fit); main.DisplayFrame(bare, true); await Frames(4);
+        using Image ground = view.BoardViewport.GetTexture().GetImage();
+        main.DisplayFrame(occupied, true); await Frames(4);
+        using Image bodies = view.BoardViewport.GetTexture().GetImage();
+        int offenders = 0, changed = 0; double worst = 0; string first = "";
+        for (int i = 0; i < Step5RgbSamples.Length; i++)
+        {
+            var center = new Vector3(30.5f + i % 4 * 12, 0, 30.5f + i / 4 * 12);
+            Vector2 middle = view.BoardCamera.UnprojectPosition(center); int reach = (int)(view.ProjectedCellSize * 1.2f);
+            int rgb = Step5RgbSamples[i].Rgb;
+            Color source = Color.Color8((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb), core = bodies.GetPixel((int)middle.X, (int)middle.Y);
+            worst = Math.Max(worst, Math.Max(Math.Abs(core.R - source.R), Math.Max(Math.Abs(core.G - source.G), Math.Abs(core.B - source.B))));
+            for (int y = (int)middle.Y - reach; y <= (int)middle.Y + reach; y++)
+            for (int x = (int)middle.X - reach; x <= (int)middle.X + reach; x++)
+            {
+                Color now = bodies.GetPixel(x, y), before = ground.GetPixel(x, y);
+                if (now == before) continue;
+                changed++;
+                bool Outside(float value, float a, float b) => value < Math.Min(a, b) - .03f || value > Math.Max(a, b) + .03f;
+                if (!Outside(now.R, before.R, source.R) && !Outside(now.G, before.G, source.G) && !Outside(now.B, before.B, source.B)) continue;
+                offenders++; if (first.Length == 0) first = $"; first {Step5RgbSamples[i].Name} at ({x},{y}): {now.ToHtml(false)}, ground {before.ToHtml(false)}";
+            }
+        }
+        Check("the far view shows plain DNA colour without dark or pale outlines", view.DetailLevel == 1 && changed > 160 && offenders == 0 && worst <= .04,
+            $"changed pixels={changed}; outline pixels={offenders}; largest centre channel error={worst:0.000}{first}", false);
+    }
+
+    private async Task Full3DClickCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        const int thorn = 3 << 21 | 0x012345;
+        main.DisplayFrame(WithOrganisms(Full3DFixture(0, 750), (50, 50, thorn)), true);
+        view.SetPreset(Full3DPreset.Side); view.CenterOn(50.5f, 50.5f); await Frames(3);
+        Vector2 local = view.Project(view.DrawnParts(50, 50)[1].Transform * new Vector3(.027f, .315f, 0))!.Value, click = view.GlobalPosition + local;
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = click, GlobalPosition = click });
+        await Frames(1);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = click, GlobalPosition = click });
+        await Frames(2);
+        Check("a real click on a tall tip selects that organism", main.SelectedId == 50 * 100 + 50 + 1, "selected=" + main.SelectedId);
+    }
+
+    private async Task Full3DLiveChecks()
+    {
+        viewer!.QueueFree(); await Frames(2);
+        // GeneLead measured two typical end states: seed 29 fills the board, seed 11 stays sparse.
+        viewer = await Full3DLiveWorld(29, gpu ? 504 : 40); Main main = viewer;
+        Full3DView view = main.FullView; ViewFrame shown = main.DisplayedFrame!;
+        Check("Full 3D follows the live worker", ReferenceEquals(view.Frame, shown) && shown.Population > 0, $"season={shown.Season}; population={shown.Population}");
+        Check("organ slots agree with the collector's own pattern text", shown.Cells.Where(cell => cell.OrganismId.HasValue).All(cell =>
+            string.Join(',', Enumerable.Range(0, 8).Select(slot => Full3DView.SlotType(cell.ColorArgb, slot))) == cell.PatternKey));
+        string state = SimulationSnapshot.Capture().Sha256, random = DnaCommon.RandomSource.State;
+        long draws = DnaCommon.RandomSource.DrawCount, run = shown.RunId;
+        foreach (int mode in new[] { 3, 0, 3, 1, 3, 2, 3 })
+        {
+            main.SetViewMode(mode); await Frames(2);
+            if (mode != 3) continue;
+            foreach (Full3DPreset preset in Full3DPresets)
+            {
+                view.SetPreset(preset); view.ZoomBy(1.3f); view.CenterOn(30, 60); view.CellAt(view.Size / 2); await Frames(2);
+            }
+        }
+        Check("four views and every preset leave the paused run, state, RNG and draw count unchanged", state == SimulationSnapshot.Capture().Sha256 &&
+            random == DnaCommon.RandomSource.State && draws == DnaCommon.RandomSource.DrawCount && main.DisplayedFrame!.RunId == run && main.DisplayedFrame.Season == shown.Season);
+        if (gpu) await Full3DCaptures(main, "full");
+        await main.StopSimulationAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Check("Full 3D live worker shuts down", !main.HasSimulation);
+        if (!gpu) return;
+        main.QueueFree(); await Frames(2);
+        viewer = await Full3DLiveWorld(11, 400);
+        await Full3DCaptures(viewer, "sparse");
+    }
+
+    /// <summary>A default world advanced through the real Cycle button.</summary>
+    private async Task<Main> Full3DLiveWorld(int seed, int seasons)
+    {
+        Main main = GD.Load<PackedScene>("res://Scenes/Main.tscn").Instantiate<Main>();
+        main.InitialOptions = new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = seed };
+        viewer = main; AddChild(main); main.SetViewMode(ViewMode.Full3D);
+        await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" }, "Full 3D initial paused worker");
+        main.SpeedBox.Select(5); main.SpeedBox.EmitSignal(OptionButton.SignalName.ItemSelected, 5L);
+        for (int season = 8; season <= seasons; season += 8)
+        {
+            main.CycleButton.EmitSignal(Button.SignalName.Pressed);
+            await WaitFor(() => main.DisplayedFrame is { Status: "Paused" } frame && frame.Season == season && main.PendingCommand == 0, "Full 3D live cycle", 60);
+        }
+        return main;
+    }
+
+    private async Task Full3DCaptures(Main main, string world)
+    {
+        GetTree().Root.Size = new Vector2I(1920, 1080);
+        // The text above the board refreshes less often than the board itself.
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+        Full3DView view = main.FullView; ViewFrame frame = main.DisplayedFrame!;
+        // The most crowded place that also has open edges, away from the border.
+        int Around(ViewCell cell) => Enumerable.Range(-3, 7).Sum(dy => Enumerable.Range(-3, 7).Count(dx =>
+            frame.Cells[(cell.Y + dy) * frame.Width + cell.X + dx].OrganismId.HasValue));
+        ViewCell subject = frame.Cells.Where(cell => cell.OrganismId.HasValue && cell.X is > 15 and < 85 && cell.Y is > 15 and < 85)
+            .OrderByDescending(cell => Math.Min(Around(cell), 34)).ThenBy(cell => cell.OrganismId).First();
+        foreach (string name in new[] { "fit", "oblique", "side", "close", "organisms-layer" })
+        {
+            SelectLayerThroughUi(main, name == "organisms-layer" ? 1 : 0);
+            view.SetPreset(name switch { "fit" => Full3DPreset.Fit, "side" => Full3DPreset.Side, _ => Full3DPreset.Oblique });
+            if (name != "fit") view.CenterOn(subject.X + .5f, subject.Y + .5f);
+            if (name == "close") view.ZoomBy(5);
+            if (name == "organisms-layer") view.ZoomBy(2);
+            await Frames(5);
+            using Image image = GetViewport().GetTexture().GetImage();
+            string path = Path.Combine(Path.GetDirectoryName(output)!, $"r04_step3_full3d_{world}_{name}.png");
+            Check($"live world capture: {world} {name}", image.SavePng(path) == Error.Ok, $"{path}; season={frame.Season}; population={frame.Population}; " +
+                $"drawn={view.OrganismInstanceCount}; triangles={view.SubmittedTriangleCount}");
+        }
+        SelectLayerThroughUi(main, 0);
+    }
+
+    private async Task Full3DBenchmark()
+    {
+        if (!gpu) throw new InvalidOperationException("Full 3D benchmark requires an actual GPU window.");
+        GetTree().Root.Size = new Vector2I(1920, 1080);
+        Main main = viewer!; main.SetViewMode(ViewMode.Full3D); await Frames(4);
+        // Same method as DepthBenchmark: 3 s warmup, 7 s sample, ten detached snapshots per second.
+        const double warmupSeconds = 3, sampleSeconds = 7, snapshotHz = 10;
+        const long firstSampleSlot = 30, lastReplaySlot = 99; const int expectedSampleSnapshots = 70;
+        static int CountSampleSlots(long first, long last) => (int)Math.Max(0, Math.Min(last, lastReplaySlot) - Math.Max(first, firstSampleSlot) + 1);
+        foreach (var (population, preset) in new[] { (0, Full3DPreset.Fit), (1000, Full3DPreset.Fit), (10_000, Full3DPreset.Fit),
+            (0, Full3DPreset.Oblique), (1000, Full3DPreset.Oblique), (10_000, Full3DPreset.Oblique), (10_000, Full3DPreset.Side) })
+        {
+            ViewFrame fixture = Full3DFixture(population, 800 + population + (int)preset);
+            main.DisplayFrame(fixture, true); main.FullView.SetPreset(preset);
+            var intervals = new List<double>(700); var uploads = new List<double>(100);
+            long started = Stopwatch.GetTimestamp(), previous = started, ended = started, nextReplaySlot = 1; long? sampleStarted = null;
+            int replayed = 0, skipped = 0;
+            GD.Print($"FULL3D_BENCHMARK population={population} preset={preset}: warmup3s sample7s replay10Hz");
+            while (true)
+            {
+                await Frames(1);
+                long now = Stopwatch.GetTimestamp(); double elapsed = (now - started) / (double)Stopwatch.Frequency;
+                if (elapsed >= warmupSeconds) { sampleStarted ??= previous; intervals.Add((now - previous) * 1000d / Stopwatch.Frequency); ended = now; }
+                previous = now;
+                if (elapsed >= warmupSeconds + sampleSeconds) { skipped += CountSampleSlots(nextReplaySlot, lastReplaySlot); break; }
+                long dueSlot = Math.Min((long)Math.Floor(elapsed * snapshotHz), lastReplaySlot);
+                if (dueSlot < nextReplaySlot) continue;
+                skipped += CountSampleSlots(nextReplaySlot, dueSlot - 1);
+                main.DisplayFrame(fixture with { Season = fixture.Season + (int)dueSlot }, false);
+                if (dueSlot >= firstSampleSlot) { replayed++; uploads.Add(main.FullView.LastUploadMilliseconds); }
+                nextReplaySlot = dueSlot + 1;
+            }
+            intervals.Sort(); uploads.Sort();
+            double seconds = sampleStarted.HasValue ? (ended - sampleStarted.Value) / (double)Stopwatch.Frequency : 0;
+            double p95 = intervals.Count > 0 ? intervals[(int)Math.Ceiling(intervals.Count * .95) - 1] : double.PositiveInfinity;
+            var result = new { kind = "full3d_renderer", population, preset = preset.ToString(), width = GetTree().Root.Size.X, height = GetTree().Root.Size.Y,
+                drawnOrganisms = main.FullView.OrganismInstanceCount, lowBodies = main.FullView.LowBodyCount, middleBodies = main.FullView.MiddleBodyCount,
+                nearBodies = main.FullView.NearBodyCount, organs = main.FullView.OrganInstanceCount, triangles = main.FullView.SubmittedTriangleCount,
+                batches = main.FullView.DrawnBatchCount, frames = intervals.Count, averageFps = seconds > 0 ? intervals.Count / seconds : 0,
+                p95FrameMilliseconds = intervals.Count > 0 ? p95 : (double?)null, maxFrameMilliseconds = intervals.Count > 0 ? intervals[^1] : (double?)null,
+                p95UploadMilliseconds = uploads.Count > 0 ? uploads[(int)Math.Ceiling(uploads.Count * .95) - 1] : (double?)null,
+                sampleSnapshotsReplayed = replayed, sampleSnapshotsSkipped = skipped, simulationCalculationIncluded = false,
+                notes = "Frame rate capped at 60. Main-loop intervals, not hardware presentation timings." };
+            measurements.Add(result); GD.Print(JsonSerializer.Serialize(result));
+            string label = $"population {population} {preset}";
+            Check("Full 3D benchmark sample coverage " + label, intervals.Count > 0 && seconds >= sampleSeconds, $"{seconds:0.000}s", false);
+            Check("Full 3D benchmark replay coverage " + label, replayed == expectedSampleSnapshots && skipped == 0, $"{replayed}/{expectedSampleSnapshots}; skipped {skipped}", false);
+            Check("Full 3D benchmark frame budget " + label, p95 <= 33.3, $"p95 {p95:0.00}ms", false);
+        }
+    }
+}
