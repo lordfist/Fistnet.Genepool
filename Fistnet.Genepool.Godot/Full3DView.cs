@@ -129,7 +129,7 @@ public partial class Full3DView : global::Godot.Control
             }
         };
         world.AddChild(camera);
-        overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawSelection;
+        overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawOverlay;
         Resized += UpdateCamera; viewport.SizeChanged += UpdateCamera; VisibilityChanged += () => { if (cameraStale) UpdateCamera(); };
         UpdateCamera();
     }

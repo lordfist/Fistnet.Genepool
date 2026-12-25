@@ -9,6 +9,9 @@ public partial class Main
     private readonly List<Button> detailButtons = new();
     private readonly List<ColorRect> foodSwatches = new();
     private readonly List<Button> presetButtons = new();
+    private const string ActionsTooltip = "Habitat: quiet. Organism: muted outcomes throughout the visible area. Inspect: selected organism only. The latest completed season is shown; fast playback can skip seasons. Original 2D retains its limited event markers.";
+    private const string FullActionsTooltip = "Movement and marks of the latest completed season: organisms glide, children grow, and the organ of the acting DNA slot moves. " +
+        "Marks: muted for every cell at Organism, the selected organism only at Inspect. Untick for a board without any motion.";
     public ViewMode CurrentView { get; private set; }
     public bool IsDepthView => CurrentView is ViewMode.HabitatAngled or ViewMode.HabitatTopDown;
 
@@ -27,7 +30,7 @@ public partial class Main
         Minimap.Visible = mode != ViewMode.Original2D;
         foreach (Button button in presetButtons) button.Visible = mode == ViewMode.Full3D;
         BoardView.ShowMarkers = DepthView.ShowMarkers = FullView.ShowMarkers = MarkersToggle.ButtonPressed;
-        BoardView.ShowTrail = DepthView.ShowTrail = TrailToggle.ButtonPressed;
+        BoardView.ShowTrail = DepthView.ShowTrail = FullView.ShowTrail = TrailToggle.ButtonPressed;
         for (int i = 0; i < foodSwatches.Count; i++)
         {
             float t = i / 10f;
@@ -42,7 +45,11 @@ public partial class Main
         // Full 3D did not watch while it was hidden, so it starts at rest.
         if (DisplayedFrame is { } frame) { if (entersFull3D) FullView.SetFrame(frame, atRest: true); else ShowFrameInCurrentView(frame); }
         ShowSelectionInViews();
-        if (panelTextChanges) UpdateInspector();
+        if (panelTextChanges)
+        {
+            UpdateInspector();
+            MarkersToggle.TooltipText = mode == ViewMode.Full3D ? FullActionsTooltip : ActionsTooltip;
+        }
         UpdateViewStatus();
     }
 
@@ -102,12 +109,20 @@ public partial class Main
         }
         if (full)
         {
-            ViewHint.Text = "Full 3D · rough version · no action cues yet · wheel to zoom · right / middle drag to pan";
+            string shown = detail switch
+            {
+                _ when !MarkersToggle.ButtonPressed => "quiet view",
+                1 or 2 => "glides and births · zoom in for organs and outcomes",
+                3 => "moving organs and muted outcomes · latest displayed season",
+                4 when !selectedId.HasValue => "moving organs · select an organism to inspect actions",
+                _ => "moving organs and the focused organism's outcomes"
+            };
+            ViewHint.Text = $"Full 3D · {LevelName(detail)} · {shown} · drag to explore";
             Minimap.ViewArea = FullView.VisibleArea; Minimap.ViewFootprint = FullView.VisiblePolygon;
             ShowSelectionOnMinimap(FullView.SelectedCell);
             return;
         }
-        string level = DepthView.DetailLevel switch { 1 => "World", 2 => "Habitat", 3 => "Organism", _ => "Inspect" };
+        string level = LevelName(DepthView.DetailLevel);
         string actions = DepthView.DetailLevel switch
         {
             3 when MarkersToggle.ButtonPressed => "muted outcomes · latest displayed season",
@@ -120,6 +135,8 @@ public partial class Main
         Minimap.ViewFootprint = DepthView.VisiblePolygon;
         ShowSelectionOnMinimap(DepthView.SelectedCell);
     }
+
+    private static string LevelName(int level) => level switch { 1 => "World", 2 => "Habitat", 3 => "Organism", _ => "Inspect" };
 
     private void ShowSelectionOnMinimap((int X, int Y)? cell)
     {

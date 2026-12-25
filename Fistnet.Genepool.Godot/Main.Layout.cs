@@ -79,9 +79,9 @@ public partial class Main
         views.AddChild(MakeButton("ZoomInButton", "+", () => ZoomView(1.25f)));
         views.AddChild(MakeButton("FocusButton", "Zoom to selection", FocusView));
         ZoomLabel = MakeLabel("100%", 13, Muted); ZoomLabel.CustomMinimumSize = new Vector2(45, 0); views.AddChild(ZoomLabel);
-        TrailToggle = new CheckBox { Name = "TrailToggle", Text = "Selected trail" }; TrailToggle.Toggled += value => { BoardView.ShowTrail = value; DepthView.ShowTrail = value; }; views.AddChild(TrailToggle);
+        TrailToggle = new CheckBox { Name = "TrailToggle", Text = "Selected trail" }; TrailToggle.Toggled += value => { BoardView.ShowTrail = value; DepthView.ShowTrail = value; FullView.ShowTrail = value; }; views.AddChild(TrailToggle);
         MarkersToggle = new CheckBox { Name = "MarkersToggle", Text = "Actions", ButtonPressed = true }; MarkersToggle.Toggled += value => { BoardView.ShowMarkers = value; DepthView.ShowMarkers = value; FullView.ShowMarkers = value; }; views.AddChild(MarkersToggle);
-        MarkersToggle.TooltipText = "Habitat: quiet. Organism: muted outcomes throughout the visible area. Inspect: selected organism only. The latest completed season is shown; fast playback can skip seasons. Original 2D retains its limited event markers.";
+        MarkersToggle.TooltipText = ActionsTooltip;
         HistoryToggle = new CheckBox { Name = "HistoryToggle", Text = "History" }; HistoryToggle.Toggled += value => { historyPreference = value; AdaptHistory(); }; views.AddChild(HistoryToggle);
         HistoryToggle.TooltipText = "Recent sampled history. Hidden initially in shorter windows to give the board more space; you can show it explicitly.";
         var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 2); legend.AddChild(MakeLabel("  Food 0 ", 12, Muted));

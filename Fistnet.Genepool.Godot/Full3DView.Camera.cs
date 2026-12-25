@@ -339,34 +339,4 @@ public partial class Full3DView
         if (frame.Selected != null && frame.Selected.Id == selectedOrganismId) return (frame.Selected.X, frame.Selected.Y, false);
         return selectedCell is { } last ? (last.X, last.Y, false) : null;
     }
-
-    private void DrawSelection()
-    {
-        if (overlay == null || SelectedPosition() is not { } selected || !BoardPresentation.ContainsCell(selected.X, selected.Y, frame!.Width, frame.Height)) return;
-        float scale = viewport!.Size.Y / Math.Max(1, Size.Y);
-        var center = new Vector3(selected.X + .5f, 0, selected.Y + .5f);
-        float depth = (center - cameraPosition).Dot(cameraForward);
-        if (depth <= .01f) return;
-        float cell = FocalPixels / depth;
-        if (!selected.Alive)
-        {
-            Vector2 position = camera!.UnprojectPosition(center);
-            float size = Math.Clamp(cell * .25f, 4, 15) * scale, arm = size * .5f;
-            position += new Vector2(size, -size);
-            var color = new Color(.77f, .72f, .61f, .65f);
-            overlay.DrawLine(position - new Vector2(arm, arm), position + new Vector2(arm, arm), color, Math.Max(1, scale), true);
-            overlay.DrawLine(position + new Vector2(arm, -arm), position + new Vector2(-arm, arm), color, Math.Max(1, scale), true);
-            return;
-        }
-        float radius = Math.Max(.50f, 5 / cell);
-        var points = new Vector2[41];
-        for (int i = 0; i < points.Length; i++)
-        {
-            float angle = i * Mathf.Tau / (points.Length - 1);
-            Vector3 point = center + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) * radius;
-            if (camera!.IsPositionBehind(point)) return;
-            points[i] = camera.UnprojectPosition(point);
-        }
-        overlay.DrawPolyline(points, new Color("ffe59a"), Math.Max(1.5f, 2 * scale), true);
-    }
 }
