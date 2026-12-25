@@ -8,7 +8,7 @@ public partial class Full3DView
 {
     private const float FieldOfViewDegrees = 35;
     /// <summary>Tallest body without organs, for the two distant tiers.</summary>
-    private const float BodyHeight = .16f;
+    internal const float BodyHeight = .16f;
     private Full3DPreset preset;
     private float elevation = Mathf.DegToRad(55), distance = 100;
     private bool fitted = true, dragging;

@@ -35,6 +35,7 @@ public partial class VerificationRunner
         {
             await Full3DImageChecks();
             await Full3DClickCheck();
+            await Full3DLateLayoutCheck();
         }
         await Full3DLiveChecks();
     }
@@ -130,6 +131,15 @@ public partial class VerificationRunner
                     $"triangles={view.SubmittedTriangleCount}; batches={view.DrawnBatchCount}; upload={view.LastUploadMilliseconds:0.0}ms");
             }
         }
+        // A crowded board must not look stamped: count the different bodies the Oblique view really draws.
+        foreach (var (population, least) in new[] { (5000, 100), (10_000, 8) })
+        {
+            main.DisplayFrame(Full3DFixture(population, run++), true); view.SetPreset(Full3DPreset.Oblique); await Frames(2);
+            var bodies = main.DisplayedFrame!.Cells.Where(cell => view.DrawnTier(cell.X, cell.Y) >= 2)
+                .GroupBy(cell => view.DrawnParts(cell.X, cell.Y)[0].Shape).Select(group => group.Count()).ToArray();
+            Check($"Oblique draws many different body shapes: population {population}", bodies.Length >= least && bodies.Max() <= bodies.Sum() / 8,
+                $"bodies={bodies.Sum()}; shapes={bodies.Length} (there are 128 per tier; a full board joins every side, which leaves 8); most common={bodies.Max()}");
+        }
         // Just below the bottom edge of the image: the cell centre is outside but its tall crown is inside.
         ViewFrame full = main.DisplayedFrame!; view.SetPreset(Full3DPreset.Side); await Frames(2);
         int crownOnly = 0;
@@ -201,6 +211,8 @@ public partial class VerificationRunner
         Check("all drawn tissue stays inside the bounds that visibility and picking use", organisms > 50 &&
             highest <= Full3DShapes.MaximumHeight && widest <= Full3DShapes.Reach + .0001f, $"organisms={organisms}; highest={highest:0.000}; widest={widest:0.000}");
 
+        Full3DBakedShapeCheck();
+
         ViewCell resident = main.DisplayedFrame!.Cells.First(cell => view.DrawnTier(cell.X, cell.Y) == 3);
         var earlier = view.DrawnParts(resident.X, resident.Y);
         main.DisplayFrame(main.DisplayedFrame with { Season = main.DisplayedFrame.Season + 1, Cells = System.Array.AsReadOnly(main.DisplayedFrame.Cells
@@ -221,6 +233,41 @@ public partial class VerificationRunner
         List<Vector3> here = await Specimen(20, 30), there = await Specimen(71, 64);
         Check("a lone organism keeps its exact shape when it moves", here.Count > 500 && here.Count == there.Count &&
             here.Zip(there).All(pair => pair.First.DistanceTo(pair.Second) < .0005f), $"vertices={here.Count}/{there.Count}");
+    }
+
+    /// <summary>Every baked shape at its largest possible size, whether or not a fixture happens to draw it.</summary>
+    private void Full3DBakedShapeCheck()
+    {
+        Full3DShapes shapes = Full3DShapes.Shared; const float thickest = .92f + .14f, largest = .94f + .12f;
+        float body = 0, near = 0, reach = 0, organ = 0, organReach = 0; int count = 0;
+        void Body(Full3DShapes.Shape shape, ref float height)
+        {
+            count++;
+            foreach (Vector3 vertex in shape.Vertices)
+            {
+                height = MathF.Max(height, vertex.Y * thickest);
+                if (vertex.Y > 0) reach = MathF.Max(reach, MathF.Max(MathF.Abs(vertex.X), MathF.Abs(vertex.Z)));
+            }
+        }
+        for (int mask = 0; mask < Full3DShapes.Masks; mask++)
+        {
+            Body(shapes.Low(mask), ref body);
+            for (int variant = 0; variant < Full3DShapes.Variants; variant++) { Body(shapes.Middle(variant, mask), ref body); Body(shapes.Near(variant, mask), ref near); }
+        }
+        // Slot 1 is the largest and stands .03 from the centre; the others stand up to .24 away. All stand on the film.
+        float Film(float distance) => Enumerable.Range(0, Full3DShapes.Masks * Full3DShapes.Variants * 32).Max(i => shapes.MatHeight(i / 32 / Full3DShapes.Masks,
+            i / 32 % Full3DShapes.Masks, distance * MathF.Cos(i % 32 * Mathf.Tau / 32), distance * MathF.Sin(i % 32 * Mathf.Tau / 32))) * thickest;
+        float middle = Film(.03f), around = MathF.Max(Film(.185f), Film(.24f));
+        for (int type = 0; type < Full3DShapes.OrganTypes; type++)
+            foreach (Vector3 vertex in shapes.Organ(type).Vertices)
+            {
+                organ = MathF.Max(organ, MathF.Max(middle + vertex.Y * 1.18f * largest, around + vertex.Y * .70f * largest));
+                float flat = new Vector2(vertex.X, vertex.Z).Length();
+                organReach = MathF.Max(organReach, MathF.Max(.03f + flat * 1.18f * largest, .24f + flat * .70f * largest));
+            }
+        Check("every baked shape stays inside the height and reach that visibility and picking assume", count == 16 * 17 && body <= Full3DView.BodyHeight &&
+            organ <= Full3DShapes.MaximumHeight && reach <= Full3DShapes.Reach && organReach <= Full3DShapes.Reach,
+            $"shapes={count}+8; distant body={body:0.000}/{Full3DView.BodyHeight}; near body={near:0.000}; tallest organ={organ:0.000}/{Full3DShapes.MaximumHeight}; body reach={reach:0.000}, organ reach={organReach:0.000}/{Full3DShapes.Reach}");
     }
 
     private async Task Full3DUploadChecks()
@@ -647,6 +694,28 @@ public partial class VerificationRunner
         Check("a real click on a tall tip selects that organism", main.SelectedId == 50 * 100 + 50 + 1, "selected=" + main.SelectedId);
     }
 
+    /// <summary>The first image after the board changed size must already be the settled one, also when the layout moved late in the frame.</summary>
+    private async Task Full3DLateLayoutCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        main.DisplayFrame(Full3DFixture(5000, 755), true);
+        ViewCell chosen = main.DisplayedFrame!.Cells.First(cell => cell.OrganismId.HasValue && cell.X > 48 && cell.Y > 48);
+        main.SelectCell(chosen.X, chosen.Y); view.SetPreset(Full3DPreset.Oblique); await Frames(4);
+        foreach (bool late in new[] { false, true })
+            foreach (bool shown in new[] { !main.HistoryToggle.ButtonPressed, main.HistoryToggle.ButtonPressed })
+            {
+                Vector2I before = view.BoardViewport.Size;
+                void Change() => main.HistoryToggle.ButtonPressed = shown;
+                if (late) Callable.From(Change).CallDeferred(); else Change();
+                await Frames(1);
+                using Image first = view.BoardViewport.GetTexture().GetImage(); await Frames(5);
+                using Image settled = view.BoardViewport.GetTexture().GetImage();
+                Check($"the first image after a board size change is already right: history {(shown ? "shown" : "hidden")}, {(late ? "late" : "early")} in the frame",
+                    before != settled.GetSize() && first.GetSize() == settled.GetSize() && first.GetData().AsSpan().SequenceEqual(settled.GetData()),
+                    $"{before} to {settled.GetSize()}; first image {first.GetSize()}");
+            }
+    }
+
     private async Task Full3DLiveChecks()
     {
         viewer!.QueueFree(); await Frames(2);
@@ -771,6 +840,7 @@ public partial class VerificationRunner
                 notes = "Frame rate capped at 60. Main-loop intervals, not hardware presentation timings." };
             measurements.Add(result); GD.Print(JsonSerializer.Serialize(result));
             string label = $"population {population} {preset}{(moving ? " moving camera" : "")}";
+            Check("Full 3D benchmark uploads at most once per drawn frame " + label, uploads.Count > 0 && mostUploads == 1, $"most uploads in one frame={mostUploads}", false);
             Check("Full 3D benchmark sample coverage " + label, intervals.Count > 0 && seconds >= sampleSeconds, $"{seconds:0.000}s", false);
             Check("Full 3D benchmark replay coverage " + label, replayed == expectedSampleSnapshots && skipped == 0, $"{replayed}/{expectedSampleSnapshots}; skipped {skipped}", false);
             Check("Full 3D benchmark frame budget " + label, p95 <= 33.3, $"p95 {p95:0.00}ms", false);

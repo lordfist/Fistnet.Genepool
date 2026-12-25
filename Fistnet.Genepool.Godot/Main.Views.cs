@@ -40,11 +40,17 @@ public partial class Main
         if (FullView.IsNodeReady()) FullView.BoardViewport.RenderTargetUpdateMode = RenderWhen(FullView.Visible);
         if (IsDepthView) DepthView.Angled = mode == ViewMode.HabitatAngled;
         if (DisplayedFrame is { } frame) ShowFrameInCurrentView(frame);
+        ShowSelectionInViews();
+        if (panelTextChanges) UpdateInspector();
+        UpdateViewStatus();
+    }
+
+    /// <summary>The one place that passes the selection and the highlighted pattern to every view, shown or hidden.</summary>
+    private void ShowSelectionInViews()
+    {
         BoardView.SelectedCell = selectedCell; BoardView.SelectedOrganismId = selectedId; BoardView.HighlightedPattern = patternKey;
         DepthView.SelectedCell = selectedCell; DepthView.SelectedOrganismId = selectedId; DepthView.HighlightedPattern = patternKey;
         FullView.SelectedCell = selectedCell; FullView.SelectedOrganismId = selectedId; FullView.HighlightedPattern = patternKey;
-        if (panelTextChanges) UpdateInspector();
-        UpdateViewStatus();
     }
 
     private static SubViewport.UpdateMode RenderWhen(bool shown) => shown ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
@@ -96,7 +102,6 @@ public partial class Main
         if (full)
         {
             ViewHint.Text = "Full 3D · rough version · no action cues yet · wheel to zoom · right / middle drag to pan";
-            FullView.HighlightedPattern = patternKey;
             Minimap.ViewArea = FullView.VisibleArea; Minimap.ViewFootprint = FullView.VisiblePolygon;
             ShowSelectionOnMinimap(FullView.SelectedCell);
             return;

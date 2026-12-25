@@ -83,7 +83,7 @@ public partial class Main
         {
             string key = pattern.Key;
             var card = MakeButton("Pattern" + index++, "", () =>
-            { patternKey = patternKey == key ? null : key; BoardView.HighlightedPattern = patternKey; DepthView.HighlightedPattern = patternKey; UpdatePatterns(); }, patternKey == key);
+            { patternKey = patternKey == key ? null : key; ShowSelectionInViews(); UpdatePatterns(); }, patternKey == key);
             card.CustomMinimumSize = new Vector2(0, 104);
             card.TooltipText = pattern.Description + "\nGroups ordered action types only. Directions and learned preferences may differ. This is not a fitness ranking.";
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; Pad(margin, 9); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); card.AddChild(margin);

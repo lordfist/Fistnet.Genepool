@@ -122,7 +122,7 @@ public partial class Full3DView : global::Godot.Control
         };
         world.AddChild(camera);
         overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawSelection;
-        Resized += UpdateCamera; VisibilityChanged += () => { if (cameraStale) UpdateCamera(); };
+        Resized += UpdateCamera; viewport.SizeChanged += UpdateCamera; VisibilityChanged += () => { if (cameraStale) UpdateCamera(); };
         UpdateCamera();
     }
 
@@ -157,9 +157,10 @@ public partial class Full3DView : global::Godot.Control
     /// <summary>A hidden view only remembers that it is out of date; it uploads when it is shown again.</summary>
     private void UploadChanges()
     {
-        if (!organismsStale || camera == null || !IsVisibleInTree()) return;
-        if (cameraStale) UpdateCamera();
-        Upload();
+        if (camera == null || !IsVisibleInTree()) return;
+        // Layout may settle after this node was processed. Transforms are normally passed on earlier in the frame than this.
+        if (cameraStale || lastViewportSize != viewport!.Size) { UpdateCamera(); camera.ForceUpdateTransform(); }
+        if (organismsStale) Upload();
     }
 
     private void Upload()
@@ -318,7 +319,7 @@ public partial class Full3DView : global::Godot.Control
 
     public override void _Process(double delta)
     {
-        if (viewport != null && Visible && lastViewportSize != viewport.Size) UpdateCamera();
+
         if (dragging && !Input.IsMouseButtonPressed(MouseButton.Right) && !Input.IsMouseButtonPressed(MouseButton.Middle))
         { dragging = false; dragAnchor = null; MouseDefaultCursorShape = CursorShape.Drag; }
         // Without a window nothing is ever drawn, so headless checks upload once per processed frame instead.

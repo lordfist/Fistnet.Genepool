@@ -70,9 +70,6 @@ public partial class Main : Godot.Control
         if (newRun)
         {
             selectedId = null; selectedCell = null; selectionCommand = 0; patternKey = null;
-            BoardView.SelectedCell = null; BoardView.SelectedOrganismId = null; BoardView.HighlightedPattern = null;
-            DepthView.SelectedCell = null; DepthView.SelectedOrganismId = null; DepthView.HighlightedPattern = null;
-            FullView.SelectedCell = null; FullView.SelectedOrganismId = null; FullView.HighlightedPattern = null;
         }
         DisplayedFrame = frame;
         if (newRun || frame.AcknowledgedCommand >= pendingCommand) activeOptions = frame.Options;
@@ -81,10 +78,8 @@ public partial class Main : Godot.Control
         {
             ShowFrameInCurrentView(frame);
             Minimap.SetFrame(frame);
+            ShowSelectionInViews();
         }
-        BoardView.SelectedOrganismId = selectedId;
-        DepthView.SelectedOrganismId = selectedId;
-        FullView.SelectedOrganismId = selectedId;
         if (newRun) { BoardView.Fit(); DepthView.Fit(); FullView.Fit(); }
         if (pendingCommand != 0 && frame.AcknowledgedCommand >= pendingCommand)
         {
@@ -153,9 +148,7 @@ public partial class Main : Godot.Control
         var cell = frame.Cells[y * frame.Width + x]; long command = 0;
         if (!PassiveMode && !TryCommand(() => simulation!.Select(cell.OrganismId), out command)) return;
         selectedCell = (x, y); selectedId = cell.OrganismId; selectionCommand = command;
-        BoardView.SelectedCell = selectedCell; BoardView.SelectedOrganismId = selectedId;
-        DepthView.SelectedCell = selectedCell; DepthView.SelectedOrganismId = selectedId;
-        FullView.SelectedCell = selectedCell; FullView.SelectedOrganismId = selectedId;
+        ShowSelectionInViews();
         DetailTabs.CurrentTab = 0; InspectorText.GetVScrollBar().Value = 0; UpdateInspector();
     }
 
