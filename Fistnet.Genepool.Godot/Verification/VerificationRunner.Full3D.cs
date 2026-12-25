@@ -77,10 +77,16 @@ public partial class VerificationRunner
         }
         const string promised = "3 Organism · muted visible actions";
         string panel = panels[ViewMode.HabitatAngled];
-        Check("only Full 3D drops the promise of visible actions from the side panel", panel.Contains(promised) &&
-            panels[ViewMode.HabitatTopDown] == panel && panels[ViewMode.Original2D] == panel &&
-            panels[ViewMode.Full3D] == panel.Replace(promised, "3 Organism · bodies and organs"),
+        string[] organs = { "Sac · Eat reserves", "Runner · Move", "Root tuft · Gather local food", "Thorn · Attack", "Bloom · Reproduce", "Fiddlehead · Mutate", "Pad · Heal", "Spore pod · Infect" };
+        Check("the side panel explains the organs in Full 3D and stays the same in the other views", panel.Contains(promised) && panel.Contains("Shape is decorative.") &&
+            panels[ViewMode.HabitatTopDown] == panel && panels[ViewMode.Original2D] == panel && !organs.Any(panel.Contains) &&
+            organs.All(panels[ViewMode.Full3D].Contains) && panels[ViewMode.Full3D].Contains("one DNA slot") && !panels[ViewMode.Full3D].Contains("Shape is decorative."),
             "starts: " + string.Join(" | ", panels.Select(item => item.Key + "=" + item.Value[..Math.Min(60, item.Value.Length)].Replace("\n", " "))));
+        var hints = new List<string>(); Label hint = main.FindChildren("*", nameof(Label), true, false).OfType<Label>().Single(label => label.Text.EndsWith("drag to explore"));
+        foreach (int level in new[] { 1, 2, 3, 4 }) { main.FullView.SetDetailLevel(level); await Frames(1); hints.Add(hint.Text); }
+        main.MarkersToggle.ButtonPressed = false; await Frames(1); hints.Add(hint.Text); main.MarkersToggle.ButtonPressed = true; main.FullView.Fit(); await Frames(1);
+        Check("the hint line describes the level of the Full 3D view", hints.Distinct().Count() == 5 && hints.All(text => text.StartsWith("Full 3D · ") && !text.Contains("rough")) &&
+            new[] { "World", "Habitat", "Organism", "Inspect", "quiet view" }.Zip(hints).All(pair => pair.Second.Contains(pair.First)), string.Join(" | ", hints));
         main.DisplayFrame(shown, true);
         main.FullView.Layer = BoardLayer.Combined;
         main.SetViewMode(ViewMode.HabitatAngled);
@@ -719,15 +725,19 @@ public partial class VerificationRunner
 
     private async Task Full3DLiveChecks()
     {
-        viewer!.QueueFree(); await Frames(2);
         // GeneLead measured two typical end states: seed 29 fills the board, seed 11 stays sparse.
-        viewer = await Full3DLiveWorld(29, gpu ? 504 : 40); Main main = viewer;
+        int seasons = gpu ? 504 : 40; var alone = await WithoutViewer(29, seasons);
+        viewer!.QueueFree(); await Frames(2);
+        viewer = await Full3DLiveWorld(29, seasons); Main main = viewer;
         Full3DView view = main.FullView; ViewFrame shown = main.DisplayedFrame!;
         Check("Full 3D follows the live worker", ReferenceEquals(view.Frame, shown) && shown.Population > 0, $"season={shown.Season}; population={shown.Population}");
         Check("organ slots agree with the collector's own pattern text", shown.Cells.Where(cell => cell.OrganismId.HasValue).All(cell =>
             string.Join(',', Enumerable.Range(0, 8).Select(slot => Full3DView.SlotType(cell.ColorArgb, slot))) == cell.PatternKey));
         string state = SimulationSnapshot.Capture().Sha256, random = DnaCommon.RandomSource.State;
         long draws = DnaCommon.RandomSource.DrawCount, run = shown.RunId;
+        Check("a world watched in Full 3D with movements has the same state, RNG and draw count as one without a viewer", alone == (state, random, draws) && movedFrames > 0,
+            $"season={shown.Season}; drawn frames with movement={movedFrames}; draws={draws}; state={state[..16]}");
+        Full3DObservedNamesCheck("seed 29");
         foreach (int mode in new[] { 3, 0, 3, 1, 3, 2, 3 })
         {
             main.SetViewMode(mode); await Frames(2);
@@ -739,13 +749,15 @@ public partial class VerificationRunner
         }
         Check("four views and every preset leave the paused run, state, RNG and draw count unchanged", state == SimulationSnapshot.Capture().Sha256 &&
             random == DnaCommon.RandomSource.State && draws == DnaCommon.RandomSource.DrawCount && main.DisplayedFrame!.RunId == run && main.DisplayedFrame.Season == shown.Season);
-        if (gpu) await Full3DCaptures(main, "full");
+        if (gpu) { await Full3DCaptures(main, "full"); await Full3DMotionCaptures(main, "full"); await Full3DMotionStrip(main, "attack"); }
+        await Full3DLiveSpeedChecks(main);
         await main.StopSimulationAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Check("Full 3D live worker shuts down", !main.HasSimulation);
-        if (!gpu) return;
         main.QueueFree(); await Frames(2);
-        viewer = await Full3DLiveWorld(11, 400);
-        await Full3DCaptures(viewer, "sparse");
+        viewer = await Full3DLiveWorld(11, gpu ? 400 : 40);
+        Full3DObservedNamesCheck("seed 11");
+        if (!gpu) return;
+        await Full3DCaptures(viewer, "sparse"); await Full3DMotionCaptures(viewer, "sparse"); await Full3DMotionStrip(viewer, "glide");
     }
 
     /// <summary>A default world advanced through the real Cycle button.</summary>
@@ -759,7 +771,7 @@ public partial class VerificationRunner
         for (int season = 8; season <= seasons; season += 8)
         {
             main.CycleButton.EmitSignal(Button.SignalName.Pressed);
-            await WaitFor(() => main.DisplayedFrame is { Status: "Paused" } frame && frame.Season == season && main.PendingCommand == 0, "Full 3D live cycle", 60);
+            await WaitFor(() => { Observe(main.DisplayedFrame!); return main.DisplayedFrame is { Status: "Paused" } frame && frame.Season == season && main.PendingCommand == 0; }, "Full 3D live cycle", 60);
         }
         return main;
     }
@@ -800,11 +812,15 @@ public partial class VerificationRunner
         const double warmupSeconds = 3, sampleSeconds = 7, snapshotHz = 10;
         const long firstSampleSlot = 30, lastReplaySlot = 99; const int expectedSampleSnapshots = 70;
         static int CountSampleSlots(long first, long last) => (int)Math.Max(0, Math.Min(last, lastReplaySlot) - Math.Max(first, firstSampleSlot) + 1);
-        foreach (var (population, preset, moving) in new[] { (0, Full3DPreset.Fit, false), (1000, Full3DPreset.Fit, false), (10_000, Full3DPreset.Fit, false),
-            (0, Full3DPreset.Oblique, false), (1000, Full3DPreset.Oblique, false), (10_000, Full3DPreset.Oblique, false), (10_000, Full3DPreset.Side, false),
-            (10_000, Full3DPreset.Oblique, true) })
+        foreach (var (population, preset, moving, acting) in new[] { (0, Full3DPreset.Fit, false, false), (1000, Full3DPreset.Fit, false, false), (10_000, Full3DPreset.Fit, false, false),
+            (0, Full3DPreset.Oblique, false, false), (1000, Full3DPreset.Oblique, false, false), (10_000, Full3DPreset.Oblique, false, false), (10_000, Full3DPreset.Side, false, false),
+            (10_000, Full3DPreset.Oblique, true, false), (10_000, Full3DPreset.Oblique, false, true), (10_000, Full3DPreset.Oblique, true, true) })
         {
-            ViewFrame fixture = Full3DFixture(population, 800 + population + (int)preset);
+            // Its own run every time: a season already shown in a run never plays again.
+            ViewFrame fixture = Full3DFixture(population, 800 + population + (int)preset) with { RunId = motionRun++ };
+            var actions = acting ? EveryoneActs(fixture, 0) : System.Array.Empty<(long, ViewAction)>(); var movingIntervals = new List<double>(); int fewestMarks = int.MaxValue;
+            // Making ten thousand records is the worker's job in the viewer; here it is part of the measured frame.
+            ViewFrame Shown(int season) => acting ? WithActions(fixture, season, actions.Select(item => (item.Item1, item.Item2 with { Season = season })).ToArray()) : fixture with { Season = season };
             main.DisplayFrame(fixture, true); main.FullView.SetPreset(preset);
             var intervals = new List<double>(700); var uploads = new List<double>(100);
             long started = Stopwatch.GetTimestamp(), previous = started, ended = started, nextReplaySlot = 1; long? sampleStarted = null;
@@ -818,20 +834,23 @@ public partial class VerificationRunner
                 previous = now;
                 int frameUploads = main.FullView.UploadCount - uploadsBefore; double spent = main.FullView.TotalUploadMilliseconds - spentBefore;
                 uploadsBefore += frameUploads; spentBefore += spent;
+                if (elapsed >= warmupSeconds && main.FullView.IsMoving) movingIntervals.Add(intervals[^1]);
+                if (elapsed >= warmupSeconds) fewestMarks = Math.Min(fewestMarks, main.FullView.ActionCueCount);
                 if (elapsed >= warmupSeconds && frameUploads > 0) { uploads.Add(spent); mostUploads = Math.Max(mostUploads, frameUploads); }
                 if (elapsed >= warmupSeconds + sampleSeconds) { skipped += CountSampleSlots(nextReplaySlot, lastReplaySlot); break; }
                 if (moving) MoveFull3DCamera(main.FullView, step++);
                 long dueSlot = Math.Min((long)Math.Floor(elapsed * snapshotHz), lastReplaySlot);
                 if (dueSlot < nextReplaySlot) continue;
                 skipped += CountSampleSlots(nextReplaySlot, dueSlot - 1);
-                main.DisplayFrame(fixture with { Season = fixture.Season + (int)dueSlot }, false);
+                main.DisplayFrame(Shown(fixture.Season + (int)dueSlot), false);
                 if (dueSlot >= firstSampleSlot) replayed++;
                 nextReplaySlot = dueSlot + 1;
             }
-            intervals.Sort(); uploads.Sort();
+            intervals.Sort(); uploads.Sort(); movingIntervals.Sort();
+            double movingP95 = movingIntervals.Count > 0 ? movingIntervals[(int)Math.Ceiling(movingIntervals.Count * .95) - 1] : 0;
             double seconds = sampleStarted.HasValue ? (ended - sampleStarted.Value) / (double)Stopwatch.Frequency : 0;
             double p95 = intervals.Count > 0 ? intervals[(int)Math.Ceiling(intervals.Count * .95) - 1] : double.PositiveInfinity;
-            var result = new { kind = "full3d_renderer", population, preset = preset.ToString(), movingCamera = moving, uploadsPerFrameAtMost = mostUploads, framesWithUpload = uploads.Count, width = GetTree().Root.Size.X, height = GetTree().Root.Size.Y,
+            var result = new { kind = "full3d_renderer", population, preset = preset.ToString(), movingCamera = moving, everyoneActs = acting, framesWithMovement = movingIntervals.Count, p95MovingFrameMilliseconds = movingP95, fewestMarks, uploadsPerFrameAtMost = mostUploads, framesWithUpload = uploads.Count, width = GetTree().Root.Size.X, height = GetTree().Root.Size.Y,
                 drawnOrganisms = main.FullView.OrganismInstanceCount, lowBodies = main.FullView.LowBodyCount, middleBodies = main.FullView.MiddleBodyCount,
                 nearBodies = main.FullView.NearBodyCount, organs = main.FullView.OrganInstanceCount, triangles = main.FullView.SubmittedTriangleCount,
                 batches = main.FullView.DrawnBatchCount, frames = intervals.Count, averageFps = seconds > 0 ? intervals.Count / seconds : 0,
@@ -840,7 +859,10 @@ public partial class VerificationRunner
                 sampleSnapshotsReplayed = replayed, sampleSnapshotsSkipped = skipped, simulationCalculationIncluded = false,
                 notes = "Frame rate capped at 60. Main-loop intervals, not hardware presentation timings." };
             measurements.Add(result); GD.Print(JsonSerializer.Serialize(result));
-            string label = $"population {population} {preset}{(moving ? " moving camera" : "")}";
+            string label = $"population {population} {preset}{(moving ? " moving camera" : "")}{(acting ? " everyone acts" : "")}";
+            // A running organ movement is not started again. All begin together here, so the board can rest until the season after they end.
+            if (acting) Check("Full 3D benchmark moves most of the time and keeps the frame budget while it does " + label, movingIntervals.Count > intervals.Count * .7 && movingP95 <= 33.3 && main.FullView.OrganInstanceCount > 0,
+                $"frames with movement={movingIntervals.Count}/{intervals.Count}; p95 of those {movingP95:0.00}ms; fewest marks={fewestMarks}", false);
             Check("Full 3D benchmark uploads at most once per drawn frame " + label, uploads.Count > 0 && mostUploads == 1, $"most uploads in one frame={mostUploads}", false);
             Check("Full 3D benchmark sample coverage " + label, intervals.Count > 0 && seconds >= sampleSeconds, $"{seconds:0.000}s", false);
             Check("Full 3D benchmark replay coverage " + label, replayed == expectedSampleSnapshots && skipped == 0, $"{replayed}/{expectedSampleSnapshots}; skipped {skipped}", false);

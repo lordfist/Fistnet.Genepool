@@ -61,6 +61,7 @@ public partial class VerificationRunner
             Full3DMovingBoundsCheck();
             await Full3DMovingEdgeCheck();
             await Full3DMovingClickCheck();
+            await Full3DMarkChecks();
             if (gpu)
             {
                 await Full3DOrganImageChecks();
@@ -318,13 +319,13 @@ public partial class VerificationRunner
     private sealed class Difference
     {
         internal readonly bool[] Pixels; internal readonly int Count; internal readonly Rect2 Bounds; internal readonly Vector2 Centre;
-        internal Difference(Image first, Image second)
+        internal Difference(Image first, Image second, int least = 24)
         {
             byte[] a = first.GetData(), b = second.GetData(); int width = first.GetWidth(); Pixels = new bool[a.Length / 3];
             Vector2 low = Vector2.Inf, high = -Vector2.Inf, sum = Vector2.Zero;
             for (int i = 0; i < Pixels.Length; i++)
             {
-                if (Math.Abs(a[i * 3] - b[i * 3]) + Math.Abs(a[i * 3 + 1] - b[i * 3 + 1]) + Math.Abs(a[i * 3 + 2] - b[i * 3 + 2]) < 24) continue;
+                if (Math.Abs(a[i * 3] - b[i * 3]) + Math.Abs(a[i * 3 + 1] - b[i * 3 + 1]) + Math.Abs(a[i * 3 + 2] - b[i * 3 + 2]) < least) continue;
                 var pixel = new Vector2(i % width, i / width); Pixels[i] = true; Count++; sum += pixel; low = low.Min(pixel); high = high.Max(pixel + Vector2.One);
             }
             Bounds = Count == 0 ? default : new Rect2(low, high - low); Centre = Count == 0 ? default : sum / Count;

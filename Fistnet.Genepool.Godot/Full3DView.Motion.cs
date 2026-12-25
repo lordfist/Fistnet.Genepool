@@ -41,7 +41,7 @@ public partial class Full3DView
     private Motion[] motions = System.Array.Empty<Motion>();
     private bool showMarkers = true, motionSettled = true;
     private int playedSeason;
-    private double seasonShownAt, travelStart, travelLength, motionEnd = double.NegativeInfinity, uploadedAt;
+    private double seasonShownAt, runningInterval, travelStart, travelLength, motionEnd = double.NegativeInfinity, uploadedAt;
 
     /// <summary>The Actions switch: marks, organ movements, glide and growth together.</summary>
     public bool ShowMarkers
@@ -74,7 +74,10 @@ public partial class Full3DView
     private void StartMotions(ViewFrame before, ViewFrame now)
     {
         double time = MotionClock();
-        travelStart = time; travelLength = Math.Min(TravelSeconds, TravelShare * (time - seasonShownAt));
+        // A running world shows its seasons at uneven intervals, so the shorter of the last two is the safer guess for the next one.
+        double interval = time - seasonShownAt, expected = interval;
+        if (now.IsRunning) { if (runningInterval > 0) expected = Math.Min(interval, runningInterval); runningInterval = interval; }
+        travelStart = time; travelLength = Math.Min(TravelSeconds, TravelShare * expected);
         seasonShownAt = time; playedSeason = now.Season; motionEnd = double.NegativeInfinity;
         if (!showMarkers) return;
         // An organ movement goes on only in the same organism, in the same cell, in a slot that still has the same type.
