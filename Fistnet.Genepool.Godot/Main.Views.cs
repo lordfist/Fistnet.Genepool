@@ -18,6 +18,7 @@ public partial class Main
     public void SetViewMode(ViewMode mode)
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        bool panelTextChanges = (CurrentView == ViewMode.Full3D) != (mode == ViewMode.Full3D);
         CurrentView = mode;
         CameraBox.Select((int)mode);
         BoardView.Visible = mode == ViewMode.Original2D;
@@ -42,6 +43,7 @@ public partial class Main
         BoardView.SelectedCell = selectedCell; BoardView.SelectedOrganismId = selectedId; BoardView.HighlightedPattern = patternKey;
         DepthView.SelectedCell = selectedCell; DepthView.SelectedOrganismId = selectedId; DepthView.HighlightedPattern = patternKey;
         FullView.SelectedCell = selectedCell; FullView.SelectedOrganismId = selectedId; FullView.HighlightedPattern = patternKey;
+        if (panelTextChanges) UpdateInspector();
         UpdateViewStatus();
     }
 

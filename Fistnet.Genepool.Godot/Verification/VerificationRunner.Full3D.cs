@@ -55,16 +55,26 @@ public partial class VerificationRunner
 
     private async Task Full3DViewSwitchChecks()
     {
-        Main main = viewer!;
+        Main main = viewer!; var panels = new Dictionary<ViewMode, string>(); ViewFrame shown = main.DisplayedFrame!;
+        // Nothing selected, so the side panel shows its general text.
+        main.DisplayFrame(Full3DFixture(1000, 599) with { Selected = null! }, true);
         foreach (ViewMode mode in new[] { ViewMode.HabitatAngled, ViewMode.HabitatTopDown, ViewMode.Original2D, ViewMode.Full3D })
         {
             main.SetViewMode((int)mode); await Frames(2);
+            panels[mode] = Control<RichTextLabel>("InspectorText").GetParsedText();
             static bool Renders(SubViewport viewport) => viewport.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled;
             Check($"only the shown view renders: {mode}", main.CurrentView == mode && main.CameraBox.Selected == (int)mode &&
                 Renders(main.BoardView.BoardViewport) == (mode == ViewMode.Original2D) &&
                 Renders(main.DepthView.BoardViewport) == (mode is ViewMode.HabitatAngled or ViewMode.HabitatTopDown) &&
                 Renders(main.FullView.BoardViewport) == (mode == ViewMode.Full3D));
         }
+        const string promised = "3 Organism · muted visible actions";
+        string panel = panels[ViewMode.HabitatAngled];
+        Check("only Full 3D drops the promise of visible actions from the side panel", panel.Contains(promised) &&
+            panels[ViewMode.HabitatTopDown] == panel && panels[ViewMode.Original2D] == panel &&
+            panels[ViewMode.Full3D] == panel.Replace(promised, "3 Organism · bodies and organs"),
+            "starts: " + string.Join(" | ", panels.Select(item => item.Key + "=" + item.Value[..Math.Min(60, item.Value.Length)].Replace("\n", " "))));
+        main.DisplayFrame(shown, true);
         main.FullView.Layer = BoardLayer.Combined;
         main.SetViewMode(ViewMode.HabitatAngled);
         ViewFrame? before = main.FullView.Frame; int instances = main.FullView.OrganismInstanceCount;
@@ -184,6 +194,13 @@ public partial class VerificationRunner
         }
         Check("all drawn tissue stays inside the bounds that visibility and picking use", organisms > 50 &&
             highest <= Full3DShapes.MaximumHeight && widest <= Full3DShapes.Reach + .0001f, $"organisms={organisms}; highest={highest:0.000}; widest={widest:0.000}");
+
+        ViewCell resident = main.DisplayedFrame!.Cells.First(cell => view.DrawnTier(cell.X, cell.Y) == 3);
+        var earlier = view.DrawnParts(resident.X, resident.Y);
+        main.DisplayFrame(main.DisplayedFrame with { Season = main.DisplayedFrame.Season + 1, Cells = System.Array.AsReadOnly(main.DisplayedFrame.Cells
+            .Select(cell => cell with { Food = (byte)(10 - cell.Food) }).ToArray()) }, true);
+        Check("an organism that stays in its cell keeps its shape in the next season", earlier.Count == 9 &&
+            view.DrawnParts(resident.X, resident.Y).SequenceEqual(earlier));
 
         ViewFrame board = Full3DFixture(0, 640);
         List<Vector3> Specimen(int x, int y)
