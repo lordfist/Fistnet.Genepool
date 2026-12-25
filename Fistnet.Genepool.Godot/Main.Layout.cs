@@ -8,6 +8,7 @@ public partial class Main
     public static readonly Color Background = new("0b111a"), Surface = new("131c28"), Ink = new("e1ebf5"), Muted = new("96a9be"), Accent = new("62d9ba"), Warm = new("ffdb85"), Error = new("ff8b95");
     public BoardView2D BoardView { get; private set; } = null!;
     public BoardView3D DepthView { get; private set; } = null!;
+    public Full3DView FullView { get; private set; } = null!;
     public OptionButton CameraBox { get; private set; } = null!;
     public MinimapView Minimap { get; private set; } = null!;
     public Button RunButton { get; private set; } = null!;
@@ -63,11 +64,17 @@ public partial class Main
         SpeedBox.TooltipText = "Requested target, not a guaranteed rate. Actual completed seasons per second appear above."; playback.AddChild(SpeedBox);
         var views = new HFlowContainer(); views.AddThemeConstantOverride("h_separation", 8); views.AddThemeConstantOverride("v_separation", 5); root.AddChild(views);
         views.AddChild(MakeLabel("VIEW", 12, Muted));
-        CameraBox = MakeOptions("CameraBox", "Habitat · angled", "Habitat · top-down", "Original 2D");
-        CameraBox.ItemSelected += index => SetViewMode((int)index); views.AddChild(CameraBox);
+        CameraBox = MakeOptions("CameraBox", "Habitat · angled", "Habitat · top-down", "Original 2D", "Full 3D");
+        CameraBox.ItemSelected += index => SetViewMode((ViewMode)index); views.AddChild(CameraBox);
         LayerBox = MakeOptions("LayerBox", "Combined", "Organisms", "Food"); LayerBox.Select(0); views.AddChild(LayerBox);
-        LayerBox.ItemSelected += index => { var layer = index == 0 ? BoardLayer.Combined : index == 1 ? BoardLayer.Organisms : BoardLayer.Food; BoardView.Layer = layer; DepthView.Layer = layer; Minimap.Layer = layer; };
+        LayerBox.ItemSelected += index => { var layer = index == 0 ? BoardLayer.Combined : index == 1 ? BoardLayer.Organisms : BoardLayer.Food; BoardView.Layer = layer; DepthView.Layer = layer; FullView.Layer = layer; Minimap.Layer = layer; };
         views.AddChild(MakeButton("FitButton", "Fit", FitView));
+        foreach (var preset in new[] { Full3DPreset.Oblique, Full3DPreset.Side })
+        {
+            var button = MakeButton(preset + "Button", preset.ToString(), () => FullView.SetPreset(preset));
+            button.TooltipText = "Full 3D camera preset. Looks at the selected organism when there is one.";
+            presetButtons.Add(button); views.AddChild(button);
+        }
         views.AddChild(MakeButton("ZoomOutButton", "−", () => ZoomView(.8f)));
         views.AddChild(MakeButton("ZoomInButton", "+", () => ZoomView(1.25f)));
         views.AddChild(MakeButton("FocusButton", "Zoom to selection", FocusView));
@@ -84,7 +91,7 @@ public partial class Main
         foreach (var (level, label) in new[] { (1, "1 · World"), (2, "2 · Habitat"), (3, "3 · Organism"), (4, "4 · Inspect") })
         {
             int requested = level;
-            var button = MakeButton("DetailLevel" + level, label, () => { if (!IsDepthView) SetViewMode(0); DepthView.SetDetailLevel(requested); });
+            var button = MakeButton("DetailLevel" + level, label, () => SetDetailLevel(requested));
             button.ToggleMode = true; detailButtons.Add(button);
             detailBar.AddChild(button);
         }
@@ -100,12 +107,14 @@ public partial class Main
         BoardView.CellPicked += SelectCell; boardSurface.AddChild(BoardView); BoardView.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         DepthView = new BoardView3D { Name = "DepthView", ShowMarkers = true };
         DepthView.CellPicked += SelectCell; boardSurface.AddChild(DepthView); DepthView.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        FullView = new Full3DView { Name = "FullView", Visible = false };
+        FullView.CellPicked += SelectCell; boardSurface.AddChild(FullView); FullView.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Minimap = new MinimapView { Name = "Minimap", MouseFilter = MouseFilterEnum.Stop };
-        Minimap.Navigate += (x, y) => DepthView.CenterOn(x, y);
+        Minimap.Navigate += (x, y) => { if (CurrentView == ViewMode.Full3D) FullView.CenterOn(x, y); else DepthView.CenterOn(x, y); };
         boardSurface.AddChild(Minimap); Minimap.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         Minimap.OffsetLeft = -142; Minimap.OffsetTop = 12; Minimap.OffsetRight = -12; Minimap.OffsetBottom = 157;
-        DepthView.ViewChanged += UpdateViewStatus;
-        SetViewMode(0);
+        DepthView.ViewChanged += UpdateViewStatus; FullView.ViewChanged += UpdateViewStatus;
+        SetViewMode(ViewMode.HabitatAngled);
         DetailTabs = new TabContainer { Name = "DetailTabs", CustomMinimumSize = new Vector2(340, 0), SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddChild(DetailTabs);
         var inspector = new MarginContainer { Name = "Organism" }; Pad(inspector, 12); DetailTabs.AddChild(inspector);
         InspectorText = TextPanel("InspectorText"); inspector.AddChild(InspectorText);

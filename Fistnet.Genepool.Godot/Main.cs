@@ -72,18 +72,20 @@ public partial class Main : Godot.Control
             selectedId = null; selectedCell = null; selectionCommand = 0; patternKey = null;
             BoardView.SelectedCell = null; BoardView.SelectedOrganismId = null; BoardView.HighlightedPattern = null;
             DepthView.SelectedCell = null; DepthView.SelectedOrganismId = null; DepthView.HighlightedPattern = null;
+            FullView.SelectedCell = null; FullView.SelectedOrganismId = null; FullView.HighlightedPattern = null;
         }
         DisplayedFrame = frame;
         if (newRun || frame.AcknowledgedCommand >= pendingCommand) activeOptions = frame.Options;
         if (PassiveMode && newRun) selectedId = frame.Selected?.Id;
         if (changed)
         {
-            if (IsDepthView) DepthView.SetFrame(frame); else BoardView.SetFrame(frame);
+            ShowFrameInCurrentView(frame);
             Minimap.SetFrame(frame);
         }
         BoardView.SelectedOrganismId = selectedId;
         DepthView.SelectedOrganismId = selectedId;
-        if (newRun) { BoardView.Fit(); DepthView.Fit(); }
+        FullView.SelectedOrganismId = selectedId;
+        if (newRun) { BoardView.Fit(); DepthView.Fit(); FullView.Fit(); }
         if (pendingCommand != 0 && frame.AcknowledgedCommand >= pendingCommand)
         {
             if (settlementRequest != null)
@@ -141,7 +143,7 @@ public partial class Main : Godot.Control
         StepButton.Disabled = CycleButton.Disabled = blocked || running || stepping || pending;
         RestartButton.Disabled = SettingsButton.Disabled = SpeedBox.Disabled = blocked || pending;
         BoardView.MouseFilter = closing || unavailable || frame?.Fault != null ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
-        DepthView.MouseFilter = BoardView.MouseFilter;
+        DepthView.MouseFilter = FullView.MouseFilter = BoardView.MouseFilter;
     }
 
     public void SelectCell(int x, int y)
@@ -153,6 +155,7 @@ public partial class Main : Godot.Control
         selectedCell = (x, y); selectedId = cell.OrganismId; selectionCommand = command;
         BoardView.SelectedCell = selectedCell; BoardView.SelectedOrganismId = selectedId;
         DepthView.SelectedCell = selectedCell; DepthView.SelectedOrganismId = selectedId;
+        FullView.SelectedCell = selectedCell; FullView.SelectedOrganismId = selectedId;
         DetailTabs.CurrentTab = 0; InspectorText.GetVScrollBar().Value = 0; UpdateInspector();
     }
 
