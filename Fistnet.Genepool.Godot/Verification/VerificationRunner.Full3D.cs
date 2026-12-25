@@ -11,6 +11,10 @@ public partial class VerificationRunner
 {
     private static readonly Full3DPreset[] Full3DPresets = { Full3DPreset.Fit, Full3DPreset.Oblique, Full3DPreset.Side };
 
+    /// <summary>The middle of the board at every preset.</summary>
+    private static readonly (Full3DPreset Preset, float X, float Y)[] Full3DPickingPoses =
+        { (Full3DPreset.Fit, 50, 50), (Full3DPreset.Oblique, 50, 50), (Full3DPreset.Side, 50, 50) };
+
     private async Task Full3DChecks()
     {
         Main main = viewer!;
@@ -21,7 +25,8 @@ public partial class VerificationRunner
             main.CameraBox.GetItemText(3) == "Full 3D" && main.CurrentView == ViewMode.Full3D && ReferenceEquals(main.FullView.Frame, main.DisplayedFrame));
         await Full3DViewSwitchChecks();
         await Full3DVisibilityChecks();
-        Full3DShapeChecks();
+        await Full3DShapeChecks();
+        await Full3DUploadChecks();
         await Full3DPickingChecks();
         await Full3DMinimapChecks();
         await Full3DEdgeAndResizeChecks();
@@ -77,9 +82,10 @@ public partial class VerificationRunner
         main.DisplayFrame(shown, true);
         main.FullView.Layer = BoardLayer.Combined;
         main.SetViewMode(ViewMode.HabitatAngled);
-        ViewFrame? before = main.FullView.Frame; int instances = main.FullView.OrganismInstanceCount;
+        ViewFrame? before = main.FullView.Frame; int instances = main.FullView.OrganismInstanceCount, uploads = main.FullView.UploadCount;
         main.DisplayFrame(Full3DFixture(3000, 600) with { Season = 70 }, true); main.FullView.ZoomBy(1.1f); await Frames(2);
-        Check("a hidden Full 3D view uploads nothing", ReferenceEquals(before, main.FullView.Frame) && instances == main.FullView.OrganismInstanceCount);
+        Check("a hidden Full 3D view uploads nothing", ReferenceEquals(before, main.FullView.Frame) && instances == main.FullView.OrganismInstanceCount &&
+            uploads == main.FullView.UploadCount);
         main.SetViewMode(ViewMode.Full3D); await Frames(2);
         Check("showing Full 3D again catches up with the displayed snapshot", ReferenceEquals(main.FullView.Frame, main.DisplayedFrame) &&
             main.FullView.OrganismInstanceCount > instances);
@@ -89,7 +95,7 @@ public partial class VerificationRunner
         foreach (int mode in new[] { 0, 1, 2, 3 }) { main.SetViewMode(mode); await Frames(1); }
         Check("switching through all four views keeps selection and layer", main.SelectedId == chosen.OrganismId &&
             main.FullView.SelectedOrganismId == chosen.OrganismId && main.FullView.SelectedCell == (chosen.X, chosen.Y) && main.FullView.Layer == BoardLayer.Organisms);
-        SelectLayerThroughUi(main, 2);
+        SelectLayerThroughUi(main, 2); await Frames(1);
         Check("the Food layer draws no organisms", main.FullView.OrganismInstanceCount == 0);
         SelectLayerThroughUi(main, 0);
         // The real pattern row, so the highlight reaches this view the way a user sets it.
@@ -175,7 +181,7 @@ public partial class VerificationRunner
         return (drawn, missed, extra);
     }
 
-    private void Full3DShapeChecks()
+    private async Task Full3DShapeChecks()
     {
         Main main = viewer!; Full3DView view = main.FullView;
         Check("DNA slots decode most significant first", Enumerable.Range(0, 8).All(slot => Full3DView.SlotType(unchecked((int)0xFF053977), slot) == slot));
@@ -199,20 +205,63 @@ public partial class VerificationRunner
         var earlier = view.DrawnParts(resident.X, resident.Y);
         main.DisplayFrame(main.DisplayedFrame with { Season = main.DisplayedFrame.Season + 1, Cells = System.Array.AsReadOnly(main.DisplayedFrame.Cells
             .Select(cell => cell with { Food = (byte)(10 - cell.Food) }).ToArray()) }, true);
+        await Frames(1);
         Check("an organism that stays in its cell keeps its shape in the next season", earlier.Count == 9 &&
             view.DrawnParts(resident.X, resident.Y).SequenceEqual(earlier));
 
         ViewFrame board = Full3DFixture(0, 640);
-        List<Vector3> Specimen(int x, int y)
+        async Task<List<Vector3>> Specimen(int x, int y)
         {
             ViewFrame moved = WithOrganisms(board with { RunId = 640 + x }, (x, y, 0x5A3C71));
             moved = moved with { Cells = System.Array.AsReadOnly(moved.Cells.Select(cell => cell.OrganismId.HasValue ? cell with { OrganismId = 4711 } : cell).ToArray()) };
             main.DisplayFrame(moved, true); view.SetDetailLevel(4); view.CenterOn(x + .5f, y + .5f);
+            await Frames(1);
             return view.DrawnParts(x, y).SelectMany(part => part.Shape.Vertices.Select(vertex => part.Transform * vertex - new Vector3(x, 0, y))).ToList();
         }
-        List<Vector3> here = Specimen(20, 30), there = Specimen(71, 64);
+        List<Vector3> here = await Specimen(20, 30), there = await Specimen(71, 64);
         Check("a lone organism keeps its exact shape when it moves", here.Count > 500 && here.Count == there.Count &&
             here.Zip(there).All(pair => pair.First.DistanceTo(pair.Second) < .0005f), $"vertices={here.Count}/{there.Count}");
+    }
+
+    private async Task Full3DUploadChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView; ViewFrame full = Full3DFixture(10_000, 650);
+        main.DisplayFrame(full, true); view.SetPreset(Full3DPreset.Oblique); await Frames(3);
+        async Task Expect(string change, int organisms, int ground, Action act)
+        {
+            int before = view.UploadCount, groundBefore = view.GroundUploadCount;
+            act(); await Frames(4);
+            int uploads = view.UploadCount - before, grounds = view.GroundUploadCount - groundBefore;
+            Check("uploads needed for " + change, uploads == organisms && grounds == ground, $"organisms={uploads}/{organisms}; ground={grounds}/{ground}");
+        }
+        await Expect("nothing", 0, 0, () => { });
+        await Expect("many camera changes in one frame", 1, 0, () => { MoveFull3DCamera(view, 0); view.CenterOn(30, 40); view.SetPreset(Full3DPreset.Side); view.ZoomBy(1.2f); });
+        void PressPattern() => Control<VBoxContainer>("PatternList").FindChildren("*", nameof(Button), true, false).OfType<Button>().First().EmitSignal(Button.SignalName.Pressed);
+        await Expect("a highlighted pattern", 1, 0, PressPattern);
+        await Expect("a cleared highlight", 1, 0, PressPattern);
+        await Expect("another layer", 1, 1, () => SelectLayerThroughUi(main, 1));
+        await Expect("a new season during a camera move", 1, 1, () => { MoveFull3DCamera(view, 1); main.DisplayFrame(full with { Season = 66 }, true); view.ZoomBy(1.1f); });
+        await Expect("a hidden view", 0, 0, () => { main.SetViewMode(ViewMode.HabitatAngled); main.DisplayFrame(full with { Season = 67 }, true); });
+        await Expect("showing the view again", 1, 1, () => main.SetViewMode(ViewMode.Full3D));
+        await Expect("a restart", 1, 1, () => main.DisplayFrame(Full3DFixture(10_000, 651), true));
+        SelectLayerThroughUi(main, 0);
+
+        // Clicks that arrive before the moved camera has been drawn even once.
+        view.SetPreset(Full3DPreset.Fit); await Frames(2);
+        view.SetPreset(Full3DPreset.Side); view.CenterOn(20, 99); view.ZoomAt(1.3f, view.Size * .6f);
+        int waiting = view.UploadCount; var random = new Random(47);
+        var clicks = Enumerable.Range(0, 400).Select(_ => new Vector2((float)random.NextDouble(), (float)random.NextDouble())).Select(place => (Place: place, Picked: view.CellAt(place * view.Size))).ToArray();
+        Vector2[] outline = main.Minimap.ViewFootprint.ToArray(); bool early = view.UploadCount == waiting;
+        await Frames(2);
+        var geometry = new ScreenGeometry(view); int wrong = 0, organisms = 0;
+        foreach (var click in clicks)
+        {
+            var expected = geometry.At(click.Place * (Vector2)view.BoardViewport.Size);
+            if (expected.Organism.HasValue) organisms++;
+            if (click.Picked != (expected.Organism ?? expected.Ground)) wrong++;
+        }
+        Check("clicks right after a camera change select what the next image shows", early && wrong == 0 && organisms > 100 &&
+            outline.SequenceEqual(main.Minimap.ViewFootprint), $"clicks={clicks.Length}; on organisms={organisms}; wrong={wrong}");
     }
 
     /// <summary>All drawn triangles projected by the native camera; a pixel is resolved in screen space.</summary>
@@ -312,9 +361,9 @@ public partial class VerificationRunner
         foreach (int population in new[] { 1500, 10_000 })
         {
             main.DisplayFrame(Full3DFixture(population, run++), true);
-            foreach (Full3DPreset preset in Full3DPresets)
+            foreach (var (preset, x, y) in Full3DPickingPoses)
             {
-                view.SetPreset(preset); view.CenterOn(50, 50); await Frames(2);
+                view.SetPreset(preset); view.CenterOn(x, y); await Frames(2);
                 var geometry = new ScreenGeometry(view); var random = new Random(41);
                 int samples = 0, wrong = 0, covering = 0, gaps = 0, groundRight = 0; string first = "";
                 for (int i = 0; i < 600; i++)
@@ -329,8 +378,7 @@ public partial class VerificationRunner
                     if (expected.PassedGap) gaps++;
                     if (expected.Ground == (expected.Organism ?? expected.Ground)) groundRight++;
                 }
-                // A ray exactly along a shared triangle edge may differ in the last float digit.
-                Check($"picking agrees with the projected drawn triangles: population {population}, {preset}", wrong <= 1 &&
+                Check($"picking agrees with the projected drawn triangles: population {population}, {preset} at {x},{y}", wrong <= 1 &&
                     // Separate far bodies stay within their own cell on screen in the steep whole-board view.
                     (covering > 0 && gaps > 0 || population < 10_000 && preset == Full3DPreset.Fit),
                     $"samples={samples}; wrong={wrong}; organism covers another cell={covering}; seen through a gap={gaps}; " +
@@ -471,9 +519,9 @@ public partial class VerificationRunner
         var replaced = new List<(GeometryInstance3D Node, Material Material)>();
         try
         {
-            foreach (Full3DPreset preset in Full3DPresets)
+            foreach (var (preset, focusX, focusY) in Full3DPickingPoses)
             {
-                view.SetPreset(preset); view.CenterOn(50, 50); await Frames(1);
+                view.SetPreset(preset); view.CenterOn(focusX, focusY); await Frames(1);
                 foreach (GeometryInstance3D node in view.BoardViewport.FindChildren("*", nameof(GeometryInstance3D), true, false).OfType<GeometryInstance3D>())
                 {
                     if (node.MaterialOverride == tissue || node.MaterialOverride == ground) continue;
@@ -482,7 +530,9 @@ public partial class VerificationRunner
                 await Frames(4);
                 using Image image = view.BoardViewport.GetTexture().GetImage();
                 var random = new Random(43); int samples = 0, wrong = 0, organisms = 0, covering = 0; string first = "";
-                for (int attempt = 0; attempt < 6000 && samples < 1500; attempt++)
+                // From the edge, half of the image is backdrop, so it takes more samples to meet enough organisms.
+                int wanted = focusY > 90 ? 3000 : 1500;
+                for (int attempt = 0; attempt < wanted * 4 && samples < wanted; attempt++)
                 {
                     int x = random.Next(1, image.GetWidth() - 1), y = random.Next(1, image.GetHeight() - 1);
                     Color color = image.GetPixel(x, y);
@@ -506,7 +556,7 @@ public partial class VerificationRunner
                     var picked = view.CellAt(local);
                     if (picked != expected) { wrong++; if (first.Length == 0) first = $"; first at ({x},{y}) rgb={color.R8},{color.G8},{color.B8}: picked={picked}, expected={expected}"; }
                 }
-                Check($"picking agrees with GPU pixels: {preset}", samples >= 800 && wrong == 0 &&
+                Check($"picking agrees with GPU pixels: {preset} at {focusX},{focusY}", samples >= 800 && wrong == 0 &&
                     // Whole-board cells are about seven pixels wide, so few flat areas lie on a body and none on an overlap.
                     (preset == Full3DPreset.Fit ? organisms > 40 : organisms > 200 && covering > 0),
                     $"samples={samples}; organism pixels={organisms}; covering another cell={covering}; wrong={wrong}{first}");

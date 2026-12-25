@@ -137,8 +137,9 @@ public partial class Full3DView
 
     private void UpdateCamera()
     {
-        stale = true;
+        cameraStale = organismsStale = true;
         if (camera == null || viewport == null || !IsVisibleInTree()) return;
+        cameraStale = false;
         Vector2 board = BoardSize;
         float fit = FitDistance();
         if (fitted) (distance, focus) = WholeBoard();
@@ -158,7 +159,7 @@ public partial class Full3DView
         lastViewportSize = viewport.Size;
         frustum = camera.GetFrustum().ToArray();
         UpdateFootprint(board);
-        Upload(); QueueRedraw();
+        Invalidate(); QueueRedraw();
     }
 
     /// <summary>Clips the board rectangle by the camera planes, so no ray ever has to reach a far-away ground point.</summary>
@@ -200,6 +201,9 @@ public partial class Full3DView
         return tier;
     }
 
+    /// <summary>The tier an organism has in the frame that this camera draws. Upload and picking both use it, so they always agree.</summary>
+    private byte CurrentTier(int index) => layer != BoardLayer.Food && occupied[index] ? VisibleTier(index % frame!.Width, index / frame.Width) : (byte)0;
+
     /// <summary>The tier last drawn for a cell: 0 none, 1 low body, 2 body, 3 body with organs.</summary>
     public int DrawnTier(int x, int y) => frame != null && BoardPresentation.ContainsCell(x, y, frame.Width, frame.Height) &&
         drawnTiers.Length > 0 ? drawnTiers[y * frame.Width + x] : 0;
@@ -239,7 +243,6 @@ public partial class Full3DView
 
     private (int X, int Y)? PickOrganism(Vector3 origin, Vector3 direction, float ground)
     {
-        if (OrganismInstanceCount == 0) return null;
         // Only the part of the ray inside the tissue layer over the board can hit anything.
         float start = 0, end = ground;
         const float reach = Full3DShapes.Reach, top = Full3DShapes.MaximumHeight;
@@ -270,7 +273,7 @@ public partial class Full3DView
             int toColumn = Math.Min(frame.Width - 1, (int)MathF.Ceiling(MathF.Max(left, right) + reach - .5f));
             for (int x = fromColumn; x <= toColumn; x++)
             {
-                byte tier = drawnTiers[y * frame.Width + x];
+                byte tier = CurrentTier(y * frame.Width + x);
                 if (tier == 0) continue;
                 PlaceOrganism(frame.Cells[y * frame.Width + x], tier);
                 foreach (Part part in parts)

@@ -22,7 +22,8 @@ public partial class Full3DView : global::Godot.Control
     private readonly List<Part> parts = new(9);
     private bool[] occupied = System.Array.Empty<bool>();
     private byte[] drawnTiers = System.Array.Empty<byte>();
-    private bool stale = true;
+    // What changed since the last upload. The camera itself is always current; only the GPU data waits for the next drawn frame.
+    private bool cameraStale = true, groundStale = true, organismsStale = true;
     private BoardLayer layer;
     private string? highlightedPattern;
     private long? selectedOrganismId;
@@ -44,11 +45,12 @@ public partial class Full3DView : global::Godot.Control
     public double LastUploadMilliseconds { get; private set; }
     /// <summary>Running totals, so checks and benchmarks can see how often and how long a drawn frame uploads.</summary>
     public int UploadCount { get; private set; }
+    public int GroundUploadCount { get; private set; }
     public double TotalUploadMilliseconds { get; private set; }
     public BoardLayer Layer
     {
         get => layer;
-        set { if (layer == value) return; if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value)); layer = value; Invalidate(); }
+        set { if (layer == value) return; if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value)); layer = value; groundStale = true; Invalidate(); }
     }
     public string? HighlightedPattern
     {
@@ -120,9 +122,12 @@ public partial class Full3DView : global::Godot.Control
         };
         world.AddChild(camera);
         overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawSelection;
-        Resized += UpdateCamera; VisibilityChanged += () => { if (stale) UpdateCamera(); };
+        Resized += UpdateCamera; VisibilityChanged += () => { if (cameraStale) UpdateCamera(); };
         UpdateCamera();
     }
+
+    // Right before drawing, after every input, snapshot and layout change of the frame.
+    public override void _EnterTree() => RenderingServer.FramePreDraw += UploadChanges;
 
     public void SetFrame(ViewFrame? value)
     {
@@ -132,36 +137,43 @@ public partial class Full3DView : global::Godot.Control
             throw new ArgumentException("Invalid board dimensions.", nameof(value));
         bool newWorld = frame == null || value == null || frame.RunId != value.RunId;
         bool resized = frame?.Width != value?.Width || frame?.Height != value?.Height;
-        frame = value;
+        frame = value; groundStale = true;
+        if (value != null)
+        {
+            if (resized)
+            {
+                occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count];
+            }
+            for (int i = 0; i < occupied.Length; i++) occupied[i] = value.Cells[i].OrganismId.HasValue;
+        }
         if (newWorld) { selectedCell = null; selectedOrganismId = null; }
         if (newWorld || resized) Fit(); else Invalidate();
     }
 
+    /// <summary>However many changes a frame brings, they are uploaded once, just before it is drawn.</summary>
+    private void Invalidate() { organismsStale = true; overlay?.QueueRedraw(); }
+
     /// <summary>A hidden view only remembers that it is out of date; it uploads when it is shown again.</summary>
-    private void Invalidate()
+    private void UploadChanges()
     {
-        stale = true;
-        if (camera != null && IsVisibleInTree()) Upload();
+        if (!organismsStale || camera == null || !IsVisibleInTree()) return;
+        if (cameraStale) UpdateCamera();
+        Upload();
     }
 
     private void Upload()
     {
         long started = Stopwatch.GetTimestamp();
-        stale = false;
+        organismsStale = false;
         foreach (Batch batch in batches.Values) batch.Count = 0;
         OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = DrawnBatchCount = 0;
         SubmittedTriangleCount = 0;
         ground!.Visible = frame != null;
         if (frame != null)
         {
-            UploadGround(frame);
-            int count = frame.Width * frame.Height;
-            if (occupied.Length != count) { occupied = new bool[count]; drawnTiers = new byte[count]; }
-            System.Array.Clear(drawnTiers);
-            for (int i = 0; i < count; i++) occupied[i] = frame.Cells[i].OrganismId.HasValue;
-            if (layer != BoardLayer.Food)
-                for (int i = 0; i < count; i++)
-                    if (occupied[i]) AddOrganism(frame.Cells[i], i);
+            if (groundStale) { UploadGround(frame); groundStale = false; GroundUploadCount++; }
+            for (int i = 0; i < drawnTiers.Length; i++)
+                if ((drawnTiers[i] = CurrentTier(i)) != 0) AddOrganism(frame.Cells[i], drawnTiers[i]);
         }
         foreach (var (shape, batch) in batches)
         {
@@ -171,7 +183,6 @@ public partial class Full3DView : global::Godot.Control
             RenderingServer.MultimeshSetBuffer(batch.Instances.GetRid(), batch.Buffer);
             SubmittedTriangleCount += (long)shape.TriangleCount * batch.Count; DrawnBatchCount++;
         }
-        overlay?.QueueRedraw();
         LastUploadMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         UploadCount++; TotalUploadMilliseconds += LastUploadMilliseconds;
     }
@@ -192,15 +203,14 @@ public partial class Full3DView : global::Godot.Control
             groundMaterial.SetShaderParameter("board", new Vector2(shown.Width, shown.Height));
             ground!.Position = new Vector3(shown.Width / 2f, 0, shown.Height / 2f);
             ground.Scale = new Vector3(shown.Width, 1, shown.Height);
+            // Moves are normally passed on earlier in the frame than this.
+            ground.ForceUpdateTransform();
         }
         else groundTexture.Update(image);
     }
 
-    private void AddOrganism(ViewCell cell, int index)
+    private void AddOrganism(ViewCell cell, byte tier)
     {
-        byte tier = VisibleTier(cell.X, cell.Y);
-        if (tier == 0) return;
-        drawnTiers[index] = tier;
         Color color = BoardView3D.ColonyColor(cell, highlightedPattern);
         PlaceOrganism(cell, tier);
         foreach (Part part in parts) AddInstance(part, color);
@@ -307,12 +317,16 @@ public partial class Full3DView : global::Godot.Control
         if (viewport != null && Visible && lastViewportSize != viewport.Size) UpdateCamera();
         if (dragging && !Input.IsMouseButtonPressed(MouseButton.Right) && !Input.IsMouseButtonPressed(MouseButton.Middle))
         { dragging = false; dragAnchor = null; MouseDefaultCursorShape = CursorShape.Drag; }
+        // Without a window nothing is ever drawn, so headless checks upload once per processed frame instead.
+        if (headless) UploadChanges();
     }
+    private static readonly bool headless = DisplayServer.GetName() == "headless";
 
     public override void _Draw() => DrawRect(new Rect2(Vector2.Zero, Size), new Color("11191d"));
 
     public override void _ExitTree()
     {
+        RenderingServer.FramePreDraw -= UploadChanges;
         foreach (Batch batch in batches.Values)
         {
             batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
