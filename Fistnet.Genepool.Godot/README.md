@@ -76,13 +76,19 @@ The owner accepted Step 4's camera, ground and navigation, then requested the or
 
 Step 5's implementation review and current renderer captures are in `KnowledgeBase/R03_STEP5_GRAPHICS_RESULT.md`. Passing checks do not establish owner visual acceptance or close R03 automatically.
 
-## Full 3D view — R04 Step 3, rough first version
+## Full 3D view — R04 Step 3
 
 Choose **Full 3D** in the view list. Organisms are low, branching mats with real thickness: a mat joins occupied side neighbours, thins out towards empty cells, and carries eight small organs decoded from the eight DNA action types in its colour. The first DNA slot has the largest organ. Shape and turn vary per organism but carry no information. The other views are unchanged and the viewer still starts in Habitat.
 
 **Fit** shows the whole board, **Oblique** looks across it, and **Side** is low enough to see thickness and the horizon. The wheel zooms and right/middle drag pans; there is no free orbit. A click selects the frontmost organism actually drawn at that pixel, otherwise the ground cell. The minimap outlines the ground that is really in view, also when the horizon is visible. Whole-board bodies are flat DNA colour without outlines; relief and organs appear as cells get larger on screen.
 
-This version has no gestures, action cues, shadows, sound or moving materials. It does not show what an organism did in the season.
+**Movement.** When a season is shown, the view plays what its records say, once: an organism that moved glides from its source cell, a placed child grows, and the organ of the DNA slot that acted moves, towards the recorded target where the action has one. The full movement means that the recorded effect happened; without an effect the organ only twitches. If the slot no longer holds that action type, the organ stays still and only the mark is shown. An organ movement takes 0.4 s. Glides and growth take at most 0.25 s and at most 80 % of the time between the last two displayed seasons; in a running world the shorter of its last two intervals counts, because they are uneven. Fast playback skips seasons, and skipped outcomes are not shown. Nothing replays on pause, resume, camera moves or a change of view, and a settled board is completely still.
+
+**Marks and trail** follow the Habitat rules and share its drawing code: muted marks for all visible cells at level 3, the full mark with its text for the selected organism at level 4, none at levels 1 and 2 or where a cell is smaller than 32 pixels. Unlike in Habitat they stay until the next season is shown. The **Actions** box switches off marks and all movement together.
+
+Clicking always uses the resting shapes: during a glide the organism is already at its destination, and a moving organ is selected where it stands at rest. The side panel lists which organ belongs to which action.
+
+There are no shadows, sound or idle movements.
 
 ## Repeatable verification
 
