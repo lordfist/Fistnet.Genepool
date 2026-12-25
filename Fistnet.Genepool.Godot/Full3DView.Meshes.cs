@@ -8,7 +8,7 @@ namespace Fistnet.Genepool.GodotViewer;
 /// </summary>
 internal sealed class Full3DShapes
 {
-    internal const int Variants = 4, Masks = 16, OrganTypes = 8;
+    internal const int Variants = 8, Masks = 16, OrganTypes = 8;
     /// <summary>Occupied side neighbours, clockwise from the far side (-Z).</summary>
     internal const int North = 1, East = 2, South = 4, West = 8;
     /// <summary>No tissue of an organism reaches farther than this from its cell centre, horizontally.</summary>
@@ -137,7 +137,14 @@ internal sealed class Full3DShapes
         private Vector2 Limit(Vector2 point) => new(
             Math.Clamp(point.X, Joined(West) ? -Reach + .02f : -.455f, Joined(East) ? Reach - .02f : .455f),
             Math.Clamp(point.Y, Joined(North) ? -Reach + .02f : -.455f, Joined(South) ? Reach - .02f : .455f));
-        private float Tip(float angle) => MathF.Max(.45f, Extent(angle) + .10f);
+        /// <summary>Filaments run past the film, and at a joined side a little way over the neighbour.</summary>
+        private float Tip(float angle) => Math.Clamp(Extent(angle) + .10f, .45f, .70f + .07f * Lobes(angle));
+        /// <summary>Uneven reach of the whole patch, from about -1 to 1: long on some sides and short on others.</summary>
+        private float Sprawl(float angle) => .40f * MathF.Sin(angle + phase * 2.3f) + .35f * MathF.Sin(angle * 2 - phase * 1.3f) +
+            .25f * MathF.Sin(angle * 3 + phase * 3.1f);
+        /// <summary>How strongly the film holds its ground in this direction: broad sides, and a few deep bays.</summary>
+        private float Strength(float angle) => MathF.Max(.42f, .95f + .60f * Sprawl(angle) + .34f *
+            (.45f * MathF.Sin(angle * 4 + phase * 1.9f) + .35f * MathF.Sin(angle * 7 - phase * 1.7f) + .20f * MathF.Sin(angle * 12 + phase * .6f)));
 
         /// <summary>Distance from the cell centre to the film edge in this direction.</summary>
         private float Extent(float angle)
@@ -146,20 +153,33 @@ internal sealed class Full3DShapes
             float lobes = Lobes(angle), free = .325f + .060f * lobes;
             float x = MathF.Abs(direction.X), z = MathF.Abs(direction.Y);
             bool sideX = Joined(direction.X >= 0 ? East : West), sideZ = Joined(direction.Y >= 0 ? South : North);
-            // Well past the shared border: neighbouring films cross on their slopes along a strongly lobed line.
-            float border = .590f + .095f * lobes;
-            if (sideX && sideZ) return MathF.Min(border / MathF.Max(x, z), .735f + .075f * lobes);
+            // Joined films reach well into each other. The higher one shows, so the border follows both shapes, not the cell.
+            float joined = MathF.Min(Strength(angle), (.71f + .05f * lobes) / MathF.Max(x, z));
+            if (sideX && sideZ) return joined;
             if (!sideX && !sideZ) return free;
-            float along = sideX ? x : z, across = sideX ? z : x;
-            float neck = MathF.Min(border / MathF.Max(.001f, along), (.355f + .055f * lobes) / MathF.Max(.001f, across));
+            float across = sideX ? z : x;
+            float neck = MathF.Min(joined, (.355f + .055f * lobes) / MathF.Max(.001f, across));
             return MathF.Max(free, neck);
+        }
+
+        /// <summary>Where a filament lies: on its own film, or on the neighbour's film once it has crossed over.</summary>
+        internal float FilamentGround(Vector2 point)
+        {
+            float own = MathF.Max(0, Height(point.X, point.Y));
+            bool crossing = MathF.Abs(point.X) >= MathF.Abs(point.Y) ? Joined(point.X >= 0 ? East : West) : Joined(point.Y >= 0 ? South : North);
+            return crossing ? MathF.Max(own, .019f * Math.Clamp((point.Length() - .32f) / .10f, 0, 1)) : own;
         }
 
         internal float Height(float x, float z)
         {
             var point = new Vector2(x, z);
-            float distance = point.Length(), extent = Extent(MathF.Atan2(z, x));
-            float film = .026f * Math.Clamp((extent - distance) / .13f, -1.5f, 1) +
+            float distance = point.Length(), angle = MathF.Atan2(z, x), extent = Extent(angle);
+            // A free edge is a thin film with a short rim. A joined film slopes all the way out, which decides who covers whom.
+            float rim = .026f * Math.Clamp((extent - distance) / .13f, -1.5f, 1);
+            // Its top lies off centre, so neighbours do not meet halfway.
+            float summit = point.DistanceTo(Direction(phase * 5.1f) * .18f);
+            float slope = .046f * Math.Clamp(MathF.Min(1 - summit / Strength(angle), (extent - distance) / .10f), -1, 1);
+            float film = Mathf.Lerp(rim, slope, Math.Clamp((extent - .40f) / .20f, 0, 1)) +
                 .004f * MathF.Sin(x * 23 + phase) * MathF.Sin(z * 21 - phase);
             foreach (var pore in pores)
             {
@@ -228,7 +248,7 @@ internal sealed class Full3DShapes
         {
             Vector2 along = (nodes[Math.Min(i + 1, nodes.Length - 1)].Position - nodes[Math.Max(i - 1, 0)].Position).Normalized();
             var side = new Vector3(-along.Y, 0, along.X); var center = new Vector3(nodes[i].Position.X, 0, nodes[i].Position.Y);
-            float radius = nodes[i].Radius, ground = MathF.Max(0, field.Height(center.X, center.Z)); int ring = vertices.Count;
+            float radius = nodes[i].Radius, ground = field.FilamentGround(nodes[i].Position); int ring = vertices.Count;
             vertices.Add(center - side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f - side).Normalized()); shades.Add(new Vector2(.80f, 0));
             vertices.Add(center + Vector3.Up * (ground + radius * 1.25f)); normals.Add(Vector3.Up); shades.Add(Vector2.One);
             vertices.Add(center + side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f + side).Normalized()); shades.Add(new Vector2(.80f, 0));
