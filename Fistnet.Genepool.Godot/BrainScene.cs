@@ -89,7 +89,7 @@ public sealed class BrainScene
     {
         ViewTurnKind.AgeLimit => $"Season {turn.Season:N0}: it had reached the highest age and died before it looked.",
         ViewTurnKind.Aging => $"Season {turn.Season:N0} was its aging turn: it did not look, chose nothing and sent no light." + (turn.Survived ? "" : " It died in that season."),
-        _ => $"Season {turn.Season:N0} was not watched: nobody recorded what it did or whether it sent light."
+        _ => $"Season {turn.Season:N0} was not recorded: nobody saw what it did or whether it sent light."
     };
 
     public static string RuleName(LearningPolicy policy) => policy switch

@@ -232,7 +232,7 @@ public sealed partial class BrainInputs : BrainCanvas
         {
             if (neuron.Chosen && turn!.Outcome is { } outcome)
             {
-                y = Wrapped(x, y + 2, width, $"★ Chosen: highest activation among the possible actions. It {(outcome.WentThrough ? "went through" : "did not go through")}: {Readable(outcome.Status)}.", 11, Gold);
+                y = Wrapped(x, y + 2, width, $"★ Chosen: highest activation among the possible actions. {(outcome.WentThrough ? $"It went through: {Readable(outcome.Status)}." : outcome.Status == "committed" ? "It was carried out, but brought nothing, so the learning rule counts it as not gone through." : $"It did not go through: {Readable(outcome.Status)}.")}", 11, Gold);
                 float before = y;
                 y = Wrapped(x, y, width, outcome.StaleCredit ? "This gene was changed during the season, so its result taught nothing and its learned bias starts again at zero." :
                     outcome.Learned ? $"Learned bias {Signed(outcome.LearnedBefore)} → {Signed(outcome.LearnedAfter)}, learning rate {Plain(neuron.Rate)}." : "It did not survive the season, so it learned nothing.", 11, Main.Ink);

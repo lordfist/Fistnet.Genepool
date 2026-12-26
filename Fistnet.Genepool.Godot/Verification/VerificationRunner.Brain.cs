@@ -98,13 +98,38 @@ public partial class VerificationRunner
         return sign + (size == 0 ? "0.000" : size < .00005 ? "<0.0001" : Math.Round((decimal)size, size < .0005 ? 4 : 3, MidpointRounding.AwayFromZero).ToString(size < .0005 ? "0.0000" : "0.000", System.Globalization.CultureInfo.InvariantCulture));
     }
     private static string AllDigits(float value) => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-    private static string InOrder(IEnumerable<string> texts) => string.Join(" ", texts.Order(StringComparer.Ordinal));
 
     /// <summary>All texts in the line of this name; in the wide table only those on its side of the neuron.</summary>
     private static List<string> TableRow(BrainCanvas canvas, string name)
     {
         BrainCanvas.Item head = canvas.Items.Single(item => item.Text == name); float half = canvas.Size.X / 2; bool wide = canvas.Size.X >= BrainInputs.WideFrom;
         return canvas.Items.Where(item => item != head && Math.Abs(item.Area.GetCenter().Y - head.Area.GetCenter().Y) < 1 && (!wide || item.Area.Position.X > half == head.Area.Position.X > half) && item.Align != HorizontalAlignment.Center).OrderBy(item => item.Area.Position.X).Select(item => item.Text).ToList();
+    }
+
+    /// <summary>The three numbers in the order that the headings above them have on this side of the neuron.</summary>
+    private static string InColumns(BrainCanvas canvas, string name, float value, float weight, float product)
+    {
+        float half = canvas.Size.X / 2; bool wide = canvas.Size.X >= BrainInputs.WideFrom, right = canvas.Items.Single(item => item.Text == name).Area.Position.X > half;
+        return string.Join(" ", canvas.Items.Where(item => item.Text is "value" or "weight" or "contribution" && (!wide || item.Area.Position.X > half == right)).OrderBy(item => item.Area.Position.X)
+            .Select(item => item.Text switch { "value" => Digits(value, false), "weight" => Digits(weight, true), _ => Digits(product, true) }));
+    }
+
+    /// <summary>The columns of the history from left to right, each from top to bottom; a light that is on has a plus.</summary>
+    private static string HistoryColumns(BrainCanvas history)
+    {
+        float top = history.Items.Single(item => item.Text == "Slot").Area.Position.Y; BrainCanvas.Item[] marks = history.Items.Where(item => item.Align == HorizontalAlignment.Center).ToArray();
+        return string.Join(" | ", marks.Where(item => item.Area.Position.Y == top).OrderBy(item => item.Area.Position.X).Select(head => string.Join(" ", marks.Where(item => Math.Abs(item.Area.GetCenter().X - head.Area.GetCenter().X) < 2)
+            .OrderBy(item => item.Area.GetCenter().Y).Select(item => item.Text is "A" or "B" ? item.Text + (item.Color == Main.Background ? "+" : "-") : item.Text))));
+    }
+
+    private static string HistoryColumn(ViewBrainTurn turn)
+    {
+        int Saw(int bit) => turn.Around.Count(cell => cell.Place == ViewPlace.Neighbour && (cell.Lights & bit) != 0);
+        return turn.Kind switch
+        {
+            ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", ViewTurnKind.Unknown => "?",
+            _ => $"{(turn.Slot < 0 ? "×" : (turn.Slot + 1).ToString())} A{((turn.Lights & 1) != 0 ? "+" : "-")} B{((turn.Lights & 2) != 0 ? "+" : "-")} {Saw(1)} {Saw(2)}"
+        };
     }
 
     /// <summary>Compares everything that is written with the turn itself. Products and sums are calculated here, not taken from the program.</summary>
@@ -135,16 +160,21 @@ public partial class VerificationRunner
                 {
                     foreach (var term in terms)
                     {
-                        Same(term.Name, InOrder(new[] { Digits(term.Value, false), Digits(term.Weight, true), Digits(term.Product, true) }), InOrder(TableRow(inputs, term.Name)));
+                        Same(term.Name, InColumns(inputs, term.Name, term.Value, term.Weight, term.Product), string.Join(" ", TableRow(inputs, term.Name)));
                         Same(term.Name + " unrounded", true, inputs.Tips.Any(tip => tip.Text.Contains(term.Name.StartsWith("Slot") ? $"Remembered activation of slot {term.Name[5]} " : term.Name + ":") && new[] { term.Value, term.Weight, term.Product }.All(number => tip.Text.Contains(AllDigits(number)))));
                     }
                     Same("inherited bias", Digits(Weight(focus, 26), true), string.Join(" ", TableRow(inputs, "Inherited bias"))); Same("learned bias", Digits(turn.Learned[focus], true), string.Join(" ", TableRow(inputs, "Learned bias")));
-                    for (int light = 0; light < 2; light++) Same("light " + "AB"[light], InOrder(new[] { Digits(turn.After[focus], false), Digits(Weight(focus, 24 + light), true), Digits(turn.After[focus] * Weight(focus, 24 + light), true) }), InOrder(TableRow(inputs, "→ light " + "AB"[light])));
+                    for (int light = 0; light < 2; light++) Same("light " + "AB"[light], InColumns(inputs, "→ light " + "AB"[light], turn.After[focus], Weight(focus, 24 + light), turn.After[focus] * Weight(focus, 24 + light)), string.Join(" ", TableRow(inputs, "→ light " + "AB"[light])));
                 }
                 else
                 {
                     var strongest = terms.Where(term => term.Product != 0).OrderByDescending(term => Math.Abs(term.Product)).Take(5).ToArray();
-                    foreach (var term in strongest) Same("compact " + term.Name, true, inputs.Items.Any(item => item.Text == Digits(term.Product, true)) && inputs.Items.Any(item => item.Text == $"{Digits(term.Value, false)} × weight {Digits(term.Weight, true)}"));
+                    foreach (var term in strongest)
+                    {
+                        // Its name, value and weight below it, and its contribution at the same height.
+                        BrainCanvas.Item? head = inputs.Items.FirstOrDefault(item => item.Text == term.Name); float at = head?.Area.Position.Y ?? 0;
+                        Same("compact " + term.Name, $"{Digits(term.Value, false)} × weight {Digits(term.Weight, true)} = {Digits(term.Product, true)}", head == null ? "missing" : string.Join(" = ", inputs.Items.Where(item => item != head && (item.Area.Position.Y == at || item.Area.Position.Y == at + 15) && item.Align != HorizontalAlignment.Center).OrderBy(item => item.Area.Position.X).Select(item => item.Text)));
+                    }
                     Same("hint at the rest", true, inputs.Items.Any(item => item.Text.StartsWith($"+ {24 - strongest.Length} more inputs in the larger view")));
                 }
                 // The brain adds 32-bit numbers one by one; the last digit on the screen may differ from this exact sum.
@@ -156,16 +186,18 @@ public partial class VerificationRunner
                     bool on = (turn.Lights >> light & 1) != 0; string word = on ? "on" : "off"; char name = "AB"[light]; double total = all[light]; Same("light follows the sum of all eight", on, total > 0);
                     Same("sum of all eight " + name, true, new[] { -1e-5, 0, 1e-5 }.Any(off => written.Contains(compact ? $"all eight slots: {Digits(total + off, true)}, so light {name} went {word}" : $"{name} {Digits(total + off, true)}, {word}")));
                 }
-                if (focus == turn.Slot) Same("result of the chosen action", true, written.Contains(turn.Outcome.WentThrough ? "It went through" : "It did not go through") && (!turn.Outcome.Learned || turn.Outcome.StaleCredit || written.Contains($"Learned bias {Digits(turn.Outcome.LearnedBefore, true)} → {Digits(turn.Outcome.LearnedAfter, true)}")));
+                if (focus == turn.Slot) Same("result of the chosen action", true, written.Contains(turn.Outcome.WentThrough ? "It went through: " : turn.Outcome.Status == "committed" ? "It was carried out, but brought nothing" : "It did not go through: ") && (!turn.Outcome.Learned || turn.Outcome.StaleCredit || written.Contains($"Learned bias {Digits(turn.Outcome.LearnedBefore, true)} → {Digits(turn.Outcome.LearnedAfter, true)}")));
             }
             // The nine cells, line by line, and which letters are filled.
             IEnumerable<string> places = lights.Items.Where(item => item.Text is "edge" or "empty" or "itself" || item.Text.StartsWith('#')).Select(item => item.Text);
             Same($"{lights.Name} cells", string.Join(" ", turn.Around.Select(cell => cell.Place switch { ViewPlace.Outside => "edge", ViewPlace.Empty => "empty", ViewPlace.Self => "itself", _ => "#" + cell.OrganismId })), string.Join(" ", places));
             string lit = string.Concat(lights.Items.Where(item => item.Text is "A" or "B").Select(item => item.Color == Main.Background ? item.Text : "-"));
             Same($"{lights.Name} letters", string.Concat(turn.Around.Where(cell => cell.Place is ViewPlace.Neighbour or ViewPlace.Self).Select(cell => cell.Lights).Append(turn.Lights).Select(bits => ((bits & 1) != 0 ? "A" : "-") + ((bits & 2) != 0 ? "B" : "-"))), lit);
-            // Sixteen columns: not watched, aging, nothing possible, or the slot.
-            float line = history.Items.Single(item => item.Text == "Slot").Area.Position.Y; string columns = string.Join(" ", history.Items.Where(item => item.Align == HorizontalAlignment.Center && item.Area.Position.Y == line).OrderBy(item => item.Area.Position.X).Select(item => item.Text));
-            Same($"{history.Name} columns", string.Join(" ", Enumerable.Repeat("·", 16 - brain.Turns.Count).Concat(brain.Turns.Select(old => old.Kind switch { ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", ViewTurnKind.Unknown => "?", _ => old.Slot < 0 ? "×" : (old.Slot + 1).ToString() }))), columns);
+            // Sixteen columns: not watched, or slot, sent A and B, seen A and B of that season.
+            Same($"{history.Name} columns", string.Join(" | ", Enumerable.Repeat("· · · · ·", 16 - brain.Turns.Count).Concat(brain.Turns.Select(HistoryColumn))), HistoryColumns(history));
+            string said = string.Join(" ", lights.Items.Select(item => item.Text)); int season = turn.Season;
+            Same($"{lights.Name} seasons", true, said.Contains($"Seen in season {season:N0} ") && said.Contains($"Sent in season {season:N0} ") && (season == 1 || said.Contains($"switched on in season {season - 1:N0};")) &&
+                said.Contains(!decided ? "nothing was possible: no light" : turn.Survived ? $"neighbours could see it in season {season + 1:N0}" : "it died: nobody could see it") && said.Contains(turn.Genes[focus].InBounds ? $"blue frame: target of slot {focus + 1}" : $"slot {focus + 1} aims off the board"));
         }
     }
 
@@ -384,7 +416,9 @@ public partial class VerificationRunner
     {
         await main.StopSimulationAsync(); main.QueueFree(); await Frames(2); main = await BrainWorld(LearningPolicy.Gp8, 0); ViewCell cell = main.DisplayedFrame!.Cells.First(one => one.OrganismId.HasValue);
         await BrainPick(main, cell); for (int i = 0; i < 3; i++) await BrainStep(main); bool followed = main.BrainTab.Canvases[0].Scene!.Brain!.Turns.Count == 3; long run = main.DisplayedFrame.RunId;
+        Press(main.BrainTab.LargerButton); await Frames(3); await BrainStep(main); bool open = main.BrainLarge.Visible;
         main.RestartButton.EmitSignal(Button.SignalName.Pressed); await WaitFor(() => main.DisplayedFrame!.RunId != run && main.DisplayedFrame.Status == "Paused" && main.PendingCommand == 0, "brain restart", 20); await Frames(2);
+        Check("a new run closes the larger view, a step does not", open && !main.BrainLarge.Visible && main.BrainTab.LargerButton.Text == "Larger view", $"open before={open}, after={main.BrainLarge.Visible}", false);
         bool cleared = main.BrainTab.Title.Text == "SEE AN ORGANISM THINK" && BrainSilent(main); ViewCell again = main.DisplayedFrame.Cells[cell.Y * 100 + cell.X]; await BrainPick(main, again); BrainScene scene = main.BrainTab.Canvases[0].Scene!;
         Check("after a restart the same ID begins without its old seasons", followed && cleared && again.OrganismId == cell.OrganismId && scene.State == BrainState.BeforeFirstTurn && scene.Brain!.Turns.Count == 0 && !scene.Pinned, $"cleared={cleared}; ID {cell.OrganismId} and {again.OrganismId}; {scene.State}", false);
     }
@@ -424,11 +458,15 @@ public partial class VerificationRunner
         ViewBrainTurn unknown = silent with { Kind = ViewTurnKind.Unknown, Survived = true }; text = await Show(With(turn, unknown), true, "not_recorded_made_up"); BrainCanvas history = main.BrainTab.Canvases[3];
         float last = history.Items.Where(item => item.Align == HorizontalAlignment.Center).Max(item => item.Area.Position.X); string[] column = history.Items.Where(item => item.Align == HorizontalAlignment.Center && item.Area.Position.X == last).Select(item => item.Text).ToArray();
         string about = history.Tips.Single(tip => tip.Text.StartsWith($"Season {unknown.Season:N0}:")).Text;
-        Check("made up, a season that was not recorded: a mark of its own, and no word about aging, death or lights that were off", column.SequenceEqual(new[] { "?" }) && about.EndsWith("not watched. Nobody recorded what it did or whether it sent light.") && main.BrainTab.Note.Text == $"Season {unknown.Season:N0} was not watched: nobody recorded what it did or whether it sent light. Below is its last look, in season {turn.Season:N0}." && main.BrainTab.Status.Text == $"Decision of season {turn.Season:N0}" && !text.Contains("CUT OFF"), $"{string.Join(" ", column)}; {about}; {main.BrainTab.Note.Text}", false);
+        Check("made up, a season that was not recorded: a mark of its own, and no word about aging, death or lights that were off", column.SequenceEqual(new[] { "?" }) && about.EndsWith("not recorded. Nobody saw what it did or whether it sent light.") && main.BrainTab.Note.Text == $"Season {unknown.Season:N0} was not recorded: nobody saw what it did or whether it sent light. Below is its last look, in season {turn.Season:N0}." && main.BrainTab.Status.Text == $"Decision of season {turn.Season:N0}" && !text.Contains("CUT OFF"), $"{string.Join(" ", column)}; {about}; {main.BrainTab.Note.Text}", false);
         text = await Show(With(silent with { Kind = ViewTurnKind.Aging, Survived = true }));
         Check("made up, the first watched season is an aging turn: no numbers of a decision", text.Contains("was its aging turn") && text.Contains("No decision was watched yet") && !text.Contains("Sum z") && !text.Contains("CUT OFF"), Start(text), false);
         text = await Show(With(turn with { Outcome = turn.Outcome with { StaleCredit = true, Learned = false } }));
         Check("made up, gene changed during the season: the result taught nothing", text.Contains("result taught nothing") && !text.Contains("CUT OFF"), Start(text), false);
+        text = await Show(With(turn with { Outcome = turn.Outcome with { Status = "committed", WentThrough = false } }));
+        Check("made up, carried out without a result: it does not contradict itself", text.Contains("It was carried out, but brought nothing, so the learning rule counts it as not gone through.") && !text.Contains("did not go through") && !text.Contains("CUT OFF"), Start(text), false);
+        text = await Show(With(turn with { Genes = turn.Genes.Select((gene, slot) => slot == turn.Slot ? gene with { InBounds = false, TargetX = -1, TargetY = -1, TargetId = null } : gene).ToArray() }));
+        Check("made up, a target off the board: no blue frame is promised", text.Contains($"slot {turn.Slot + 1} aims off the board") && !text.Contains("blue frame") && !text.Contains("CUT OFF"), Start(text), false);
         // Three ways a gene can differ from the shown turn. Only the weights tell a new gene from a turned one.
         int own = turn.Slot; string otherTarget = turn.Genes.Select(gene => gene.Target).First(target => target != organism.Genes[own].Target);
         ViewBrain Now(bool newWeights, string? name, string? target) => With(turn with { Genes = turn.Genes.Select((gene, slot) => slot == own ? gene with { Name = name ?? organism.Genes[own].Name, Target = target ?? organism.Genes[own].Target } : gene).ToArray() }) with

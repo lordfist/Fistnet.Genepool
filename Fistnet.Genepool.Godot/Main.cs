@@ -71,6 +71,8 @@ public partial class Main : Godot.Control
         if (newRun)
         {
             selectedId = null; selectedCell = null; selectionCommand = 0; patternKey = null; NewBrainSelection(0);
+            // It would cover the new board without anything to show.
+            if (BrainLarge.Visible) ShowBrainLarge(false);
         }
         DisplayedFrame = frame;
         if (newRun || frame.AcknowledgedCommand >= pendingCommand) activeOptions = frame.Options;

@@ -34,8 +34,9 @@ public sealed partial class BrainLights : BrainCanvas
                 Tip(area, seen.Place switch { ViewPlace.Outside => "Outside the board", ViewPlace.Empty => $"Cell {seen.X}, {seen.Y}: empty", ViewPlace.Self => $"The organism itself at {seen.X}, {seen.Y}. It was showing: {Names(seen.Lights)}. It does not count its own lights.",
                     _ => $"Organism #{seen.OrganismId} at {seen.X}, {seen.Y} was showing: {Names(seen.Lights)}" } + (target ? $"\nSlot {scene.Focus + 1} aims at this cell." : ""));
             }
+            string aimed = aim.InBounds ? $"blue frame: target of slot {scene.Focus + 1}" : $"slot {scene.Focus + 1} aims off the board";
             textY = Wrapped(textX, textY - 2, room, $"Seen in season {turn.Season:N0}", 12, Main.Ink);
-            textY = Wrapped(textX, textY, room, turn.Season > 1 ? $"switched on in season {turn.Season - 1:N0}; blue frame: target of slot {scene.Focus + 1}" : $"no lights were sent before; blue frame: target of slot {scene.Focus + 1}", 10, Main.Muted) + 6;
+            textY = Wrapped(textX, textY, room, turn.Season > 1 ? $"switched on in season {turn.Season - 1:N0}; {aimed}" : $"no lights were sent before; {aimed}", 10, Main.Muted) + 6;
             textY = Wrapped(textX, textY, room, $"Sent in season {turn.Season:N0}", 12, Main.Ink) + 2; Badge(new Vector2(textX + 9, textY + 9), 9, false, (turn.Lights & 1) != 0); Badge(new Vector2(textX + 31, textY + 9), 9, true, (turn.Lights & 2) != 0);
             if (room - 46 >= TextWidth(Names(turn.Lights), 12)) Text(textX + 46, textY, room - 46, 18, Names(turn.Lights), 12, Main.Ink); textY += 21;
             if (scene.LightSums is { } sums)
@@ -68,7 +69,7 @@ public sealed partial class BrainHistory : BrainCanvas
             if (index < 0)
             {
                 for (int row = 0; row < names.Length; row++) Text(x, y + row * line, column, line, "·", 11, Faint, HorizontalAlignment.Center);
-                Tip(area, "Not watched: this was before you selected the organism, or it does not exist."); continue;
+                Tip(area, "Not watched: this was before you selected the organism, or it did not exist yet."); continue;
             }
             ViewBrainTurn turn = turns[index]; bool shown = ReferenceEquals(turn, scene.Turn);
             Shape(() =>
@@ -83,7 +84,7 @@ public sealed partial class BrainHistory : BrainCanvas
                 {
                     ViewTurnKind.Aging => "aging turn. It did not look, chose nothing and sent no light. This is known, not missing.",
                     ViewTurnKind.AgeLimit => "it had reached the highest age and died before it looked.",
-                    _ => "not watched. Nobody recorded what it did or whether it sent light."
+                    _ => "not recorded. Nobody saw what it did or whether it sent light."
                 });
                 continue;
             }
@@ -91,7 +92,7 @@ public sealed partial class BrainHistory : BrainCanvas
             Text(x, y, column, line, turn.Slot < 0 ? "×" : (turn.Slot + 1).ToString(), 11, turn.Slot < 0 ? Main.Muted : Gold, HorizontalAlignment.Center);
             for (int light = 0; light < 2; light++) Badge(new Vector2(x + column / 2, y + line * (1.5f + light)), Math.Min(6.5f, column / 2 - .5f), light == 1, (turn.Lights >> light & 1) != 0, !turn.Survived);
             Text(x, y + 3 * line, column, line, sawA.ToString(), 11, sawA > 0 ? LightA : Faint, HorizontalAlignment.Center); Text(x, y + 4 * line, column, line, sawB.ToString(), 11, sawB > 0 ? LightB : Faint, HorizontalAlignment.Center);
-            Tip(area, $"Season {turn.Season:N0}: " + (turn.Slot < 0 ? "nothing was possible" : $"slot {turn.Slot + 1}, {turn.Genes[turn.Slot].Name} {Main.Target(turn.Genes[turn.Slot].Target)}{(turn.Outcome == null ? "" : turn.Outcome.WentThrough ? ", went through" : ", did not go through")}") +
+            Tip(area, $"Season {turn.Season:N0}: " + (turn.Slot < 0 ? "nothing was possible" : $"slot {turn.Slot + 1}, {turn.Genes[turn.Slot].Name} {Main.Target(turn.Genes[turn.Slot].Target)}{(turn.Outcome == null ? "" : turn.Outcome.WentThrough ? ", went through" : turn.Outcome.Status == "committed" ? ", carried out but brought nothing" : ", did not go through")}") +
                 $"\nSent: {Names(turn.Lights)}{(turn.Survived ? "" : ", but it died, so nobody could see it")}\nNeighbours showing light A: {sawA}, light B: {sawB}");
         }
         y += line * names.Length + 2;
