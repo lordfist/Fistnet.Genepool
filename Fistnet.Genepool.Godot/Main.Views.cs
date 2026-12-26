@@ -114,7 +114,7 @@ public partial class Main
             {
                 _ when !MarkersToggle.ButtonPressed => "quiet view",
                 1 or 2 => "glides and births · zoom in for grass, organs and outcomes",
-                3 => "acting organs light up, with muted outcomes · latest displayed season",
+                3 => "acting organs stand out, with muted outcomes · latest displayed season",
                 4 when !selectedId.HasValue => "moving organs · select an organism to inspect actions",
                 _ => "moving organs and the focused organism's outcomes"
             };
