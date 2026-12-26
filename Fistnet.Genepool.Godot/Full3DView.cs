@@ -15,16 +15,23 @@ public partial class Full3DView : global::Godot.Control
     private Node3D? world;
     private Camera3D? camera;
     private MeshInstance3D? ground;
-    private ShaderMaterial? groundMaterial, bodyMaterial, organMaterial;
+    private ShaderMaterial? groundMaterial, bodyMaterial, organMaterial, grassMaterial;
+    private ShaderMaterial[] materials = System.Array.Empty<ShaderMaterial>();
     private ImageTexture? groundTexture;
     private Node2D? overlay;
     private readonly Dictionary<Full3DShapes.Shape, Batch> batches = new();
     private readonly List<Part> parts = new(9);
     private bool[] occupied = System.Array.Empty<bool>();
+    // The outline of the mat in every cell, and the organism it was worked out for. It never changes during a life.
+    private byte[] outlines = System.Array.Empty<byte>();
+    private long[] outlineOwners = System.Array.Empty<long>();
+    private static readonly Color[] foodColors = Enumerable.Range(0, 11).Select(BoardView3D.FoodColor).ToArray();
+    private static Color FoodColor(ViewCell cell) => foodColors[Math.Clamp((int)cell.Food, 0, 10)];
     private byte[] drawnTiers = System.Array.Empty<byte>();
     // What changed since the last upload. The camera itself is always current; only the GPU data waits for the next drawn frame.
     private bool cameraStale = true, groundStale = true, organismsStale = true;
     private BoardLayer layer;
+    private Full3DDetail detail;
     private string? highlightedPattern;
     private long? selectedOrganismId;
     private (int X, int Y)? selectedCell;
@@ -40,6 +47,8 @@ public partial class Full3DView : global::Godot.Control
     public int MiddleBodyCount { get; private set; }
     public int NearBodyCount { get; private set; }
     public int OrganInstanceCount { get; private set; }
+    /// <summary>Cells drawn with grass in the last upload.</summary>
+    public int GrassInstanceCount { get; private set; }
     public long SubmittedTriangleCount { get; private set; }
     public int DrawnBatchCount { get; private set; }
     public double LastUploadMilliseconds { get; private set; }
@@ -51,6 +60,18 @@ public partial class Full3DView : global::Godot.Control
     {
         get => layer;
         set { if (layer == value) return; if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value)); layer = value; groundStale = true; Invalidate(); }
+    }
+    /// <summary>Low leaves out the surface and soil patterns and the grass, and smooths edges less, for weak graphics cards.</summary>
+    public Full3DDetail Detail
+    {
+        get => detail;
+        set { if (detail == value) return; if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value)); detail = value; groundStale = true; ApplyDetail(); Invalidate(); }
+    }
+    private void ApplyDetail()
+    {
+        if (viewport == null) return;
+        viewport.Msaa3D = detail == Full3DDetail.Low ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Msaa4X;
+        bodyMaterial!.SetShaderParameter("surface", detail == Full3DDetail.Normal); organMaterial!.SetShaderParameter("surface", detail == Full3DDetail.Normal);
     }
     public string? HighlightedPattern
     {
@@ -113,8 +134,11 @@ public partial class Full3DView : global::Godot.Control
         groundMaterial = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
         bodyMaterial = new ShaderMaterial { Shader = new Shader { Code = BodyShader } };
         organMaterial = new ShaderMaterial { Shader = new Shader { Code = OrganShader } };
-        grainTexture = CreateGrain(); matShadeTexture = CreateMatShades(); groundMaterial.SetShaderParameter("mats", matShadeTexture);
-        foreach (ShaderMaterial material in new[] { groundMaterial, bodyMaterial, organMaterial }) material.SetShaderParameter("grain", grainTexture);
+        grassMaterial = new ShaderMaterial { Shader = new Shader { Code = GrassShader } };
+        materials = new[] { groundMaterial, bodyMaterial, organMaterial, grassMaterial };
+        grainTexture = CreateGrain(); matShadeTexture = CreateMatShades();
+        groundMaterial.SetShaderParameter("mats", matShadeTexture); grassMaterial.SetShaderParameter("mats", matShadeTexture);
+        foreach (ShaderMaterial material in materials) material.SetShaderParameter("grain", grainTexture);
         ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
         world.AddChild(ground);
         // From the upper left and slightly in front, so the visible flanks of tall tissue stay readable.
@@ -132,6 +156,7 @@ public partial class Full3DView : global::Godot.Control
         };
         world.AddChild(camera);
         overlay = new Node2D { Name = "Full3DSelection" }; viewport.AddChild(overlay); overlay.Draw += DrawOverlay;
+        ApplyDetail();
         Resized += UpdateCamera; viewport.SizeChanged += UpdateCamera; VisibilityChanged += () => { if (cameraStale) UpdateCamera(); };
         UpdateCamera();
     }
@@ -155,6 +180,7 @@ public partial class Full3DView : global::Godot.Control
             if (resized)
             {
                 occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count]; motions = new Motion[value.Cells.Count];
+                outlines = new byte[value.Cells.Count]; outlineOwners = new long[value.Cells.Count]; System.Array.Fill(outlineOwners, long.MinValue);
                 foreach (Batch batch in batches.Values) SetBounds(batch);
             }
             for (int i = 0; i < occupied.Length; i++) occupied[i] = value.Cells[i].OrganismId.HasValue;
@@ -185,18 +211,24 @@ public partial class Full3DView : global::Godot.Control
         long started = Stopwatch.GetTimestamp();
         organismsStale = false; uploadedAt = time;
         foreach (Batch batch in batches.Values) batch.Count = 0;
-        OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = DrawnBatchCount = 0;
+        OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = GrassInstanceCount = DrawnBatchCount = 0;
         SubmittedTriangleCount = 0;
         ground!.Visible = frame != null;
         if (frame != null)
         {
             bool moving = time < motionEnd, travelling = moving && time < travelStart + travelLength;
             if (groundStale) { UploadGround(frame, travelling); groundStale = false; GroundUploadCount++; }
+            bool grassRow = false;
             for (int i = 0; i < drawnTiers.Length; i++)
             {
+                if (i % frame.Width == 0 && !RowInView(i / frame.Width)) { System.Array.Clear(drawnTiers, i, frame.Width); i += frame.Width - 1; continue; }
+                // All cells of a row are equally far away.
+                if (i % frame.Width == 0) grassRow = HasGrass && CellPixelsAt(GroundCentre(0, i / frame.Width)) >= NearPixels;
                 Motion motion = moving ? motions[i] : default;
                 if (!travelling) motion = motion with { Glide = default, Grows = false };
                 if ((drawnTiers[i] = CurrentTier(i, motion)) != 0) AddOrganism(frame.Cells[i], drawnTiers[i], motion);
+                if (!grassRow || GrassAt(i, drawnTiers[i]) is not { } grass) continue;
+                AddInstance(grass, FoodColor(frame.Cells[i]) with { A = grass.Transform.Basis.Y.Y }, Vector2.Zero, 0, 0); GrassInstanceCount++;
             }
         }
         foreach (var (shape, batch) in batches)
@@ -216,17 +248,17 @@ public partial class Full3DView : global::Godot.Control
         var pixels = new byte[shown.Width * shown.Height * 4];
         for (int i = 0; i < shown.Cells.Count; i++)
         {
-            Color color = layer == BoardLayer.Organisms ? BoardView3D.OrganismsGroundColor : BoardView3D.FoodColor(shown.Cells[i].Food);
+            Color color = layer == BoardLayer.Organisms ? BoardView3D.OrganismsGroundColor : FoodColor(shown.Cells[i]);
             pixels[i * 4] = (byte)color.R8; pixels[i * 4 + 1] = (byte)color.G8; pixels[i * 4 + 2] = (byte)color.B8;
         }
         MarkContacts(pixels, travelling);
-        groundMaterial!.SetShaderParameter("soil", layer == BoardLayer.Organisms ? 0 : .06f);
+        groundMaterial!.SetShaderParameter("soil", layer == BoardLayer.Organisms || detail == Full3DDetail.Low ? 0 : .06f);
         using var image = Image.CreateFromData(shown.Width, shown.Height, false, Image.Format.Rgba8, pixels);
         if (groundTexture == null || groundTexture.GetWidth() != shown.Width || groundTexture.GetHeight() != shown.Height)
         {
             groundTexture?.Dispose(); groundTexture = ImageTexture.CreateFromImage(image);
-            groundMaterial!.SetShaderParameter("cells", groundTexture);
-            groundMaterial.SetShaderParameter("board", new Vector2(shown.Width, shown.Height));
+            foreach (ShaderMaterial material in new[] { groundMaterial!, grassMaterial! })
+            { material.SetShaderParameter("cells", groundTexture); material.SetShaderParameter("board", new Vector2(shown.Width, shown.Height)); }
             ground!.Position = new Vector3(shown.Width / 2f, 0, shown.Height / 2f);
             ground.Scale = new Vector3(shown.Width, 1, shown.Height);
             // Moves are normally passed on earlier in the frame than this.
@@ -255,8 +287,9 @@ public partial class Full3DView : global::Godot.Control
         if (!batches.TryGetValue(part.Shape, out Batch? batch))
         {
             var instances = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = part.Shape.CreateMesh() };
-            batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = part.Shape.Peaks == null ? bodyMaterial : organMaterial,
+            batch = new Batch { Instances = instances, Node = new MultiMeshInstance3D { Multimesh = instances, MaterialOverride = part.Shape.IsGrass ? grassMaterial : part.Shape.Peaks == null ? bodyMaterial : organMaterial,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off } };
+            if (part.Shape.IsGrass) batch.Node.SetMeta("grass", true);
             world!.AddChild(batch.Node); batches.Add(part.Shape, batch); SetBounds(batch);
         }
         if ((batch.Count + 1) * Stride > batch.Buffer.Length)
@@ -321,7 +354,7 @@ public partial class Full3DView : global::Godot.Control
         float thickness = .92f + .14f * Vary(seed, 3);
         var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
         Full3DShapes shapes = Full3DShapes.Shared;
-        Full3DShapes.Shape body = tier == 1 ? shapes.Low(mask) : tier == 2 ? shapes.Middle(variant, mask) : shapes.Near(variant, mask);
+        Full3DShapes.Shape body = tier == 1 ? shapes.Low(variant, mask) : tier == 2 ? shapes.Middle(variant, mask) : shapes.Near(variant, mask);
         parts.Add(new Part(body, new Transform3D(new Basis(new Vector3(cos, 0, -sin), new Vector3(0, thickness, 0), new Vector3(sin, 0, cos)), center)));
         if (tier < 3) return;
         float start = Vary(seed, 4) * Mathf.Tau;
@@ -341,6 +374,29 @@ public partial class Full3DView : global::Godot.Control
                 center + new Vector3(offsetX, MathF.Max(.012f, height * thickness - .008f), offsetZ))));
         }
     }
+
+    private bool HasGrass => layer != BoardLayer.Organisms && detail == Full3DDetail.Normal;
+
+    /// <summary>
+    /// The grass of a cell in the frame that this camera draws, or null. It stands only where near bodies are drawn, rises out of
+    /// the ground between 32 and 44 pixels per cell, and depends on nothing but the food, the place and who occupies it.
+    /// </summary>
+    private Part? GrassAt(int index, byte tier)
+    {
+        ViewCell cell = frame!.Cells[index]; bool covered = occupied[index] && layer != BoardLayer.Food;
+        if (cell.Food == 0 || !HasGrass || covered && tier != 3 || !covered && !OpenCellIsNear(cell.X, cell.Y)) return null;
+        var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f); float height = Mathf.SmoothStep(NearPixels, NearPixels + 12, CellPixelsAt(center));
+        if (height < .02f) return null;
+        int turn = covered ? 0 : (int)(Vary((uint)index, 41) * 4);
+        Full3DShapes.Shape? shape = covered ? Full3DShapes.Shared.GrassAround(cell.Food, NeighbourMask(cell.X, cell.Y)) :
+            Full3DShapes.Shared.Grass(cell.Food, (int)(Vary((uint)index, 40) * Full3DShapes.GrassVariants));
+        if (shape == null) return null;
+        float cos = turn == 0 ? 1 : turn == 2 ? -1 : 0, sin = turn == 1 ? 1 : turn == 3 ? -1 : 0;
+        return new Part(shape, new Transform3D(new Basis(new Vector3(cos, 0, -sin), new Vector3(0, height, 0), new Vector3(sin, 0, cos)), center));
+    }
+
+    /// <summary>The grass last drawn in a cell, for checks.</summary>
+    internal Part? DrawnGrass(int x, int y) => GrassAt(y * frame!.Width + x, (byte)DrawnTier(x, y));
 
     public override void _GuiInput(InputEvent input)
     {
@@ -380,7 +436,7 @@ public partial class Full3DView : global::Godot.Control
             batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
         }
         batches.Clear();
-        groundTexture?.Dispose(); grainTexture?.Dispose(); matShadeTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
-        groundMaterial?.Dispose(); bodyMaterial?.Dispose(); organMaterial?.Dispose(); camera?.Environment?.Dispose();
+        groundTexture?.Dispose(); grainTexture?.Dispose(); matShadeTexture?.Dispose(); foreach (ShaderMaterial material in materials) { material.Shader?.Dispose(); material.Dispose(); }
+        camera?.Environment?.Dispose();
     }
 }

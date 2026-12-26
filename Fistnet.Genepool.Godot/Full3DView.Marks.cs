@@ -9,6 +9,11 @@ public partial class Full3DView : IMarkedBoard
 {
     /// <summary>Cells smaller than this carry no mark, whatever the size in the middle of the picture is.</summary>
     private const float MarkedCellPixels = 32;
+    /// <summary>
+    /// Nor do cells that look flatter than this. Towards the horizon they stay wide for long, and their marks would pile up.
+    /// In the Oblique preset every cell of 32 pixels is just high enough.
+    /// </summary>
+    internal const float MarkedCellHeight = 12;
     private ActionMarks? marks;
     private bool showTrail;
 
@@ -18,6 +23,9 @@ public partial class Full3DView : IMarkedBoard
 
     private static Vector3 GroundCentre(int x, int y) => new(x + .5f, 0, y + .5f);
     private bool InFront(int x, int y) => (GroundCentre(x, y) - cameraPosition).Dot(cameraForward) > .05f;
+
+    /// <summary>Height in pixels of a cell on the ground: its width, squeezed the more the flatter the camera looks at it.</summary>
+    private float CellHeightAt(Vector3 ground) { float width = CellPixelsAt(ground); return width * width * cameraPosition.Y / FocalPixels; }
 
     /// <summary>Whether any ground of this cell is in the picture.</summary>
     private bool CellInPicture(int x, int y)
@@ -40,7 +48,7 @@ public partial class Full3DView : IMarkedBoard
     {
         var (x, y) = action.Moved ? (action.DestinationX, action.DestinationY) : (action.SourceX, action.SourceY);
         bool Reachable(int column, int row) => !BoardPresentation.ContainsCell(column, row, frame!.Width, frame.Height) || InFront(column, row);
-        return InFront(x, y) && CellPixelsAt(GroundCentre(x, y)) >= MarkedCellPixels && CellInPicture(x, y) && Reachable(action.SourceX, action.SourceY) &&
+        return InFront(x, y) && CellPixelsAt(GroundCentre(x, y)) >= MarkedCellPixels && CellHeightAt(GroundCentre(x, y)) >= MarkedCellHeight && CellInPicture(x, y) && Reachable(action.SourceX, action.SourceY) &&
             Reachable(action.TargetX, action.TargetY) && (!action.BirthPlaced || Reachable(action.BirthX, action.BirthY));
     }
 

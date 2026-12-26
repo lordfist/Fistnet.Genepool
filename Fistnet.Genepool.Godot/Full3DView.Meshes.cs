@@ -27,6 +27,8 @@ internal sealed class Full3DShapes
         internal required int[] Indices { get; init; }
         /// <summary>Organs only: position and tilt, then normal and reach, at the height of the organ's movement. Four values per vertex.</summary>
         internal (float[] Positions, float[] Normals)? Peaks { get; init; }
+        /// <summary>Drawn in the colour of the food, not of an organism.</summary>
+        internal bool IsGrass { get; init; }
         internal Aabb Bounds { get; init; }
         internal int TriangleCount => Indices.Length / 3;
 
@@ -55,14 +57,17 @@ internal sealed class Full3DShapes
     private static readonly Lazy<Full3DShapes> shared = new(() => new Full3DShapes());
     internal static Full3DShapes Shared => shared.Value;
 
-    private readonly Shape[] low = new Shape[Masks], middle = new Shape[Masks * Variants], near = new Shape[Masks * Variants];
-    private readonly Shape[] organs = new Shape[OrganTypes];
+    private readonly Shape[] low = new Shape[Masks * Variants], middle = new Shape[Masks * Variants], near = new Shape[Masks * Variants];
+    private readonly Shape[] organs = new Shape[OrganTypes], openGrass = new Shape[10 * GrassVariants];
+    private readonly Shape?[] coveredGrass = new Shape?[3 * Masks];
+    /// <summary>Different tufts for one food level, and the height that no blade exceeds.</summary>
+    internal const int GrassVariants = 4; internal const float GrassHeight = .10f;
     private readonly float[][] nearHeights = new float[Masks * Variants][];
     private readonly Vector2[] crowns = new Vector2[Variants];
     private readonly float[][] matShades = new float[Variants][];
     /// <summary>The shade map of a lone mat: this many samples across, over this many cells.</summary>
     internal const int ShadeSide = 40; internal const float ShadeWidth = 1.4f;
-    private const int NearCells = 28, MiddleCells = 14, LowCells = 9;
+    private const int NearCells = 28, MiddleCells = 14, FarEdges = 16;
 
     private Full3DShapes()
     {
@@ -73,15 +78,21 @@ internal sealed class Full3DShapes
             var field = new MatField(variant, mask);
             crowns[variant] = field.Crown; if (mask == 0) matShades[variant] = field.GroundShade(); near[index] = BakeMat(field, NearCells, 1, out nearHeights[index]);
             middle[index] = BakeMat(field, MiddleCells, 2, out _);
-            if (variant == 0) low[mask] = Flatten(BakeMat(field, LowCells, 0, out _));
+            low[index] = BakeFar(field);
         }
         for (int type = 0; type < OrganTypes; type++) organs[type] = WithPeak(BakeOrgan(type, false), BakeOrgan(type, true), type);
+        for (int i = 0; i < openGrass.Length; i++) openGrass[i] = BakeGrass(i / GrassVariants + 1, i % GrassVariants, null)!;
+        for (int i = 0; i < coveredGrass.Length; i++) coveredGrass[i] = BakeGrass(i / Masks * 3 + 3, i / Masks, i % Masks);
     }
 
-    internal Shape Low(int mask) => low[mask];
+    internal Shape Low(int variant, int mask) => low[variant * Masks + mask];
     internal Shape Middle(int variant, int mask) => middle[variant * Masks + mask];
     internal Shape Near(int variant, int mask) => near[variant * Masks + mask];
     internal Shape Organ(int type) => organs[type];
+    /// <summary>The grass of a free cell with 1 to 10 food.</summary>
+    internal Shape Grass(int food, int variant) => openGrass[(food - 1) * GrassVariants + variant];
+    /// <summary>The few short blades around a mat, or null where neighbours leave no room for any. The mask is not turned with the mat.</summary>
+    internal Shape? GrassAround(int food, int mask) => coveredGrass[(food - 1) * 3 / 10 * Masks + mask];
     /// <summary>Where the crown stands and the strands begin, from the cell centre. It is the same for every neighbour mask.</summary>
     internal Vector2 Crown(int variant) => crowns[variant];
 
@@ -187,6 +198,33 @@ internal sealed class Full3DShapes
             return MathF.Max(free, neck);
         }
 
+        /// <summary>
+        /// One of the corners that outline this mat from far away. Joined sides reach past the cell edge and past the corner between
+        /// them, so no ground shows where neighbours meet.
+        /// </summary>
+        internal Vector2 FarEdge(int index, int count)
+        {
+            float angle = index * Mathf.Tau / count; Vector2 direction = Direction(angle);
+            float x = MathF.Abs(direction.X), z = MathF.Abs(direction.Y), uneven = MathF.Sin(index * 2.4f + phase * 3);
+            bool sideX = x < .01f || Joined(direction.X > 0 ? East : West), sideZ = z < .01f || Joined(direction.Y > 0 ? South : North);
+            float reach = sideX && sideZ ? (.66f + .08f * uneven) / MathF.Max(x, z) : sideX || sideZ ? Extent(angle) * 1.10f : Extent(angle) * (1.10f + .17f * uneven);
+            return Limit(direction * reach);
+        }
+
+        /// <summary>Height of a distant mat halfway out in one of eight directions.</summary>
+        internal float FarHeight(int index) => .035f + .023f * MathF.Sin(index * 2.1f + phase * 5);
+
+        /// <summary>
+        /// Seen from some way off, joined mats close the gaps between them with a thin low film, or those would be specks of ground.
+        /// It slopes outward, so that the one in whose cell a place lies covers the other.
+        /// </summary>
+        internal float ClosingFilm(float x, float z)
+        {
+            bool sideX = Joined(x >= 0 ? East : West), sideZ = Joined(z >= 0 ? South : North); float across = MathF.Abs(x), along = MathF.Abs(z), far = MathF.Max(across, along);
+            bool closed = sideX && sideZ ? far <= .56f : sideX ? across <= .56f && along <= .27f : sideZ && along <= .56f && across <= .27f;
+            return closed ? .013f - .017f * far : -1;
+        }
+
         /// <summary>Where a filament lies: on its own film, or on the neighbour's film once it has crossed over.</summary>
         internal float FilamentGround(Vector2 point)
         {
@@ -239,7 +277,7 @@ internal sealed class Full3DShapes
             return MathF.Exp(-nearest / (.055f * .055f));
         }
     }
-    /// <param name="everyArm">1 bakes every filament arm, 2 every second one with stiffer curves, 0 none.</param>
+    /// <param name="everyArm">1 bakes every filament arm, 2 every second one with stiffer curves, for bodies at some distance.</param>
     private static Shape BakeMat(MatField field, int cells, int everyArm, out float[] grid)
     {
         int side = cells + 1;
@@ -249,7 +287,7 @@ internal sealed class Full3DShapes
         for (int x = 0; x < side; x++)
             // Never reach the bake limit above ground: the outer row always closes the mat.
             heights[z * side + x] = x == 0 || z == 0 || x == cells || z == cells ? -.05f :
-                field.Height(-Reach + x * step, -Reach + z * step);
+                MathF.Max(field.Height(-Reach + x * step, -Reach + z * step), everyArm == 2 ? field.ClosingFilm(-Reach + x * step, -Reach + z * step) : -1);
         grid = heights;
         float At(int x, int z) => heights[Math.Clamp(z, 0, cells) * side + Math.Clamp(x, 0, cells)];
         var remap = new int[side * side]; System.Array.Fill(remap, -1);
@@ -264,7 +302,9 @@ internal sealed class Full3DShapes
             normals.Add(new Vector3(At(x - 1, z) - At(x + 1, z), step * 2, At(x, z - 1) - At(x, z + 1)).Normalized());
             // The film is a little darker than the filaments on it, so branching shows in one DNA colour.
             var place = new Vector2(-Reach + x * step, -Reach + z * step);
-            float shade = .85f + Math.Clamp(height, 0, .08f) * 1.8f + Math.Clamp((height - around) * 5, -.12f, .06f) - (everyArm > 0 ? .16f * field.Hollow(place) : 0);
+            float shade = .85f + Math.Clamp(height, 0, .08f) * 1.8f + Math.Clamp((height - around) * 5, -.12f, .06f) - .16f * field.Hollow(place);
+            // What closes a gap is as dark as the ground in the gaps of closer mats.
+            if (everyArm == 2 && height == field.ClosingFilm(place.X, place.Y)) shade = 0;
             shades.Add(new Vector2(Math.Clamp(shade, .56f, 1), 0)); spread.Add(place - field.Crown);
             return remap[source] = vertices.Count - 1;
         }
@@ -283,7 +323,7 @@ internal sealed class Full3DShapes
             else
             { Triangle((x, z), (x + 1, z), (x, z + 1)); Triangle((x + 1, z), (x + 1, z + 1), (x, z + 1)); }
         }
-        for (int i = 0; everyArm > 0 && i < field.Filaments.Count; i++)
+        for (int i = 0; i < field.Filaments.Count; i++)
             if (i / 3 % everyArm == 0) AddFilament(field, field.Filaments[i], everyArm, vertices, normals, shades, spread, indices);
         return Finish(vertices, normals, shades, indices, spread);
     }
@@ -312,11 +352,57 @@ internal sealed class Full3DShapes
         }
     }
 
-    /// <summary>The far tier shows plain DNA colour: shaded rims would read as an outline around every organism.</summary>
-    private static Shape Flatten(Shape shape)
+    /// <summary>
+    /// A distant body: a low uneven cone whose rim lies under the ground. It shows plain DNA colour, because shaded rims
+    /// would read as an outline around every organism.
+    /// </summary>
+    private static Shape BakeFar(MatField field)
     {
-        System.Array.Fill(shape.Normals, Vector3.Up); System.Array.Fill(shape.Shades, Vector2.One);
-        return shape;
+        var vertices = new List<Vector3> { new(field.Crown.X, .075f, field.Crown.Y) }; var indices = new List<int>(); const int half = FarEdges / 2;
+        // Halfway out the height differs from side to side. Between neighbours the higher one shows, so their border is uneven.
+        for (int i = 0; i < half; i++) { Vector2 place = field.FarEdge(i * 2, FarEdges) * .55f; vertices.Add(new Vector3(place.X, field.FarHeight(i), place.Y)); }
+        for (int i = 0; i < FarEdges; i++) { Vector2 edge = field.FarEdge(i, FarEdges); vertices.Add(new Vector3(edge.X, -.002f, edge.Y)); }
+        void Triangle(int a, int b, int c) { indices.Add(a); indices.Add(b); indices.Add(c); }
+        for (int i = 0; i < half; i++)
+        {
+            int inner = 1 + i, next = 1 + (i + 1) % half, rim = 1 + half + i * 2, last = 1 + half + (i * 2 + 2) % FarEdges;
+            Triangle(0, inner, next); Triangle(inner, rim, rim + 1); Triangle(inner, rim + 1, next); Triangle(next, rim + 1, last);
+        }
+        return Finish(vertices, vertices.Select(_ => Vector3.Up).ToList(), vertices.Select(_ => Vector2.One).ToList(), indices);
+    }
+    /// <summary>
+    /// Low tufts of single-triangle blades that stay inside their own cell, more and higher with more food. Beside a mat they
+    /// are few and short, and grow only in corners between two free sides.
+    /// </summary>
+    private static Shape? BakeGrass(int food, int variant, int? mask)
+    {
+        var random = new Random(4801 * (food + 11 * variant) + 131 * (mask ?? -1)); float Next(float low, float high) => low + (high - low) * (float)random.NextDouble();
+        var vertices = new List<Vector3>(); var shades = new List<Vector2>(); var indices = new List<int>();
+        void Blade(Vector2 root, float height, float lean, float turn)
+        {
+            float tone = Next(-.08f, .08f); var toward = new Vector2(MathF.Cos(turn), MathF.Sin(turn)); Vector2 side = new Vector2(-toward.Y, toward.X) * Next(.013f, .020f);
+            Vector2 tip = (root + toward * lean).Clamp(Vector2.One * -.48f, Vector2.One * .48f);
+            indices.Add(vertices.Count); indices.Add(vertices.Count + 1); indices.Add(vertices.Count + 2);
+            vertices.Add(new Vector3(root.X - side.X, -.001f, root.Y - side.Y)); vertices.Add(new Vector3(root.X + side.X, -.001f, root.Y + side.Y)); vertices.Add(new Vector3(tip.X, height, tip.Y));
+            shades.Add(new Vector2(.78f + tone, 0)); shades.Add(new Vector2(.78f + tone, 0)); shades.Add(new Vector2(1.30f + tone, 0));
+        }
+        if (mask is { } joined)
+            foreach (var (x, z, sides) in new[] { (1, 1, East | South), (-1, 1, West | South), (-1, -1, West | North), (1, -1, East | North) })
+                for (int i = 0; i < food / 3 && (joined & sides) == 0; i++) Blade(new Vector2(x * Next(.37f, .45f), z * Next(.37f, .45f)), Next(.030f, .048f), .02f, Next(0, Mathf.Tau));
+        else
+            for (int tuft = 0; tuft < 1 + food * 13 / 10; tuft++)
+            {
+                // Blades fan out from the middle of their tuft.
+                var root = new Vector2(Next(-.41f, .41f), Next(-.41f, .41f)); int blades = 3 + food * 3 / 10; float turn = Next(0, Mathf.Tau);
+                for (int i = 0; i < blades; i++)
+                {
+                    float way = turn + (i + Next(-.3f, .3f)) * Mathf.Tau / blades;
+                    Blade(root + new Vector2(MathF.Cos(way), MathF.Sin(way)) * .012f, Math.Min(GrassHeight, (.055f + .0045f * food) * Next(.7f, 1.1f)), Next(.02f, .065f), way);
+                }
+            }
+        if (vertices.Count == 0) return null;
+        Vector3 low = vertices.Aggregate((a, b) => a.Min(b)), high = vertices.Aggregate((a, b) => a.Max(b));
+        return new Shape { Vertices = vertices.ToArray(), Normals = vertices.Select(_ => Vector3.Up).ToArray(), Shades = shades.ToArray(), Indices = indices.ToArray(), Bounds = new Aabb(low, high - low), IsGrass = true };
     }
 
     private static Shape Finish(List<Vector3> vertices, List<Vector3> normals, List<Vector2> shades, List<int> indices, List<Vector2>? spread = null)

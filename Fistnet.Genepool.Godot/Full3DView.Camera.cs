@@ -9,6 +9,8 @@ public partial class Full3DView
     private const float FieldOfViewDegrees = 35;
     /// <summary>Tallest body without organs, for the two distant tiers.</summary>
     internal const float BodyHeight = .16f;
+    /// <summary>Width of a cell from which organisms have organs and the ground has grass.</summary>
+    private const float NearPixels = 32;
     private Full3DPreset preset;
     private float elevation = Mathf.DegToRad(55), distance = 100;
     private bool fitted = true, dragging;
@@ -194,7 +196,7 @@ public partial class Full3DView
     {
         float depth = (new Vector3(x + .5f, 0, y + .5f) - cameraPosition).Dot(cameraForward);
         float pixels = depth > .01f ? FocalPixels / depth : float.MaxValue;
-        byte tier = (byte)(pixels < 12 ? 1 : pixels < 32 ? 2 : 3);
+        byte tier = (byte)(pixels < 12 ? 1 : pixels < NearPixels ? 2 : 3);
         bool acts = tier == 3 && motion.Acts;
         // The shader measures at the root of the organ, a little beside the cell centre used here.
         bool grown = acts && pixels < GrowingPixels * 1.2f;
@@ -209,6 +211,26 @@ public partial class Full3DView
             if (plane.DistanceTo(center) > reach) return 0;
         }
         return tier;
+    }
+
+    /// <summary>Whether anything that belongs to a row of cells can be in view. It leaves room for every glide and movement.</summary>
+    private bool RowInView(int y)
+    {
+        const float over = GrownReach + 1.5f;
+        var center = new Vector3(frame!.Width / 2f, GrownHeight / 2, y + .5f); var half = new Vector3(frame.Width / 2f + over, GrownHeight / 2, over);
+        foreach (Plane plane in frustum)
+            if (plane.DistanceTo(center) > plane.Normal.Abs().Dot(half)) return false;
+        return true;
+    }
+
+    /// <summary>Whether a cell without tissue is large enough for grass and any of it can be in view.</summary>
+    private bool OpenCellIsNear(int x, int y)
+    {
+        var center = new Vector3(x + .5f, Full3DShapes.GrassHeight / 2, y + .5f); float depth = (center - cameraPosition).Dot(cameraForward);
+        if (depth <= .01f || FocalPixels / depth < NearPixels) return false;
+        foreach (Plane plane in frustum)
+            if (plane.DistanceTo(center) > (MathF.Abs(plane.Normal.X) + MathF.Abs(plane.Normal.Z)) * .5f + MathF.Abs(plane.Normal.Y) * Full3DShapes.GrassHeight / 2) return false;
+        return true;
     }
 
     /// <summary>
@@ -240,7 +262,7 @@ public partial class Full3DView
     }
 
     /// <summary>
-    /// The cell a click selects: the nearest organism triangle on the ray, otherwise the ground cell behind it.
+    /// The cell a click selects: the nearest organism triangle or blade of grass on the ray, otherwise the ground cell behind it.
     /// While something glides, grows or moves an organ, this still tests its resting shape at its own cell.
     /// </summary>
     public (int X, int Y)? CellAt(Vector2 local)
@@ -249,14 +271,14 @@ public partial class Full3DView
         Vector2 pixel = ToViewport(local);
         Vector3 origin = camera.ProjectRayOrigin(pixel), direction = camera.ProjectRayNormal(pixel);
         float ground = direction.Y < -.0001f ? -origin.Y / direction.Y : float.PositiveInfinity;
-        if (PickOrganism(origin, direction, ground) is { } organism) return organism;
+        if (PickDrawn(origin, direction, ground) is { } drawn) return drawn;
         if (float.IsInfinity(ground)) return null;
         Vector3 hit = origin + direction * ground;
         int x = (int)MathF.Floor(hit.X), y = (int)MathF.Floor(hit.Z);
         return BoardPresentation.ContainsCell(x, y, frame.Width, frame.Height) ? (x, y) : null;
     }
 
-    private (int X, int Y)? PickOrganism(Vector3 origin, Vector3 direction, float ground)
+    private (int X, int Y)? PickDrawn(Vector3 origin, Vector3 direction, float ground)
     {
         // Only the part of the ray inside the tissue layer over the board can hit anything.
         float start = 0, end = ground;
@@ -289,6 +311,7 @@ public partial class Full3DView
             for (int x = fromColumn; x <= toColumn; x++)
             {
                 byte tier = CurrentTier(y * frame.Width + x);
+                if (GrassAt(y * frame.Width + x, tier) is { } grass && Intersect(grass, origin, direction, nearest) is { } blade) { nearest = blade; result = (x, y); }
                 if (tier == 0) continue;
                 PlaceOrganism(frame.Cells[y * frame.Width + x], tier);
                 foreach (Part part in parts)

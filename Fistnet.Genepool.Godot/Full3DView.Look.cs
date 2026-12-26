@@ -30,7 +30,13 @@ public partial class Full3DView
             int source = i + (int)motions[i].Glide.Y * frame!.Width + (int)motions[i].Glide.X;
             if (pixels[source * 4 + 3] == FreeCell) pixels[source * 4 + 3] = (byte)(LeavingCell + ShapeOf(i));
         }
-        int ShapeOf(int index) { var (variant, turn) = Build(SeedOf(frame!.Cells[index])); return variant * 4 + turn; }
+        int ShapeOf(int index)
+        {
+            ViewCell cell = frame!.Cells[index];
+            if (outlineOwners[index] == cell.OrganismId!.Value) return outlines[index];
+            var (variant, turn) = Build(SeedOf(cell)); outlineOwners[index] = cell.OrganismId.Value;
+            return outlines[index] = (byte)(variant * 4 + turn);
+        }
     }
 
     /// <summary>The shade maps of all lone mats, side by side.</summary>
@@ -168,11 +174,31 @@ public partial class Full3DView
         """;
 
     /// <summary>
+    /// Blades have the colour of their cell's food, a little darker at the root and lighter at the tip, and lie in the same shade
+    /// as the ground they stand on. COLOR.a is how far they have risen; flat ones have the colour of the ground.
+    /// </summary>
+    private const string GrassShader = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+        uniform sampler2D cells : filter_nearest, repeat_disable;
+        uniform vec2 board = vec2(100.0);
+        varying float light;
+        vec4 cell_at(vec2 index) { return texelFetch(cells, ivec2(clamp(index, vec2(0.0), board - 1.0)), 0); }
+        """ + ContactCode + """
+        void vertex() {
+            vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            light = mix(1.0, UV.x, COLOR.a) * (1.0 - 0.45 * contact(place.xz, 0.0));
+        }
+        void fragment() { ALBEDO = COLOR.rgb * light; }
+        """;
+
+    /// <summary>
     /// The surface of bodies and organs. UV is the baked shade and how much of a strand this is; UV2 is the place on the film,
     /// counted from the crown. COLOR.a varies brightness between organisms and turns their fibres.
     /// </summary>
     private const string SurfaceCode = """
         uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+        uniform bool surface = true;
         varying vec2 spread;
         varying flat float seed;
         varying float excited;
@@ -183,7 +209,7 @@ public partial class Full3DView
             float shade = 1.0;
             if (detail > 0.0) {
                 float around = length(spread), relief = 0.0, fibre = 0.5;
-                if (around > 0.001) {
+                if (surface && around > 0.001) {
                     // Fibres run outward from the crown. The gradients are written out, because the angle jumps once around.
                     vec2 place = vec2(atan(spread.y, spread.x) / TAU * 2.0 + seed * 7.0, around * 0.9 + seed * 3.0);
                     vec2 right = dFdx(spread), down = dFdy(spread); float turn = 2.0 / (TAU * around * around);

@@ -159,7 +159,7 @@ public partial class Full3DView
         if (motionSettled && !uploaded) return;
         motionSettled = time >= motionEnd;
         float travelLeft = motionSettled ? 0 : TravelLeft(time), elapsed = motionSettled ? 1000 : (float)(time - uploadedAt);
-        foreach (ShaderMaterial? material in new[] { groundMaterial, bodyMaterial, organMaterial }) material!.SetShaderParameter("travel_left", travelLeft);
+        foreach (ShaderMaterial material in materials) material.SetShaderParameter("travel_left", travelLeft);
         organMaterial!.SetShaderParameter("elapsed", elapsed);
     }
 

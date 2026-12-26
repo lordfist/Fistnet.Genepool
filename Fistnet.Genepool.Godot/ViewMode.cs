@@ -1,5 +1,8 @@
 namespace Fistnet.Genepool.GodotViewer;
 
+/// <summary>How much decoration Full 3D draws. The shapes, colours, movements and marks are the same in both.</summary>
+public enum Full3DDetail { Normal, Low }
+
 /// <summary>The selectable board views, in the order the view selector lists them.</summary>
 public enum ViewMode
 {

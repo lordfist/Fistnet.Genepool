@@ -19,6 +19,8 @@ public partial class Main
     public Button SettingsButton { get; private set; } = null!;
     public OptionButton SpeedBox { get; private set; } = null!;
     public OptionButton LayerBox { get; private set; } = null!;
+    /// <summary>Normal or low detail, for Full 3D only.</summary>
+    public OptionButton DetailBox { get; private set; } = null!;
     public RichTextLabel InspectorText { get; private set; } = null!;
     public RichTextLabel ActivityText { get; private set; } = null!;
     public TabContainer DetailTabs { get; private set; } = null!;
@@ -68,6 +70,9 @@ public partial class Main
         CameraBox.ItemSelected += index => SetViewMode((ViewMode)index); views.AddChild(CameraBox);
         LayerBox = MakeOptions("LayerBox", "Combined", "Organisms", "Food"); LayerBox.Select(0); views.AddChild(LayerBox);
         LayerBox.ItemSelected += index => { var layer = index == 0 ? BoardLayer.Combined : index == 1 ? BoardLayer.Organisms : BoardLayer.Food; BoardView.Layer = layer; DepthView.Layer = layer; FullView.Layer = layer; Minimap.Layer = layer; };
+        DetailBox = MakeOptions("DetailBox", "Detail: Normal", "Detail: Low"); DetailBox.Select(0); DetailBox.Visible = false; views.AddChild(DetailBox);
+        DetailBox.ItemSelected += index => { FullView.Detail = (Full3DDetail)index; UpdateViewStatus(); };
+        DetailBox.TooltipText = "Low leaves out the grass and the fine patterns of soil and tissue, for a slower graphics card. Organisms, movements and marks stay the same.";
         views.AddChild(MakeButton("FitButton", "Fit", FitView));
         foreach (var preset in new[] { Full3DPreset.Oblique, Full3DPreset.Side })
         {

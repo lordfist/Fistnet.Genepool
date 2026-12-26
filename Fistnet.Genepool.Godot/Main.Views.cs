@@ -10,7 +10,7 @@ public partial class Main
     private readonly List<ColorRect> foodSwatches = new();
     private readonly List<Button> presetButtons = new();
     private const string ActionsTooltip = "Habitat: quiet. Organism: muted outcomes throughout the visible area. Inspect: selected organism only. The latest completed season is shown; fast playback can skip seasons. Original 2D retains its limited event markers.";
-    private const string FullActionsTooltip = "Movement and marks of the latest completed season: organisms glide, children grow, and the organ of the acting DNA slot moves. " +
+    private const string FullActionsTooltip = "Movement and marks of the latest completed season: organisms glide, children grow, and the organ of the acting DNA slot moves and changes brightness. " +
         "Marks: muted for every cell at Organism, the selected organism only at Inspect. Untick for a board without any motion.";
     public ViewMode CurrentView { get; private set; }
     public bool IsDepthView => CurrentView is ViewMode.HabitatAngled or ViewMode.HabitatTopDown;
@@ -29,6 +29,7 @@ public partial class Main
         FullView.Visible = mode == ViewMode.Full3D;
         Minimap.Visible = mode != ViewMode.Original2D;
         foreach (Button button in presetButtons) button.Visible = mode == ViewMode.Full3D;
+        DetailBox.Visible = mode == ViewMode.Full3D;
         BoardView.ShowMarkers = DepthView.ShowMarkers = FullView.ShowMarkers = MarkersToggle.ButtonPressed;
         BoardView.ShowTrail = DepthView.ShowTrail = FullView.ShowTrail = TrailToggle.ButtonPressed;
         for (int i = 0; i < foodSwatches.Count; i++)
@@ -112,12 +113,12 @@ public partial class Main
             string shown = detail switch
             {
                 _ when !MarkersToggle.ButtonPressed => "quiet view",
-                1 or 2 => "glides and births · zoom in for organs and outcomes",
-                3 => "moving organs and muted outcomes · latest displayed season",
+                1 or 2 => "glides and births · zoom in for grass, organs and outcomes",
+                3 => "acting organs light up, with muted outcomes · latest displayed season",
                 4 when !selectedId.HasValue => "moving organs · select an organism to inspect actions",
                 _ => "moving organs and the focused organism's outcomes"
             };
-            ViewHint.Text = $"Full 3D · {LevelName(detail)} · {shown} · drag to explore";
+            ViewHint.Text = $"Full 3D · {LevelName(detail)} · {shown}{(FullView.Detail == Full3DDetail.Low ? " · low detail" : "")} · drag to explore";
             Minimap.ViewArea = FullView.VisibleArea; Minimap.ViewFootprint = FullView.VisiblePolygon;
             ShowSelectionOnMinimap(FullView.SelectedCell);
             return;
