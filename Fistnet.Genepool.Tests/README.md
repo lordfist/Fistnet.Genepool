@@ -156,6 +156,13 @@ do not replace owner review of readability or claim ecological balance.
 
 The `performance` group checks choice ordering and random consumption, invalid
 candidates, and equivalent full execution state under serial/bounded cell phases.
+It also compares the snapshots that all candidates of one season share with
+candidates built one by one, and checks that a finished season keeps no organism
+in its reused working lists. The `scenarios` group holds the exploratory, capped
+and predation settings to states recorded before that reuse (commit 88dfc20).
+Reference mode keeps pending effects in a list of its own, so the `production`
+group holds worlds in production mode, with serial and bounded cell phases, to
+digests also recorded with 88dfc20.
 Timing measurements are separate opt-in commands:
 
 ```powershell
@@ -430,3 +437,24 @@ its last flushed criteria summary, separately from incomplete horizon coverage.
 independent arithmetic, coverage and executable-identity audit, per-seed results
 and candidate eligibility. It launches nothing and writes no files. Eligibility
 requires complete evidence, not just a passing label in a partial report.
+
+## GP8 brains
+
+`--group gp8` checks the experimental learning rule described in `docs/GP8.md`.
+
+`Gp8Audit.cs` plays whole seasons and works out a second time, from the board itself, what every brain sees,
+decides, remembers, learns, shows and inherits. Two worlds of 60% density and 48 seasons are held to it, one with
+the original health and attack rules and one with capped health and reserve transfer. A world that never showed one of the
+counted events (for instance a birth defect or discarded credit) fails. Only the kernel and the older rule for possible
+actions are shared with the engine.
+
+The kernel has its own check: 64 drawn cases against a digest from a separate Python program that rounds every operation
+to 32 bits. The random source is compared with the published SplitMix64 numbers and with a second implementation.
+
+The other cases use small worlds that isolate one effect: only a neighbour's light differs, the same view after another memory,
+a move that went through or was blocked, exact inheritance with scripted random numbers, changed genes, silent turns
+and the recorded state. The JSON result holds their turns under `gp8Examples`: weights `w`, sensors `x`, activations `h` and
+learned biases `p` before the decision, row by row, then slot, lights and the state after the season.
+
+These checks show that the rule is carried out as described. They do not show that brains help a population or that
+organisms use the lights.

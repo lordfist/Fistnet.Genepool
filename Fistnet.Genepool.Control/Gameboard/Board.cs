@@ -72,7 +72,7 @@ namespace Fistnet.Genepool.Control.Gameboard
             bool reference = options.Mode == SimulationMode.DeterministicReference;
             Common.ConfigureRandom(options.RandomSource ?? (reference
                 ? (IRandomSource)new SeededRandomSource(options.Seed) : new SystemRandomSource(options.Seed)), reference);
-            Common.ConfigurePolicy(options.Policy);
+            Common.ConfigurePolicy(options.Policy, options.Seed);
             isInitialized = false;
             Season = 0;
             RuleManager.Reset();
@@ -165,6 +165,16 @@ namespace Fistnet.Genepool.Control.Gameboard
             public SeasonActor(BoardSquare origin) { Origin = origin; Organism = origin.Occupant; }
         }
 
+        // One owner runs one season at a time. These working lists hold nothing between
+        // seasons; keeping them avoids new board-sized tables for every season.
+        private static readonly List<SeasonActor> cohort = new List<SeasonActor>(BOARD_SIZE * BOARD_SIZE);
+        private static readonly Dictionary<Organism, BoardSquare> locations = new Dictionary<Organism, BoardSquare>(BOARD_SIZE * BOARD_SIZE);
+        private static readonly HashSet<Organism> present = new HashSet<Organism>(BOARD_SIZE * BOARD_SIZE);
+        private static readonly FrozenSeason frozen = new FrozenSeason();
+
+        private static void ClearSeasonLists()
+        { cohort.Clear(); locations.Clear(); present.Clear(); frozen.Clear(); }
+
         private static void ExecuteCellPhase()
         {
             // These two cell-local phases draw no randomness and share no
@@ -208,8 +218,9 @@ namespace Fistnet.Genepool.Control.Gameboard
                 seasonStarted = Stopwatch.GetTimestamp();
             }
             bool seasonDone = false;
-            var cohort = new List<SeasonActor>();
-            var locations = new Dictionary<Organism, BoardSquare>();
+            ClearSeasonLists(); // an earlier season may have ended with an exception
+            Func<Organism, int, int> gather = Gather;
+            Func<Organism, Organism, bool> birth = Birth;
 
             int Gather(Organism recipient, int amount) => locations.TryGetValue(recipient, out BoardSquare source)
                 ? source.GatherFood(recipient, amount) : 0;
@@ -237,11 +248,11 @@ namespace Fistnet.Genepool.Control.Gameboard
                                 var actor = new SeasonActor(square);
                                 cohort.Add(actor);
                                 locations.Add(actor.Organism, square);
-                                actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(square);
+                                actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(square, frozen);
                             }
                         foreach (SeasonActor actor in cohort)
                         {
-                            actor.Decision = actor.Organism.PrepareSeason(actor.Candidates);
+                            actor.Decision = actor.Organism.PrepareSeason(actor.Candidates, ExecuteOrganismSequenceRule.Crowd(actor.Origin));
                             actor.Organism.Deactivate();
                             actor.Candidates = null;
                         }
@@ -256,7 +267,7 @@ namespace Fistnet.Genepool.Control.Gameboard
                             SeasonActor swap = cohort[i]; cohort[i] = cohort[j]; cohort[j] = swap;
                         }
                         foreach (SeasonActor actor in cohort)
-                            ExecuteOrganismEffectsRule.Resolve(actor.Organism, actor.Decision, Gather, Birth);
+                            ExecuteOrganismEffectsRule.Resolve(actor.Organism, actor.Decision, gather, birth);
                         break;
                     case 4:
                         var removeDead = new ExecuteOrganismDeadRule();
@@ -277,7 +288,6 @@ namespace Fistnet.Genepool.Control.Gameboard
             }
 
             long evaluationStarted = diagnostics != null ? Stopwatch.GetTimestamp() : 0;
-            var present = new HashSet<Organism>();
             foreach (BoardSquare square in BoardElement)
                 if (square.IsOccupied) present.Add(square.Occupant);
             foreach (SeasonActor actor in cohort)
@@ -287,13 +297,21 @@ namespace Fistnet.Genepool.Control.Gameboard
                 SeasonActorCompleted?.Invoke(actor.Organism, actor.Decision, present.Contains(actor.Organism),
                     actor.Origin.Position.X, actor.Origin.Position.Y);
             }
+            // Everyone shows the new signals at the same moment, wherever it stands now.
+            foreach (SeasonActor actor in cohort) actor.Organism.Brain.Gp8?.Publish(present.Contains(actor.Organism));
+            ClearSeasonLists();
             diagnostics?.Timing("phase.evaluation", Stopwatch.GetTimestamp() - evaluationStarted);
 
             Board.Season++;
             // Read final occupancy after movement completes, never midway through that pass.
             long statisticsStarted = diagnostics != null ? Stopwatch.GetTimestamp() : 0;
             if (addStatistics) RefreshStatistics();
-            else BoardOrganismCount = BoardElement.Cast<BoardSquare>().Count(s => s.IsOccupied);
+            else
+            {
+                int occupied = 0;
+                foreach (BoardSquare square in BoardElement) if (square.IsOccupied) occupied++;
+                BoardOrganismCount = occupied;
+            }
             if (diagnostics != null)
             {
                 diagnostics.Timing(addStatistics ? "statistics.full" : "statistics.population_only",

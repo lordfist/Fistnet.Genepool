@@ -61,7 +61,7 @@ namespace Fistnet.Genepool.App
             Preset.DropDownWidth = 320;
             var advanced = TextLabel("Advanced · candidate policies\r\nThese are optional comparisons, not recommended or proven balance settings."); advanced.ForeColor = Color.FromArgb(239, 204, 126);
             layout.Controls.Add(advanced, 0, 9); layout.SetColumnSpan(advanced, 2);
-            Learning = Combo(new[] { "Repaired legacy", "Bounded exploration" });
+            Learning = Combo(new[] { "Repaired legacy", "Bounded exploration", "GP8 brains (experimental)" });
             Vitality = Combo(new[] { "Legacy overweight rule", "Capped health" });
             Predation = Combo(new[] { "Damage only", "Actual reserve transfer" });
             AddRow(10, "Learning", Learning); AddRow(11, "Vitality", Vitality); AddRow(12, "Predation", Predation);
@@ -101,7 +101,7 @@ namespace Fistnet.Genepool.App
             Regrowth.Value = options.FoodRegrowthPerAge; Reserves.Value = options.InitialOrganismFood;
             FounderDna.SelectedIndex = (int)options.FounderRepertoire;
             Learning.SelectedIndex = (int)options.Policy.Learning; Vitality.SelectedIndex = (int)options.Policy.Health; Predation.SelectedIndex = (int)options.Policy.Attack;
-            tips.SetToolTip(Learning, "Bounded option: " + policy.ExternalContextLimit + " external contexts and " + policy.ExplorationPercent + "% exploration. Unseen contexts are tried first.");
+            tips.SetToolTip(Learning, "Bounded option: " + policy.ExternalContextLimit + " external contexts and " + policy.ExplorationPercent + "% exploration. Unseen contexts are tried first. GP8: every organism has eight neurons that it inherits; it sees its surroundings and the signals of its neighbours.");
             tips.SetToolTip(Vitality, "Capped option: maximum health " + policy.MaximumHealth + ". Legacy overweight behavior remains available.");
             tips.SetToolTip(Predation, "Reserve-transfer option: attack costs " + policy.AttackCost + ", and transfers up to " + policy.AttackFoodLimit + " actual victim reserves only on a direct lethal hit, within carrying capacity.");
             RandomSeed.Checked = true;

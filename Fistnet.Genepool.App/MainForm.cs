@@ -313,7 +313,7 @@ namespace Fistnet.Genepool.App
         public static string Configuration(SimulationRunOptions options) => "Random placement " + options.InitialPopulationPercent + "%  ·  " +
             (options.FounderRepertoire == Dna.FounderRepertoire.UnrestrictedRandom ? "Unrestricted random DNA" : "Constrained DNA: gather + reproduce") +
             "  ·  Seed " + options.Seed + "  ·  Food " + options.InitialCellFood + "/10  ·  Regrowth " + options.FoodRegrowthPerAge + "/cycle  ·  Reserves " + options.InitialOrganismFood + "/10  ·  " +
-            (options.Policy.Learning == Dna.LearningPolicy.RepairedLegacy ? "Legacy learning" : "Exploratory learning") + " / " +
+            (options.Policy.Learning switch { Dna.LearningPolicy.RepairedLegacy => "Legacy learning", Dna.LearningPolicy.Gp8 => "GP8 brains", _ => "Exploratory learning" }) + " / " +
             (options.Policy.Health == Dna.HealthPolicy.LegacyOverweight ? "overweight rule" : "capped health") + " / " +
             (options.Policy.Attack == Dna.AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks");
 

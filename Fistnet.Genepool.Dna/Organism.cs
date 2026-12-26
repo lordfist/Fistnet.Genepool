@@ -95,6 +95,7 @@ namespace Fistnet.Genepool.Dna
         public ConcurrentBag<IDnaEffect> EffectsStack { get; private set; } = new ConcurrentBag<IDnaEffect>();
         private List<IDnaEffect> _referenceEffects = new List<IDnaEffect>();
         [ThreadStatic] private static List<IDnaEffect> capturedEffects;
+        [ThreadStatic] private static List<IDnaEffect> spareEffects; // empty between actions
         public IReadOnlyList<IDnaEffect> PendingEffects => Common.IsReferenceMode ? _referenceEffects.ToArray() : EffectsStack.ToArray();
 
         public void AddStackedEffect(IDnaEffect effect)
@@ -106,7 +107,7 @@ namespace Fistnet.Genepool.Dna
         }
 
         private void ClearEffects()
-        { EffectsStack = new ConcurrentBag<IDnaEffect>(); _referenceEffects.Clear(); }
+        { EffectsStack.Clear(); _referenceEffects.Clear(); }
 
         public void ExecuteEffectStack(Func<Organism, int, int> gather = null, Func<Organism, Organism, bool> birth = null)
         {
@@ -240,8 +241,9 @@ namespace Fistnet.Genepool.Dna
             }
         }
 
-        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates)
+        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd = default)
         {
+            Brain.Gp8?.BeginSeason();
             if (!_isActive) return null;
             LifetimeSeasons++;
             HasChild = false;
@@ -260,7 +262,7 @@ namespace Fistnet.Genepool.Dna
                 return null;
             }
             currentSequenceIndex++;
-            return Brain.Choose(candidates, Common.Policy);
+            return Brain.Choose(candidates, Common.Policy, crowd);
         }
 
         public void ResolveDecision(ActionDecision decision, Func<Organism, int, int> gather,
@@ -277,7 +279,15 @@ namespace Fistnet.Genepool.Dna
             outcome.Attempted = true;
             if (!IsActionEligible(candidate.Gene, candidate.Target)) { outcome.Status = "ineligible_at_resolution"; return; }
             if (capturedEffects != null) throw new InvalidOperationException("Nested action transaction.");
-            var effects = new List<IDnaEffect>();
+            var effects = spareEffects ?? new List<IDnaEffect>();
+            spareEffects = null; // in use until this action is finished
+            try { ResolveAction(outcome, candidate, effects, gather, birth); }
+            finally { effects.Clear(); spareEffects = effects; }
+        }
+
+        private void ResolveAction(ActionOutcome outcome, ActionCandidate candidate, List<IDnaEffect> effects,
+            Func<Organism, int, int> gather, Func<Organism, Organism, bool> birth)
+        {
             capturedEffects = effects;
             try
             {
@@ -368,10 +378,12 @@ namespace Fistnet.Genepool.Dna
             Id = Common.NextOrganismId(); Parent1Id = parent1.Id; Parent2Id = parent2.Id;
             Generation = Math.Max(parent1.Generation, parent2.Generation) + 1;
             Health = HealthRule == HealthPolicy.Capped ? Math.Min(INITAL_HEALTH, Common.Policy.MaximumHealth) : INITAL_HEALTH; FoodBalance = -FOOD_REDUCTION_PER_BIRTH;
-            DnaSequence = DnaElementFactory.GetDnaSequenceFromParents(this, parent1, parent2, DNA_SEQUENCE_MAXLENGTH);
+            Organism[] sources = Common.NeuralRandom == null ? null : new Organism[DNA_SEQUENCE_MAXLENGTH];
+            DnaSequence = DnaElementFactory.GetDnaSequenceFromParents(this, parent1, parent2, DNA_SEQUENCE_MAXLENGTH, sources);
             DnaCode = Common.CalculateOrganismDnaCode(DnaSequence);
             SequenceAge = DnaCode == parent1.DnaCode ? parent1.SequenceAge : 0;
-            Brain = new StrategyNetwork(this); Brain.LearnFromParents(parent1, parent2);
+            Brain = new StrategyNetwork(this, sources); // GP8 rows come from each gene's own parent
+            if (sources == null) Brain.LearnFromParents(parent1, parent2);
         }
 
         public Organism(List<IDnaElement> dnaSequence)
