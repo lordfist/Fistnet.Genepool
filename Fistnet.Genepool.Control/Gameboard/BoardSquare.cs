@@ -220,14 +220,16 @@ namespace Fistnet.Genepool.Control.Gameboard
 
         public BoardSquare GetRandomEmptyNeighbor()
         {
-            var available = new List<BoardSquare>(8);
-            foreach (TargetTypes direction in Enum.GetValues(typeof(TargetTypes)))
+            // Most attempts on a full board find no place, so count first and create nothing.
+            Span<TargetTypes> available = stackalloc TargetTypes[8];
+            int count = 0;
+            for (TargetTypes direction = TargetTypes.TopLeft; direction <= TargetTypes.BottomRight; direction++)
             {
                 if (direction == TargetTypes.Self) continue;
                 BoardSquare candidate = this.GetNeightbor(direction);
-                if (candidate != null && !candidate.IsOccupied) available.Add(candidate);
+                if (candidate != null && !candidate.IsOccupied) available[count++] = direction;
             }
-            return available.Count == 0 ? null : available[Common.GetRandomIntegerSeed(available.Count)];
+            return count == 0 ? null : this.GetNeightbor(available[Common.GetRandomIntegerSeed(count)]);
         }
 
         public bool TryPlaceChild(Organism otherParent)

@@ -95,6 +95,7 @@ namespace Fistnet.Genepool.Dna
         public ConcurrentBag<IDnaEffect> EffectsStack { get; private set; } = new ConcurrentBag<IDnaEffect>();
         private List<IDnaEffect> _referenceEffects = new List<IDnaEffect>();
         [ThreadStatic] private static List<IDnaEffect> capturedEffects;
+        [ThreadStatic] private static List<IDnaEffect> spareEffects; // empty between actions
         public IReadOnlyList<IDnaEffect> PendingEffects => Common.IsReferenceMode ? _referenceEffects.ToArray() : EffectsStack.ToArray();
 
         public void AddStackedEffect(IDnaEffect effect)
@@ -106,7 +107,7 @@ namespace Fistnet.Genepool.Dna
         }
 
         private void ClearEffects()
-        { EffectsStack = new ConcurrentBag<IDnaEffect>(); _referenceEffects.Clear(); }
+        { EffectsStack.Clear(); _referenceEffects.Clear(); }
 
         public void ExecuteEffectStack(Func<Organism, int, int> gather = null, Func<Organism, Organism, bool> birth = null)
         {
@@ -277,7 +278,15 @@ namespace Fistnet.Genepool.Dna
             outcome.Attempted = true;
             if (!IsActionEligible(candidate.Gene, candidate.Target)) { outcome.Status = "ineligible_at_resolution"; return; }
             if (capturedEffects != null) throw new InvalidOperationException("Nested action transaction.");
-            var effects = new List<IDnaEffect>();
+            var effects = spareEffects ?? new List<IDnaEffect>();
+            spareEffects = null; // in use until this action is finished
+            try { ResolveAction(outcome, candidate, effects, gather, birth); }
+            finally { effects.Clear(); spareEffects = effects; }
+        }
+
+        private void ResolveAction(ActionOutcome outcome, ActionCandidate candidate, List<IDnaEffect> effects,
+            Func<Organism, int, int> gather, Func<Organism, Organism, bool> birth)
+        {
             capturedEffects = effects;
             try
             {

@@ -23,18 +23,29 @@ namespace Fistnet.Genepool.Control.Rules
             return decision;
         }
 
-        public static IReadOnlyList<ActionCandidate> BuildCandidates(BoardSquare boardSquare)
+        public static IReadOnlyList<ActionCandidate> BuildCandidates(BoardSquare boardSquare) => BuildCandidates(boardSquare, null);
+
+        // With a frozen season, every organism's snapshot is taken once and shared by all
+        // candidates that show it as actor or target. Nothing changes the board between the
+        // first and the last candidate of a season, so the values are the same as before.
+        internal static IReadOnlyList<ActionCandidate> BuildCandidates(BoardSquare boardSquare, FrozenSeason season)
         {
             Organism actor = boardSquare.Occupant;
             if (actor == null) return Array.Empty<ActionCandidate>();
-            var candidates = new List<ActionCandidate>(actor.DnaSequence.Count);
-            foreach (var gene in actor.DnaSequence)
+            OrganismSnapshot actorBefore = season?.Snapshot(boardSquare) ?? actor.CreateSnapshot();
+            var candidates = new ActionCandidate[actor.DnaSequence.Count];
+            for (int index = 0; index < candidates.Length; index++)
             {
+                var gene = actor.DnaSequence[index];
                 BoardSquare target = boardSquare.GetNeightbor(gene.Target);
                 Organism affected = gene.Target == TargetTypes.Self ? actor : target?.Occupant;
-                candidates.Add(new ActionCandidate(gene, affected, boardSquare.Position.X, boardSquare.Position.Y,
+                bool external = affected != null && !ReferenceEquals(affected, actor);
+                candidates[index] = new ActionCandidate(gene, affected, actorBefore,
+                    !external ? (affected == null ? null : actorBefore) : season?.Snapshot(target) ?? affected.CreateSnapshot(),
+                    !external ? null : season?.Context(target) ?? ActionCandidate.ExternalContext(affected),
+                    boardSquare.Position.X, boardSquare.Position.Y,
                     target?.Position.X ?? -1, target?.Position.Y ?? -1, target != null,
-                    actor.IsActionEligible(gene, affected)));
+                    actor.IsActionEligible(gene, affected));
             }
             return candidates;
         }

@@ -66,10 +66,10 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         }
 
         private bool IsCurrent(ActionCandidate candidate) => candidate != null
-            && candidate.Identity.Slot < me.DnaSequence.Count
+            && candidate.Slot < me.DnaSequence.Count
             && ReferenceEquals(candidate.Gene.Me, me)
-            && ReferenceEquals(me.DnaSequence[candidate.Identity.Slot], candidate.Gene)
-            && candidate.Identity.Matches(candidate.Gene);
+            && ReferenceEquals(me.DnaSequence[candidate.Slot], candidate.Gene)
+            && candidate.GeneUnchanged;
 
         private void UsePolicy(SimulationPolicy settings)
         {
@@ -102,12 +102,12 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                 for (int index = 0; index < candidates.Count; index++)
                 {
                     ActionCandidate candidate = candidates[index];
-                    if (!IsCurrent(candidate) || slots[candidate.Identity.Slot])
+                    if (!IsCurrent(candidate) || slots[candidate.Slot])
                         throw new ArgumentException("Candidates must contain distinct current genes owned by this actor.", nameof(candidates));
-                    slots[candidate.Identity.Slot] = true;
+                    slots[candidate.Slot] = true;
                     if (!candidate.Eligible) continue;
                     int position = eligibleCount;
-                    while (position > 0 && candidates[eligible[position - 1]].Identity.Slot > candidate.Identity.Slot)
+                    while (position > 0 && candidates[eligible[position - 1]].Slot > candidate.Slot)
                     { eligible[position] = eligible[position - 1]; position--; }
                     eligible[position] = index;
                     eligibleCount++;
@@ -116,7 +116,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                 for (int index = 0; index < eligibleCount; index++)
                 {
                     var candidate = candidates[eligible[index]];
-                    if (mesh.TryGetValue(candidate.Context, out var scores) && scores.TryGetValue(candidate.Identity.Slot, out float score))
+                    if (mesh.TryGetValue(candidate.Context, out var scores) && scores.TryGetValue(candidate.Slot, out float score))
                     {
                         if (!float.IsFinite(score)) throw new InvalidOperationException("Stored learning score must be finite.");
                         knownCount++;
@@ -158,7 +158,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                 // Probing candidates does not create contexts or refresh their LRU age.
                 if (mesh.ContainsKey(selected.Context)) Touch(selected.Context);
                 pending = new ActionDecision(selected) { ChoiceLabel = choiceLabel };
-                pendingVersion = Version(selected.Identity.Slot);
+                pendingVersion = Version(selected.Slot);
                 return pending;
             }
             finally { diagnostics?.Timing("dna.decision", Stopwatch.GetTimestamp() - started); }
@@ -202,6 +202,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         private void EnforceLimit()
         {
             if (policy?.Learning != LearningPolicy.BoundedExploratory) return;
+            if (mesh.Count <= policy.ExternalContextLimit) return; // cannot hold too many external ones
             while (ExternalLearningContextCount > policy.ExternalContextLimit)
             {
                 string oldest = mesh.Keys.Where(IsExternal)

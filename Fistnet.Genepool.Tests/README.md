@@ -156,6 +156,10 @@ do not replace owner review of readability or claim ecological balance.
 
 The `performance` group checks choice ordering and random consumption, invalid
 candidates, and equivalent full execution state under serial/bounded cell phases.
+It also compares the snapshots that all candidates of one season share with
+candidates built one by one, and checks that a finished season keeps no organism
+in its reused working lists. The `scenarios` group holds the exploratory, capped
+and predation settings to states recorded before that reuse (commit 88dfc20).
 Timing measurements are separate opt-in commands:
 
 ```powershell

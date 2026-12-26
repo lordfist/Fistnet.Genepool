@@ -37,14 +37,24 @@ namespace Fistnet.Genepool.Dna
         public string Implementation { get; }
         public GeneIdentity(IDnaElement gene)
         { Slot = gene.DnaSequenceIndex; Code = gene.DnaCode; Type = gene.DnaType; Target = gene.Target; Implementation = gene.GetType().FullName; }
+        internal GeneIdentity(byte slot, int code, DnaTypes type, TargetTypes target, string implementation)
+        { Slot = slot; Code = code; Type = type; Target = target; Implementation = implementation; }
         public bool Matches(IDnaElement gene) => gene != null && Slot == gene.DnaSequenceIndex && Code == gene.DnaCode
             && Type == gene.DnaType && Target == gene.Target && Implementation == gene.GetType().FullName;
     }
 
     public sealed class ActionCandidate
     {
+        // The gene's values are captured when the candidate is made. Only a chosen
+        // candidate needs them as an object, so that object is made on first use.
+        private readonly int code;
+        private readonly DnaTypes type;
+        private readonly TargetTypes direction;
+        private GeneIdentity identity;
         public IDnaElement Gene { get; }
-        public GeneIdentity Identity { get; }
+        public byte Slot { get; }
+        public GeneIdentity Identity => identity ??= new GeneIdentity(Slot, code, type, direction, Gene.GetType().FullName);
+        internal bool GeneUnchanged => Slot == Gene.DnaSequenceIndex && code == Gene.DnaCode && type == Gene.DnaType && direction == Gene.Target;
         public Organism Target { get; }
         public int ActorX { get; }
         public int ActorY { get; }
@@ -57,12 +67,22 @@ namespace Fistnet.Genepool.Dna
         public OrganismSnapshot TargetBefore { get; }
         public ActionCandidate(IDnaElement gene, Organism target, int actorX = -1, int actorY = -1,
             int targetX = -1, int targetY = -1, bool inBounds = true, bool eligible = true)
+            : this(gene, target, gene.Me.CreateSnapshot(), target?.CreateSnapshot(), target == null ? null : ExternalContext(target),
+                actorX, actorY, targetX, targetY, inBounds, eligible)
+        { }
+
+        // For a caller that makes many candidates from one frozen board: the snapshots and
+        // the target's context are values of that same moment and may be shared between candidates.
+        public ActionCandidate(IDnaElement gene, Organism target, OrganismSnapshot actorBefore, OrganismSnapshot targetBefore,
+            string externalContext, int actorX, int actorY, int targetX, int targetY, bool inBounds, bool eligible)
         {
-            Gene = gene; Identity = new GeneIdentity(gene); Target = target;
+            Gene = gene; Slot = gene.DnaSequenceIndex; code = gene.DnaCode; type = gene.DnaType; direction = gene.Target; Target = target;
             ActorX = actorX; ActorY = actorY; TargetX = targetX; TargetY = targetY; InBounds = inBounds; Eligible = eligible;
-            Context = ReferenceEquals(gene.Me, target) ? "Self" : !inBounds ? "OutOfBounds" : target == null ? "Empty" : "E:" + target.DnaCode;
-            ActorBefore = gene.Me.CreateSnapshot(); TargetBefore = target?.CreateSnapshot();
+            Context = ReferenceEquals(gene.Me, target) ? "Self" : !inBounds ? "OutOfBounds" : target == null ? "Empty" : externalContext;
+            ActorBefore = actorBefore; TargetBefore = targetBefore;
         }
+
+        public static string ExternalContext(Organism target) => "E:" + target.DnaCode;
     }
 
     public sealed class ActionDecision
