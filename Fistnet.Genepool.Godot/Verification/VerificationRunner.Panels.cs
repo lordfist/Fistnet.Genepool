@@ -207,8 +207,8 @@ public partial class VerificationRunner
             }
         // A fitted Full 3D that missed a window resize while it was hidden is still fitted for the panels.
         main.SetViewMode(ViewMode.Full3D); main.FullView.Fit(); main.SetViewMode(ViewMode.HabitatAngled); GetTree().Root.Size = new Vector2I(1366, 768); await Frames(3);
-        main.FullViewButton.EmitSignal(Button.SignalName.Pressed); await Frames(2); main.SetViewMode(ViewMode.Full3D); await Frames(2); if (!IsWhole(ViewMode.Full3D)) faults.Add("resized while hidden: zoom " + ZoomOf(ViewMode.Full3D));
-        main.FullViewButton.EmitSignal(Button.SignalName.Pressed); await Frames(2);
+        for (int i = 0; i < 2; i++) { main.FullViewButton.EmitSignal(Button.SignalName.Pressed); await Frames(2); }
+        main.SetViewMode(ViewMode.Full3D); await Frames(2); if (!IsWhole(ViewMode.Full3D)) faults.Add("resized while hidden: zoom " + ZoomOf(ViewMode.Full3D));
         Check("a view that is not shown keeps its picture too", faults.Count == 0, string.Join("; ", faults), false);
     }
 

@@ -17,7 +17,6 @@ public partial class Main
     private PanelContainer boardPanel = null!;
     private Godot.Control boardSurface = null!;
     private Godot.Control[] topParts = System.Array.Empty<Godot.Control>(), bottomParts = System.Array.Empty<Godot.Control>();
-    private (double Inspector, double Activity, int Patterns)? heldScroll;
     private bool stopShown;
 
     private static bool AnyShown((bool Top, bool Right, bool Bottom) panels) => panels.Top || panels.Right || panels.Bottom;
@@ -56,27 +55,8 @@ public partial class Main
     private void SetPanels((bool Top, bool Right, bool Bottom) wanted)
     {
         if (AnyShown(Panels) && !AnyShown(wanted)) panelsBefore = Panels;
-        bool rightLeaves = Panels.Right && !wanted.Right, rightReturns = !Panels.Right && wanted.Right;
-        // Texts are renewed while they are hidden, and a hidden text has no reliable scroll range.
-        if (rightLeaves) heldScroll ??= (InspectorText.GetVScrollBar().Value, ActivityText.GetVScrollBar().Value, PatternScroll.ScrollVertical);
         Panels = wanted;
         KeepView(ApplyPanels);
-        if (rightReturns) ReturnScroll();
-    }
-
-    private ScrollContainer PatternScroll => (ScrollContainer)patternList.GetParent();
-
-    /// <summary>The scroll ranges are right again only after the returned panel was laid out and drawn once.</summary>
-    private async void ReturnScroll()
-    {
-        if (!IsInsideTree()) return;
-        for (int i = 0; i < 2 && heldScroll != null && Panels.Right; i++)
-        {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            if (!IsInstanceValid(this) || !IsInsideTree() || !Panels.Right || heldScroll is not { } held) return;
-            InspectorText.GetVScrollBar().Value = held.Inspector; ActivityText.GetVScrollBar().Value = held.Activity; PatternScroll.ScrollVertical = held.Patterns;
-        }
-        if (Panels.Right) heldScroll = null;
     }
 
     private void ApplyPanels()

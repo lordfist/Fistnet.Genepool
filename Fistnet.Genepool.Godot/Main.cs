@@ -151,7 +151,6 @@ public partial class Main : Godot.Control
         selectedCell = (x, y); selectedId = cell.OrganismId; selectionCommand = command;
         ShowSelectionInViews();
         DetailTabs.CurrentTab = 0; InspectorText.GetVScrollBar().Value = 0; UpdateInspector();
-        if (heldScroll is { } held) heldScroll = held with { Inspector = 0 };
     }
 
     private void OpenSettings()
