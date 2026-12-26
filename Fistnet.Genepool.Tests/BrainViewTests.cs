@@ -285,6 +285,23 @@ internal static class BrainViewTests
         FixtureOrganism shared = Place(70, 70, Stay); collector.Select(shared.Id); Frame(collector);
         using (var later = new ViewCollector()) { later.Select(shared.Id); turn = Season(collector).LastTurn; Check.Equal(ViewTurnKind.Unknown, turn.Kind); Empty(turn); }
 
+        // Two contradictions that no collector meets: nothing recorded and nothing aged, and an aged organism that has a decision.
+        ViewOrganism seen = Frame(collector).Selected; ActionDecision made = shared.Brain.Choose(ExecuteOrganismSequenceRule.BuildCandidates(Board.BoardElement[70, 70]), Common.Policy);
+        foreach (var (decision, before) in new[] { ((ActionDecision)null, seen), (made, seen with { SequenceAge = shared.SequenceAge - 1 }) })
+            using (var observer = new BrainObserver())
+            {
+                observer.Follow(shared.Id); observer.Completed(shared, decision, true, 70, 70, before);
+                turn = observer.View(shared, 1, true).LastTurn; Check.Equal(ViewTurnKind.Unknown, turn.Kind); Empty(turn);
+            }
+
+        Board.BoardElement[70, 70].RemoveOccupant(); // its decision was never carried out
+
+        // A neighbour can make it younger while it ages: the age alone would not tell.
+        FixtureOrganism patient = Place(80, 80, Stay), healer = Place(81, 80, (me, slot) => Aimed(new HealDnaElement(me, slot), TargetTypes.MiddleLeft));
+        Check.Property(healer, "DnaCode", patient.DnaCode); patient.SetState(age: 20); Choices(patient, 8);
+        collector.Select(patient.Id); Frame(collector); turn = Season(collector).LastTurn;
+        Check.Equal(20 + 1 + Organism.HEAL_AGE_REDUCTION, patient.Age, "The neighbour did not heal it"); Check.Equal(ViewTurnKind.Aging, turn.Kind); Empty(turn);
+
         // Dying in the aging turn is still an aging turn; the age limit is another thing.
         foreach (var (age, choices, kind) in new[] { (Organism.MAX_AGE - 1, 8, ViewTurnKind.Aging), ((int)Organism.MAX_AGE, 0, ViewTurnKind.AgeLimit) })
         {
@@ -311,12 +328,11 @@ internal static class BrainViewTests
             0 => Aimed(new KillDnaElement(me, slot), TargetTypes.MiddleRight), 1 => new EvolveDnaElement(me, slot), 2 => Aimed(new MoveDnaElement(me, slot), TargetTypes.TopCenter),
             3 => Aimed(new KillDnaElement(me, slot), TargetTypes.TopCenter), 4 => Aimed(new MoveDnaElement(me, slot), TargetTypes.MiddleLeft), 5 => Aimed(new KillDnaElement(me, slot), TargetTypes.BottomRight), _ => Stay(me, slot)
         });
-        FixtureOrganism other = Place(1, 10, Stay), twin = Place(1, 11, Stay), lamp = Place(0, 11, Stay);
+        FixtureOrganism other = Place(1, 10, Stay), twin = Place(1, 11, Stay), lamp = Place(0, 11, Stay), second = Place(1, 9, Stay);
         me.SetState(health: 20, food: 7, age: 51); other.SetState(health: 45, food: 2, age: 9); twin.SetState(health: 5, food: 4); Check.Property(twin, "DnaCode", me.DnaCode);
         Board.BoardElement[1, 10].SetFoodToMax();
-        foreach (var (who, bits) in new[] { (other, 2), (twin, 3), (lamp, 1), (me, 3) })
+        foreach (var (who, bits) in new[] { (other, 2), (twin, 3), (lamp, 1), (second, 1), (me, 3) })
             typeof(Gp8Brain).GetField("signals", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(who.Brain.Gp8, (byte)bits);
-        Place(1, 9, Stay); // dark
         using var collector = new ViewCollector(); collector.Select(me.Id);
         ViewBrainTurn turn = Season(collector).LastTurn;
         var expected = new Dictionary<string, float[]>
@@ -330,7 +346,7 @@ internal static class BrainViewTests
             ["Same gene sum"] =       new[] { 0f, 0, 0, 0, 0, 1 },                    ["Target health"] =        new[] { .9f, .4f, 0, 0, 0, .1f },
             ["Target reserves"] =     new[] { .2f, .7f, 0, 0, 0, .4f },               ["Target food in reach"] = new[] { 1f, .3f, 0, 0, 0, .3f },
             ["Target light A"] =      new[] { 0f, 0, 0, 0, 0, 1 },                    ["Target light B"] =       new[] { 1f, 0, 0, 0, 0, 1 },
-            ["Light A around"] =      new[] { .25f, .25f, .25f, .25f, .25f, .25f },   ["Light B around"] =       new[] { .25f, .25f, .25f, .25f, .25f, .25f }
+            ["Light A around"] =      new[] { .375f, .375f, .375f, .375f, .375f, .375f },   ["Light B around"] =       new[] { .25f, .25f, .25f, .25f, .25f, .25f }
         };
         Check.Equal(16, BrainExplanation.SensorNames.Distinct().Count()); Check.Equal(16, BrainExplanation.SensorScales.Count);
         foreach (var (name, values) in expected)
