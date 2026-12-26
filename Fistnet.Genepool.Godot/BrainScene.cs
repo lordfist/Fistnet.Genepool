@@ -5,6 +5,9 @@ using Fistnet.Genepool.Dna;
 
 namespace Fistnet.Genepool.GodotViewer;
 
+/// <summary>What became of a gene between the shown turn and now.</summary>
+public enum GeneChange { None, Turned, Replaced }
+
 /// <summary>Why the brain view shows what it shows.</summary>
 public enum BrainState { NoWorld, NoBrainRule, NothingSelected, EmptyCell, Waiting, Gone, BeforeFirstTurn, Turn }
 
@@ -95,8 +98,15 @@ public sealed class BrainScene
     /// <summary>Action and target of a slot: of the shown turn, or of now when no turn is shown.</summary>
     public (string Name, string Target) Gene(int slot) => Turn != null ? (Turn.Genes[slot].Name, Turn.Genes[slot].Target) : (Organism!.Genes[slot].Name, Organism.Genes[slot].Target);
     public string GeneText(int slot) { var (name, target) = Gene(slot); return $"{name}  {Main.Target(target)}"; }
-    /// <summary>The gene in this slot is another one now than in the shown turn.</summary>
-    public bool GeneChanged(int slot) => Turn != null && Organism!.Genes[slot] is var now && (now.Name != Turn.Genes[slot].Name || now.Target != Turn.Genes[slot].Target);
+    /// <summary>The gene that is in this slot now.</summary>
+    public string GeneNow(int slot) => $"{Organism!.Genes[slot].Name} {Main.Target(Organism.Genes[slot].Target)}";
+    /// <summary>What happened to the gene since the shown turn. Only a new gene gets new weights, even one with the same action and target; a turned gene keeps its own.</summary>
+    public GeneChange Change(int slot)
+    {
+        if (Turn == null) return GeneChange.None;
+        for (int k = slot * 28; k < slot * 28 + 28; k++) if (Turn.Weights[k] != Brain!.Weights[k]) return GeneChange.Replaced;
+        return Turn.Genes[slot].Target != Organism!.Genes[slot].Target ? GeneChange.Turned : GeneChange.None;
+    }
 
     // Three digits on the board, all digits of the 32-bit number in the tooltips.
     // Only an exact zero is written as 0.000.

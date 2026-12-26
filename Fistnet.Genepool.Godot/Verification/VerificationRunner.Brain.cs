@@ -417,7 +417,7 @@ public partial class VerificationRunner
         ViewBrain With(params ViewBrainTurn[] turns) => brain with { Turns = turns };
         ViewBrainTurn stuck = turn with { Kind = ViewTurnKind.NoEligibleGene, Slot = -1, Lights = 0, Outcome = null!, After = turn.Before, Genes = turn.Genes.Select(gene => gene with { Eligible = false }).ToArray() };
         string text = await Show(With(turn with { Season = turn.Season - 1 }, stuck), true, "no_possible_action_made_up");
-        Check("made up, no possible action: it says so and adds nothing up", text.Contains("it looked, but nothing was possible") && text.Contains("nothing was possible: no light") && text.Contains("×") && !text.Contains("Sum z") && !text.Contains("★") && !text.Contains("CUT OFF"), Start(text), false);
+        Check("made up, no possible action: it says so and adds nothing up", text.Contains("it looked, but nothing was possible") && text.Contains("nothing was possible: no light") && text.Contains("×") && !text.Contains("Sum z") && !text.Contains("★") && !text.Contains("CUT OFF") && main.BrainTab.Canvases[0].Tips.Where(tip => tip.Text.StartsWith("Slot ")).All(tip => tip.Text.Contains("Nothing was possible in this season, so it kept its earlier activation.") && !tip.Text.Contains("counts for the lights")), Start(text), false);
         float[] none = System.Array.Empty<float>(); ViewBrainTurn silent = new(turn.Season + 1, ViewTurnKind.AgeLimit, turn.X, turn.Y, false, System.Array.Empty<ViewBrainGene>(), none, none, none, none, none, -1, 0, System.Array.Empty<ViewLight>(), null!);
         text = await Show(With(turn, silent), false);
         Check("made up, highest age: it died before it looked, and the last look keeps its season", text.Contains("it had reached the highest age and died before it looked") && text.Contains($"in season {turn.Season:N0}") && text.Contains("·  died") && !text.Contains("CUT OFF"), Start(text), false);
@@ -429,8 +429,19 @@ public partial class VerificationRunner
         Check("made up, the first watched season is an aging turn: no numbers of a decision", text.Contains("was its aging turn") && text.Contains("No decision was watched yet") && !text.Contains("Sum z") && !text.Contains("CUT OFF"), Start(text), false);
         text = await Show(With(turn with { Outcome = turn.Outcome with { StaleCredit = true, Learned = false } }));
         Check("made up, gene changed during the season: the result taught nothing", text.Contains("result taught nothing") && !text.Contains("CUT OFF"), Start(text), false);
-        text = await Show(With(turn with { Genes = turn.Genes.Select((gene, slot) => slot == turn.Slot ? gene with { Name = "Older gene" } : gene).ToArray() }));
-        Check("made up, the slot holds another gene now: the shown gene is the one of the decision", text.Contains("Older gene") && text.Contains("Since then this slot has another gene") && !text.Contains("CUT OFF"), Start(text), false);
+        // Three ways a gene can differ from the shown turn. Only the weights tell a new gene from a turned one.
+        int own = turn.Slot; string otherTarget = turn.Genes.Select(gene => gene.Target).First(target => target != organism.Genes[own].Target);
+        ViewBrain Now(bool newWeights, string? name, string? target) => With(turn with { Genes = turn.Genes.Select((gene, slot) => slot == own ? gene with { Name = name ?? organism.Genes[own].Name, Target = target ?? organism.Genes[own].Target } : gene).ToArray() }) with
+            { Weights = turn.Weights.Select((weight, k) => newWeights && k == own * 28 + 5 ? weight + .25f : weight).ToArray() };
+        string SlotTip() => main.BrainTab.Canvases[0].Tips.Single(tip => tip.Text.StartsWith($"Slot {own + 1}:")).Text; string present = $"{organism.Genes[own].Name} {Main.Target(organism.Genes[own].Target)}";
+        text = await Show(Now(true, "Older gene", otherTarget));
+        Check("made up, a replaced gene: the shown gene is the one of the decision, and the new one has new weights", text.Contains("Older gene") && text.Contains("Since then this slot has a new gene: Older gene") && text.Contains($"→ {present}. Its weights are new, not the ones above.") && !text.Contains("has turned") && SlotTip().Contains("new gene with new weights: " + present) && !text.Contains("CUT OFF"), Start(text), false);
+        text = await Show(Now(true, null, null));
+        Check("made up, a gene replaced by one with the same action and target is still a new gene", text.Contains($"Since then this slot has a new gene: {present} → {present}. Its weights are new") && SlotTip().Contains("new gene with new weights") && !text.Contains("CUT OFF"), Start(text), false);
+        text = await Show(Now(false, null, otherTarget));
+        Check("made up, a turned gene keeps its weights and is not called new", text.Contains($"Since then this gene has turned to {Main.Target(organism.Genes[own].Target)}. It keeps the weights above, but forgot its activation and learned bias.") && !text.Contains("new gene") && SlotTip().Contains("It keeps its weights") && !SlotTip().Contains("new gene") && !text.Contains("CUT OFF"), Start(text), false);
+        text = await Show(Now(false, null, null));
+        Check("made up, an unchanged gene: nothing is said about a change", !text.Contains("Since then") && !SlotTip().Contains("Since then"), Start(text), false);
         float[] tiny = turn.Before.ToArray(); tiny[0] = .0004f; tiny[1] = -.00001f; tiny[2] = 0; text = await Show(With(turn with { Before = tiny }));
         Check("made up, tiny numbers: only an exact zero is written as zero", text.Contains("0.0004") && text.Contains("−<0.0001") && !text.Contains("CUT OFF"), Start(text), false);
         main.QueueFree(); await Frames(2);

@@ -45,7 +45,7 @@ public sealed partial class BrainLights : BrainCanvas
         }
         float before = y;
         y = Wrapped(0, y, width, !scene.Organism!.IsAlive ? "Now: it is dead and shows no light." : $"Showing now, after season {brain.Season:N0}: {Names(brain.Lights)}. " + (turn == null ? "What its neighbours show appears with the next season." : ""), 11, Main.Muted);
-        Tip(new Rect2(0, before, width, y - before), "Neighbours see these lights in their next decision.");
+        Tip(new Rect2(0, before, width, y - before), scene.Organism.IsAlive ? "Neighbours see these lights in their next decision." : "The dead show no light.");
         if (turn != null) y = Wrapped(0, y, width, "Filled letter: on. Ring: off.", 10, Main.Muted);
         return y + 4;
     }

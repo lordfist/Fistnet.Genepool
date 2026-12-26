@@ -43,9 +43,9 @@ public sealed partial class BrainSlots : BrainCanvas
             if (mark.Length > 0) Text(textX, rowY + 17, nameWidth, 13, mark, 10, chosen ? Gold : DimText(Main.Muted, !possible));
             Number(width - 44, rowY + (tight ? 2 : 0), 42, tight ? 16 : row, Signed(activation), DimText(SignColor(activation), !possible));
             Tip(area, $"Slot {i + 1}: {scene.GeneText(i)}\nActivation {(now ? $"now, after season {scene.Brain!.Season:N0}" : decided ? $"made in season {turn!.Season:N0}" : "kept, because nothing was possible")}: {Exact(activation)}" +
-                (now ? "" : possible ? "\nThis action was possible." : "\nThis action was not possible, so it could not be chosen. Its neuron still counts for the lights and is remembered.") +
+                (now ? "" : possible ? "\nThis action was possible." : decided ? "\nThis action was not possible, so it could not be chosen. Its neuron still counts for the lights and is remembered." : "\nNothing was possible in this season, so it kept its earlier activation.") +
                 (chosen ? "\nHighest activation among the possible actions: it was chosen." : scene.NextInLine == i ? "\nSecond among the possible actions of this decision. This says nothing about the next season." : "") +
-                (scene.GeneChanged(i) ? $"\nNow this slot holds another gene: {scene.Organism!.Genes[i].Name} {Main.Target(scene.Organism.Genes[i].Target)}" : "") + "\nClick to look at its inputs.");
+                (scene.Change(i) switch { GeneChange.Replaced => $"\nSince then this slot has a new gene with new weights: {scene.GeneNow(i)}", GeneChange.Turned => $"\nSince then this gene has turned to {Main.Target(scene.Organism!.Genes[i].Target)}. It keeps its weights, but forgot its activation and learned bias.", _ => "" }) + "\nClick to look at its inputs.");
             ClickSlot(area, slot);
         }
 
@@ -244,9 +244,12 @@ public sealed partial class BrainInputs : BrainCanvas
                 y = Wrapped(x, y + 2, width, neuron.Eligible ? $"Not chosen. Place {place + 1} among the {turn!.Genes.Count(gene => gene.Eligible)} possible actions of this decision." : "Not possible in this season, so it could not be chosen, however high its activation.", 11, Main.Muted);
             }
         }
-        if (scene.GeneChanged(focus)) y = Wrapped(x, y + 2, width, $"Since then this slot has another gene: {scene.Organism!.Genes[focus].Name} {Main.Target(scene.Organism.Genes[focus].Target)}. Its new weights are not the ones above.", 11, Gold);
+        GeneChange change = scene.Change(focus);
+        if (change != GeneChange.None) y = Wrapped(x, y + 2, width, change == GeneChange.Replaced
+            ? $"Since then this slot has a new gene: {turn!.Genes[focus].Name} {Main.Target(turn.Genes[focus].Target)} → {scene.GeneNow(focus)}. Its weights are new, not the ones above."
+            : $"Since then this gene has turned to {Main.Target(scene.Organism!.Genes[focus].Target)}. It keeps the weights above, but forgot its activation and learned bias.", 11, Gold);
         float start = y + 2; y = Wrapped(x, start, width, $"Now, after season {brain.Season:N0}: activation {Signed(brain.Activations[focus])}, learned bias {Signed(brain.Learned[focus])}.", 11, Main.Muted);
-        Tip(new Rect2(x, start, width, y - start), $"Numbers of now, for the next decision.\nActivation: {Exact(brain.Activations[focus])}\nLearned bias: {Exact(brain.Learned[focus])}");
+        Tip(new Rect2(x, start, width, y - start), $"{(scene.Organism!.IsAlive ? "Numbers of now, for the next decision." : "Its last numbers. It is dead and decides nothing more.")}\nActivation: {Exact(brain.Activations[focus])}\nLearned bias: {Exact(brain.Learned[focus])}");
         return y + 2;
         static string Readable(string status) => status.Replace('_', ' ').Replace('.', ' ');
     }
