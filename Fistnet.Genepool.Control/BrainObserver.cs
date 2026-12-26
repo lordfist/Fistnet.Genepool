@@ -61,14 +61,14 @@ namespace Fistnet.Genepool.Control
 
         private static IReadOnlyList<float> Copy(ReadOnlySpan<float> values) => Array.AsReadOnly(values.ToArray());
 
-        /// <param name="ageBefore">The age after the last season, or null when that was not seen.</param>
-        internal void Completed(Organism actor, ActionDecision decision, bool present, int x, int y, int? ageBefore)
+        /// <param name="before">The organism after the last season, or null when that was not seen.</param>
+        internal void Completed(Organism actor, ActionDecision decision, bool present, int x, int y, ViewOrganism before)
         {
             if (actor.Brain.Gp8 is not { } brain) return;
             ViewBrainTurn turn = looked?.Season == Board.Season + 1 ? looked : null;
             looked = null;
             if (turn == null)
-                turn = new ViewBrainTurn(Board.Season + 1, ageBefore >= Organism.MAX_AGE ? ViewTurnKind.AgeLimit : ViewTurnKind.Aging, x, y, present,
+                turn = new ViewBrainTurn(Board.Season + 1, SilentKind(actor, decision, before), x, y, present,
                     Array.Empty<ViewBrainGene>(), Array.Empty<float>(), Array.Empty<float>(), Array.Empty<float>(), Array.Empty<float>(),
                     Array.Empty<float>(), -1, 0, Array.Empty<ViewLight>(), null);
             else
@@ -83,6 +83,12 @@ namespace Fistnet.Genepool.Control
             turns.Enqueue(turn);
             while (turns.Count > KeptTurns) turns.Dequeue();
         }
+
+        // Only the aging turn raises the sequence age, and nothing lowers it. The age itself can fall again in the same season.
+        private static ViewTurnKind SilentKind(Organism actor, ActionDecision decision, ViewOrganism before) =>
+            decision != null || before == null ? ViewTurnKind.Unknown
+            : actor.SequenceAge == before.SequenceAge + 1 ? ViewTurnKind.Aging
+            : before.Age >= Organism.MAX_AGE ? ViewTurnKind.AgeLimit : ViewTurnKind.Unknown;
 
         /// <returns>Null under the learning rules without a brain.</returns>
         internal ViewBrain View(Organism actor, int season, bool alive) => actor.Brain.Gp8 is not { } brain ? null

@@ -12,12 +12,15 @@ namespace Fistnet.Genepool.Control
         Decision,
         /// <summary>The brain looked, but no action was possible: nothing was calculated and nothing chosen.</summary>
         NoEligibleGene,
-        /// <summary>The turn after eight choices: the organism ages and does not look.</summary>
+        /// <summary>Seen: after eight turns with a look, the organism ages instead. It does not look and sends no light.</summary>
         Aging,
-        /// <summary>The organism had reached the highest age and died before it looked.</summary>
-        AgeLimit
+        /// <summary>Seen: the organism had reached the highest age and died before it looked.</summary>
+        AgeLimit,
+        /// <summary>Not watched well enough to say what happened. The worker of the viewers never leaves such a turn.</summary>
+        Unknown
     }
 
+    /// <summary>What was on a cell. A neighbour is any other organism.</summary>
     public enum ViewPlace { Outside, Empty, Neighbour, Self }
 
     /// <summary>One cell of the 3 × 3 cells around an organism at the moment of its decision.</summary>
@@ -25,20 +28,30 @@ namespace Fistnet.Genepool.Control
     public sealed record ViewLight(int X, int Y, ViewPlace Place, long? OrganismId, int Lights);
 
     /// <summary>One gene as it was at the moment of the decision.</summary>
+    /// <param name="Slot">From 0, as everywhere in these numbers.</param>
+    /// <param name="Name">The action, in words.</param>
+    /// <param name="Target">The direction it aims at, by its name in the engine.</param>
+    /// <param name="Code">The gene's own number. The sum of all eight is the "gene sum" that brains compare.</param>
+    /// <param name="TargetX">The cell it aims at; -1 outside the board, as is TargetY.</param>
+    /// <param name="TargetId">Who stood on that cell when the brain looked: the organism itself for the target Self, null for an empty cell.</param>
+    /// <param name="Eligible">The action was possible when the brain looked. It can still fail later in the season.</param>
     public sealed record ViewBrainGene(int Slot, string Name, string Target, int Code, int TargetX, int TargetY,
         bool InBounds, long? TargetId, bool Eligible);
 
     /// <summary>What became of the chosen action, recorded when the season was over.</summary>
+    /// <param name="Status">The engine's own word, such as "committed" or "movement.blocked". A move that aims at the organism itself is also blocked.</param>
     /// <param name="WentThrough">The learning rule's own judgement. It does not mean that the action was wise.</param>
     /// <param name="StaleCredit">The chosen gene was replaced or turned during the season, so its result taught nothing.</param>
-    /// <param name="Learned">The learned bias took a step. Not so for stale credit or an organism that is gone.</param>
+    /// <param name="Learned">The learning rule was applied; its step is zero with a learning rate of zero. Not applied for stale credit or an organism that is gone.</param>
     public sealed record ViewBrainOutcome(string Status, bool WentThrough, bool StaleCredit, bool Learned, float LearnedBefore, float LearnedAfter);
 
-    /// <summary>One season of the followed organism. Without a look (aging, age limit) all lists are empty.</summary>
+    /// <summary>One season of the followed organism. Without a look (aging, age limit, unknown) all lists are empty.</summary>
     /// <param name="Season">The number that this season has once it is completed, as in <see cref="ViewAction"/>.</param>
+    /// <param name="X">Where it stood when the season began, as does Y. ViewOrganism has the place after the season.</param>
+    /// <param name="Survived">It was still on the board when the season was over.</param>
     /// <param name="Weights">8 × 28: 16 sensors, 8 activations, light A, light B, bias, learning rate.</param>
     /// <param name="Sensors">8 × 16.</param>
-    /// <param name="Before">The eight activations of the decision before, which this one was made from.</param>
+    /// <param name="Before">The eight remembered activations that this decision was made from: those of the decision before, but 0 for a slot whose gene was replaced or turned since then.</param>
     /// <param name="Learned">The eight learned biases that this decision was made from.</param>
     /// <param name="After">The eight activations that this decision made. Equal to Before without a possible action.</param>
     /// <param name="Slot">The chosen slot from 0, or -1.</param>
@@ -53,7 +66,10 @@ namespace Fistnet.Genepool.Control
         public bool Looked => Kind is ViewTurnKind.Decision or ViewTurnKind.NoEligibleGene;
     }
 
-    /// <summary>The brain of the followed organism: its present numbers, and its last seasons since it was selected.</summary>
+    /// <summary>
+    /// The brain of the followed organism: its present numbers, and its last seasons since it was selected.
+    /// After its death everything stays as it was at the end of its last season, with the lights off.
+    /// </summary>
     /// <param name="Season">The completed season after which the present numbers were read.</param>
     /// <param name="Lights">What it shows now, for its neighbours' next decision.</param>
     /// <param name="Turns">At most sixteen, oldest first, one for every completed season without a hole. Empty right after the selection.</param>
