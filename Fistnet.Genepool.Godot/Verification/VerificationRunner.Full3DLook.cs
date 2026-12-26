@@ -39,7 +39,7 @@ public partial class VerificationRunner
         try
         {
             view.BoardViewport.Msaa3D = Viewport.Msaa.Disabled;
-            foreach (GeometryInstance3D node in nodes) node.MaterialOverride = node is MultiMeshInstance3D ? tissue : ground;
+            foreach (GeometryInstance3D node in nodes) node.MaterialOverride = node is MultiMeshInstance3D && !IsGrass(node) ? tissue : ground;
             await Frames(3); using Image image = BoardImage(); byte[] data = image.GetData();
             return Enumerable.Range(0, data.Length / 3).Select(i => data[i * 3] > 128 && data[i * 3 + 2] > 128).ToArray();
         }
@@ -110,12 +110,14 @@ public partial class VerificationRunner
     {
         Main main = viewer!; Full3DView view = main.FullView; bool same = true; int pictures = 0;
         main.DisplayFrame(Full3DFixture(5000, 1) with { RunId = motionRun++, Selected = null! }, true);
-        foreach (int level in new[] { 1, 2, 3, 4 })
+        foreach (int level in new[] { 1, 2, 3, 4, -3, -4 })
         {
-            view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(level); await Frames(4); using Image first = BoardImage();
+            // Negative numbers stand for the Low setting.
+            ChooseDetail(level < 0 ? 1 : 0); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(Math.Abs(level)); await Frames(4); using Image first = BoardImage();
             for (int i = 0; i < 4; i++) { await Frames(9); using Image later = BoardImage(); pictures++; same &= later.GetData().AsSpan().SequenceEqual(first.GetData()); }
         }
-        Check("a paused picture stays exactly the same", same && pictures == 16, $"pictures={pictures}");
+        ChooseDetail(0);
+        Check("a paused picture stays exactly the same in both Detail settings", same && pictures == 24, $"pictures={pictures}");
     }
 
     private async Task BodyColorCheck()
@@ -180,7 +182,7 @@ public partial class VerificationRunner
         foreach (int level in new[] { 1, 2, 3, 4 })
         {
             view.SetPreset(level == 1 ? Full3DPreset.Fit : Full3DPreset.Oblique); view.SetDetailLevel(level); if (level > 1) view.CenterOn(50, 50); await Frames(4);
-            using Image image = BoardImage(); var seen = new int[11]; double worst = 0; string first = "";
+            using Image image = await GroundImage(); var seen = new int[11]; double worst = 0; string first = "";
             foreach (ViewCell cell in main.DisplayedFrame!.Cells)
             {
                 var middle = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
@@ -194,7 +196,7 @@ public partial class VerificationRunner
         foreach (int food in new[] { 0, 10 })
         {
             main.DisplayFrame(WithFood(bare, (_, _) => food) with { RunId = motionRun++ }, true); Color source = BoardView3D.FoodColor(food);
-            view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50, 50); await Frames(4); using Image image = BoardImage(); byte[] data = image.GetData(); int width = image.GetWidth();
+            view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50, 50); await Frames(4); using Image image = await GroundImage(); byte[] data = image.GetData(); int width = image.GetWidth();
             // Brightness close to the cell borders and in the middle of the cells, for the last trace of the grid.
             double plain = (source.R + source.G + source.B) / 3, border = 0, middle = 0, strongest = 0; int borders = 0, middles = 0;
             for (int i = 0; i < data.Length / 3; i += 3)
@@ -210,7 +212,7 @@ public partial class VerificationRunner
         }
         // One long border, followed from the far end of the picture to the near one.
         main.DisplayFrame(WithFood(bare, (x, _) => x < 50 ? 0 : 10) with { RunId = motionRun++ }, true); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50, 50); await Frames(4);
-        using (Image image = BoardImage())
+        using (Image image = await GroundImage())
         {
             Color dirt = BoardView3D.FoodColor(0), green = BoardView3D.FoodColor(10); var line = new Vector3(green.R - dirt.R, green.G - dirt.G, green.B - dirt.B); var bends = new List<Vector2>();
             for (int row = 4; row < image.GetHeight() - 4; row += 4)

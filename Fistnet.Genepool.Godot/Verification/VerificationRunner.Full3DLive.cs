@@ -26,7 +26,7 @@ public partial class VerificationRunner
     private async Task Full3DMarkChecks()
     {
         Main main = viewer!; Full3DView view = main.FullView;
-        ViewFrame world = Full3DFixture(5000, 1) with { RunId = motionRun++, Season = 71, Selected = null! };
+        ViewFrame world = Full3DFixture(10_000, 1) with { RunId = motionRun++, Season = 71, Selected = null! };
         var actions = EveryoneActs(world, 71); world = WithActions(world, 71, actions);
         main.DisplayFrame(world, true);
         foreach (int level in new[] { 1, 2, 4 })
@@ -34,23 +34,26 @@ public partial class VerificationRunner
             view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(level); await Frames(2);
             Check($"no marks at level {level} without a selection", view.DetailLevel == level && view.ActionCueCount == 0, "marks=" + view.ActionCueCount);
         }
-        foreach (var (preset, x, y) in new[] { (Full3DPreset.Oblique, 50f, 50f), (Full3DPreset.Side, 50f, 50f), (Full3DPreset.Side, 3f, 97f) })
+        foreach (var (preset, x, y) in new[] { (Full3DPreset.Oblique, 50f, 50f), (Full3DPreset.Side, 50f, 50f), (Full3DPreset.Side, 3f, 88f) })
         {
             view.SetPreset(preset); view.SetDetailLevel(3); view.CenterOn(x, y); await Frames(2);
             // Counted with Godot's own projection: the actor's cell is in the picture and at least 32 pixels wide.
-            int sure = 0, possible = 0, small = 0;
+            int sure = 0, possible = 0, small = 0, flat = 0;
             foreach (ViewCell cell in world.Cells.Where(cell => cell.OrganismId.HasValue))
             {
                 Vector3 At(float across, float along) => new(cell.X + across, 0, cell.Y + along);
                 if (view.BoardCamera.IsPositionBehind(At(.5f, .5f))) continue;
                 bool inside = InNativeImage(view, At(.5f, .5f)), near = inside || Enumerable.Range(0, 81).Any(i => !view.BoardCamera.IsPositionBehind(At(i % 9 / 8f, i / 9 / 8f)) && InNativeImage(view, At(i % 9 / 8f, i / 9 / 8f), 2));
                 float pixels = view.BoardCamera.UnprojectPosition(At(1, .5f)).DistanceTo(view.BoardCamera.UnprojectPosition(At(0, .5f))) * view.Size.X / view.BoardViewport.Size.X;
-                if (inside && pixels > 32.1f) sure++;
+                // Towards the horizon cells look flat, and their marks would pile up.
+                float height = !near || view.BoardCamera.IsPositionBehind(At(.5f, 1)) ? 100 : (view.BoardCamera.UnprojectPosition(At(.5f, 1)).Y - view.BoardCamera.UnprojectPosition(At(.5f, 0)).Y) * view.Size.Y / view.BoardViewport.Size.Y;
+                if (inside && pixels > 32.1f && height > Full3DView.MarkedCellHeight + .1f) sure++;
+                if (inside && pixels > 32.1f && height < Full3DView.MarkedCellHeight - .1f) flat++;
                 // A cell cut by the corner of the picture may count although no ground point of it is visible.
-                if (near && pixels > 31.9f) possible++; else if (near) small++;
+                if (near && pixels > 31.9f && height > Full3DView.MarkedCellHeight - .1f) possible++; else if (near && pixels < 32) small++;
             }
-            Check($"level 3 marks every visible cell of at least 32 pixels: {preset} at {x},{y}", view.ActionCueCount >= sure && view.ActionCueCount <= possible + 4 && sure > 100 && small > 0,
-                $"marks={view.ActionCueCount}; centre in view={sure}; any ground in view={possible}; visible but smaller={small}");
+            Check($"level 3 marks every visible cell that is at least 32 pixels wide and 12 high: {preset} at {x},{y}", view.ActionCueCount >= sure && view.ActionCueCount <= possible + 4 && sure > 100 && small > 0 && flat > 0 == (preset == Full3DPreset.Side),
+                $"marks={view.ActionCueCount}; centre in view={sure}; any ground in view={possible}; visible but smaller={small}; wide enough but too flat={flat}");
         }
         view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(3); view.CenterOn(50, 50); await Frames(2); int marks = view.ActionCueCount;
         main.DisplayFrame(world with { IsRunning = true, Status = "Running" }, true); await Delay(1);
