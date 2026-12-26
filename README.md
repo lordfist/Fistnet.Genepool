@@ -30,6 +30,7 @@ The main viewer runs in Godot and only watches: looking around never changes the
 
 - Four views: Habitat, Habitat from the top, Original 2D and **Full 3D**
 - Click an organism to follow its life, its DNA and its last actions
+- **Full view** (key H) hides all panels, so the board fills the window
 - Charts for population, food, births, deaths and actions
 - Run, pause, step a single season, or restart the same world from its seed
 - Your own starting conditions: density, food, regrowth, reserves, and different rules for learning, health and attacks
