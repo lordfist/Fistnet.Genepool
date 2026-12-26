@@ -9,9 +9,10 @@ public partial class Main
     public const string BrainTitle = "Organism Brain";
     public BrainPanel BrainTab { get; private set; } = null!;
     public BrainLargePanel BrainLarge { get; private set; } = null!;
+    public double LastBrainMilliseconds { get; private set; }
     // The slot the user picked, or null to follow the chosen action; and the selection whose answer must have arrived.
     private int? brainSlot;
-    private long brainSelection;
+    private long brainSelection, brainUpdated;
     private (ViewFrame? Frame, long? Id, (int, int)? Cell, bool Answered, int? Slot, bool Tab, bool Large)? brainShown;
 
     /// <summary>Below the panel buttons, above everything else on the board.</summary>
@@ -38,7 +39,7 @@ public partial class Main
         DetailTabs.AddThemeStyleboxOverride("tab_hovered", Box(new Color("2a4054"), Accent, 7));
     }
 
-    private void ShowBrainLarge(bool shown) { BrainLarge.Visible = shown; BrainTab.LargerButton.Text = shown ? "Close larger" : "Larger view"; UpdateBrain(); }
+    private void ShowBrainLarge(bool shown) { BrainLarge.Visible = shown; BrainTab.LargerShown(shown); UpdateBrain(); }
 
     private void PickBrainSlot(int slot) { brainSlot = brainSlot == slot ? null : slot; UpdateBrain(); }
 
@@ -52,8 +53,11 @@ public partial class Main
         if (!tab && !large) { brainShown = null; return; }
         var wanted = (DisplayedFrame, selectedId, selectedCell, DisplayedFrame?.AcknowledgedCommand >= brainSelection, brainSlot, tab, large);
         if (brainShown == wanted) return;
-        brainShown = wanted; BrainScene scene = BrainScene.From(wanted.DisplayedFrame, selectedId, selectedCell, wanted.Item4, brainSlot);
+        // Nobody reads faster than this while seasons fly by. A pause, a step, a selection or a click shows at once, and the history has every season.
+        if (brainShown is { } shown && wanted.DisplayedFrame is { IsRunning: true } && shown with { Frame = wanted.DisplayedFrame } == wanted && System.Diagnostics.Stopwatch.GetElapsedTime(brainUpdated).TotalMilliseconds < 250) return;
+        long started = System.Diagnostics.Stopwatch.GetTimestamp(); brainShown = wanted; brainUpdated = started; BrainScene scene = BrainScene.From(wanted.DisplayedFrame, selectedId, selectedCell, wanted.Item4, brainSlot);
         if (tab) BrainTab.ShowScene(scene);
         if (large) BrainLarge.ShowScene(scene);
+        LastBrainMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 }

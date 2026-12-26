@@ -242,14 +242,14 @@ public partial class VerificationRunner
         Main main = viewer!; GetTree().Root.Size = new Vector2I(1024, 640); ViewFrame frame = Full3DFixture(5000, motionRun++); main.DisplayFrame(frame, true); await AllPanels(true);
         TabContainer tabs = Control<TabContainer>("DetailTabs"); var scroll = (ScrollContainer)Control<VBoxContainer>("PatternList").GetParent();
         var faults = new List<string>(); var seen = new List<string>();
-        long? selected = main.SelectedId; tabs.CurrentTab = 1; await Frames(3);
+        long? selected = main.SelectedId; tabs.CurrentTab = 2; await Frames(3);
         Control<VBoxContainer>("PatternList").FindChildren("*", nameof(Button), true, false).OfType<Button>().First().EmitSignal(Button.SignalName.Pressed); await Frames(3);
         string? pattern = main.FullView.HighlightedPattern;
-        foreach (int tab in new[] { 0, 1, 2 })
+        foreach (int tab in new[] { 0, 2, 3 })
         {
             tabs.CurrentTab = tab; await Frames(4);
-            double Value() => tab == 1 ? scroll.ScrollVertical : Control<RichTextLabel>(tab == 0 ? "InspectorText" : "ActivityText").GetVScrollBar().Value;
-            if (tab == 1) scroll.ScrollVertical = 60; else Control<RichTextLabel>(tab == 0 ? "InspectorText" : "ActivityText").GetVScrollBar().Value = 60;
+            double Value() => tab == 2 ? scroll.ScrollVertical : Control<RichTextLabel>(tab == 0 ? "InspectorText" : "ActivityText").GetVScrollBar().Value;
+            if (tab == 2) scroll.ScrollVertical = 60; else Control<RichTextLabel>(tab == 0 ? "InspectorText" : "ActivityText").GetVScrollBar().Value = 60;
             await Frames(2); double before = Value();
             foreach (bool news in new[] { false, true })
             {

@@ -24,6 +24,29 @@ public sealed partial class BrainPanel : MarginContainer
         foreach (BrainCanvas canvas in Canvases) body.AddChild(canvas);
     }
 
+    // While the larger view is open the tab stands at the lights, until the user scrolls it.
+    private bool atLights;
+    private int scrolledTo, scrollBefore;
+
+    public void LargerShown(bool shown)
+    {
+        LargerButton.Text = shown ? "Close larger" : "Larger view";
+        if (shown) { if (!atLights) scrollBefore = scrolledTo = Scroll.ScrollVertical; atLights = true; }
+        else if (atLights && !ScrolledByUser()) { atLights = false; Scroll.ScrollVertical = scrollBefore; }
+        else atLights = false;
+    }
+
+    private int LastScroll => (int)Math.Max(0, Scroll.GetVScrollBar().MaxValue - Scroll.GetVScrollBar().Page);
+    private bool ScrolledByUser() => Scroll.ScrollVertical != scrolledTo && Scroll.ScrollVertical != Math.Min(scrolledTo, LastScroll);
+
+    public override void _Process(double delta)
+    {
+        if (!atLights || !Canvases[2].IsVisibleInTree()) return;
+        if (ScrolledByUser()) { atLights = false; return; }
+        int lights = Math.Min((int)Canvases[2].Position.Y, LastScroll);
+        if (Scroll.ScrollVertical != lights) Scroll.ScrollVertical = lights; scrolledTo = lights;
+    }
+
     public void ShowScene(BrainScene scene)
     {
         Title.Text = Title.TooltipText = scene.Title; Status.Text = scene.Status; Note.Text = scene.Note; Note.Visible = scene.Note.Length > 0; LargerButton.Visible = scene.HasBrain;
@@ -41,7 +64,8 @@ public sealed partial class BrainLargePanel : PanelContainer
     public ScrollContainer Scroll { get; } = new() { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.ShowAlways };
     public BrainCanvas[] Canvases { get; } = { new BrainSlots { Name = "LargeSlots" }, new BrainInputs { Name = "LargeInputs" }, new BrainLights { Name = "LargeLights" }, new BrainHistory { Name = "LargeHistory" } };
 
-    private readonly HFlowContainer body = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    // Slots and lights on the left, inputs and history on the right.
+    private readonly HBoxContainer body = new();
 
     public override void _Ready()
     {
@@ -55,8 +79,12 @@ public sealed partial class BrainLargePanel : PanelContainer
         CloseButton.CustomMinimumSize = new Vector2(0, 26); CloseButton.AddThemeFontSizeOverride("font_size", 12); head.AddChild(CloseButton);
         foreach (Label label in new[] { Status, Note }) { label.AutowrapMode = TextServer.AutowrapMode.WordSmart; column.AddChild(label); }
         column.AddChild(Scroll);
-        body.AddThemeConstantOverride("v_separation", 10); Scroll.AddChild(body);
-        foreach (BrainCanvas canvas in Canvases) body.AddChild(canvas);
+        Scroll.AddChild(body);
+        for (int side = 0; side < 2; side++)
+        {
+            var part = new VBoxContainer(); part.AddThemeConstantOverride("separation", 10); body.AddChild(part);
+            part.AddChild(Canvases[side]); part.AddChild(Canvases[side + 2]);
+        }
         Scroll.Resized += Arrange; Arrange();
     }
 
@@ -64,8 +92,8 @@ public sealed partial class BrainLargePanel : PanelContainer
     private void Arrange()
     {
         float room = Scroll.Size.X - 14; if (room < 200) return;
-        bool wide = room >= 280 + 18 + BrainInputs.WideFrom; float narrow = Math.Min(room, wide ? 280 : 248), inputs = wide ? BrainInputs.WideFrom : Math.Min(room, 326);
-        body.AddThemeConstantOverride("h_separation", wide ? 18 : 10); float[] widths = { narrow, inputs, narrow, narrow };
+        bool wide = room >= 280 + 18 + BrainInputs.WideFrom; float gap = wide ? 18 : 10, left = wide ? Math.Clamp(room - gap - 700, 280, 400) : 248, right = Math.Min(room - gap - left, 860);
+        body.AddThemeConstantOverride("separation", (int)gap); float[] widths = { left, right, left, right };
         for (int i = 0; i < Canvases.Length; i++) Canvases[i].CustomMinimumSize = new Vector2(widths[i], Canvases[i].CustomMinimumSize.Y);
     }
 

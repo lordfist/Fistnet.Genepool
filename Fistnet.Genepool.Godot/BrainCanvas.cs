@@ -11,7 +11,7 @@ public abstract partial class BrainCanvas : Godot.Control
     public sealed record Item(Rect2 Area, string Text, int Size, Color Color, HorizontalAlignment Align);
 
     protected static readonly Color Plus = Main.Accent, Minus = new("ff8b95"), Gold = Main.Warm, Focused = new("7fb2ff"),
-        LightA = new("5cc8ff"), LightB = new("d99bff"), Line = new("35485d"), Faint = new("5d7087"), Cell = new("0f1721");
+        LightA = new("5cc8ff"), LightB = new("d99bff"), Line = new("35485d"), Faint = new("7388a0"), Cell = new("0f1721");
     private readonly List<Item> items = new();
     private readonly List<Action> shapes = new();
     private readonly List<(Rect2 Area, string Text)> tips = new();
@@ -24,12 +24,15 @@ public abstract partial class BrainCanvas : Godot.Control
     public IReadOnlyList<(Rect2 Area, string Text)> Tips => tips;
     public int BuildCount { get; private set; }
     public int DrawCount { get; private set; }
+    public double LastDrawMilliseconds { get; private set; }
     /// <summary>Texts that would not fit into their place.</summary>
     public IEnumerable<string> Clipped => items.Where(item => TextWidth(item.Text, item.Size) > item.Area.Size.X + .5f || item.Area.Position.X < -.5f || item.Area.End.X > Size.X + .5f || item.Area.End.Y > Size.Y + .5f).Select(item => item.Text);
 
     public override void _Ready()
     {
         // Pass, so that the wheel still scrolls what is around it.
+        // Most words and many numbers come again in every season; the font keeps them ready instead of only the last 128.
+        GetThemeDefaultFont().SetCacheCapacity(2048, 128);
         MouseFilter = MouseFilterEnum.Pass; SizeFlagsHorizontal = SizeFlags.ExpandFill;
         Resized += () => { if (Scene != null && Size.X != builtWidth) Rebuild(); };
     }
@@ -52,7 +55,7 @@ public abstract partial class BrainCanvas : Godot.Control
 
     public override void _Draw()
     {
-        DrawCount++;
+        DrawCount++; long started = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (Action shape in shapes) shape();
         Font font = GetThemeDefaultFont();
         foreach (Item item in items)
@@ -60,6 +63,7 @@ public abstract partial class BrainCanvas : Godot.Control
             float baseline = item.Area.Position.Y + (item.Area.Size.Y + font.GetAscent(item.Size) - font.GetDescent(item.Size)) / 2;
             DrawString(font, new Vector2(item.Area.Position.X, baseline), item.Text, item.Align, item.Area.Size.X, item.Size, item.Color);
         }
+        LastDrawMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
     public override string _GetTooltip(Vector2 atPosition)
@@ -82,6 +86,13 @@ public abstract partial class BrainCanvas : Godot.Control
     protected void ClickSlot(Rect2 area, int slot) => clicks.Add((area, () => SlotClicked?.Invoke(slot)));
     protected void Text(float x, float y, float width, float height, string text, int size, Color color, HorizontalAlignment align = HorizontalAlignment.Left) =>
         items.Add(new Item(new Rect2(x, y, width, height), text, size, color, align));
+
+    /// <summary>A number in its column; one with more digits than usual gets smaller letters instead of losing some.</summary>
+    protected void Number(float x, float y, float width, float height, string text, Color color, HorizontalAlignment align = HorizontalAlignment.Right)
+    {
+        int size = 12; while (size > 8 && TextWidth(text, size) > width) size--;
+        Text(x, y, width, height, text, size, color, align);
+    }
 
     protected float Heading(float y, float width, string text, string? tip = null)
     {
@@ -106,8 +117,28 @@ public abstract partial class BrainCanvas : Godot.Control
     protected void Badge(Vector2 middle, float radius, bool second, bool on, bool faded = false)
     {
         Color color = second ? LightB : LightA; if (faded) color = new Color(color, .45f);
-        Shape(() => { if (on) DrawCircle(middle, radius, color); else DrawArc(middle, radius - .5f, 0, Mathf.Tau, 20, new Color(Faint, .8f), 1, true); });
+        Shape(() => Round(middle, radius, on ? 0 : 1, on ? color : new Color(Faint, .8f)));
         Text(middle.X - radius, middle.Y - radius, radius * 2, radius * 2, second ? "B" : "A", (int)MathF.Round(radius * 1.35f), on ? Main.Background : Faint, HorizontalAlignment.Center);
+    }
+
+    // Every circle and arc of Godot is a mesh of its own. There are a hundred of them here, so each size is painted once and then only stamped.
+    private static readonly Dictionary<(float, float), ImageTexture> rounds = new();
+
+    /// <summary>A disc, or a ring of this width that ends at the radius.</summary>
+    protected void Round(Vector2 middle, float radius, float ring, Color color)
+    {
+        if (!rounds.TryGetValue((radius, ring), out ImageTexture? texture))
+        {
+            // Twice the size, so that it stays round between two pixels.
+            int size = 2 * ((int)MathF.Ceiling(radius * 2) + 2); using Image image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                float away = new Vector2(x + .5f - size / 2f, y + .5f - size / 2f).Length() / 2, cover = Math.Clamp(radius - away + .5f, 0, 1); if (ring > 0) cover = Math.Min(cover, Math.Clamp(away - radius + ring + .5f, 0, 1));
+                image.SetPixel(x, y, new Color(1, 1, 1, cover));
+            }
+            rounds[(radius, ring)] = texture = ImageTexture.CreateFromImage(image);
+        }
+        Vector2 half = texture.GetSize() / 4; DrawTextureRect(texture, new Rect2(middle - half, half * 2), false, color);
     }
 
     /// <summary>A connection: colour is the sign, thickness the size of the contribution.</summary>
@@ -116,10 +147,12 @@ public abstract partial class BrainCanvas : Godot.Control
         if (value == 0 || largest <= 0) return;
         var points = new Vector2[17]; float reach = (to.X - from.X) * .5f;
         for (int i = 0; i < points.Length; i++) points[i] = from.BezierInterpolate(from + new Vector2(reach, 0), to - new Vector2(reach, 0), to, i / 16f);
-        Color color = new(value > 0 ? Plus : Minus, .85f); float thickness = 1 + 4 * MathF.Abs(value) / largest;
+        Color color = new(value > 0 ? Plus : Minus, .85f); float thickness = 1 + 4 * MathF.Min(1, MathF.Abs(value) / largest);
         Shape(() => DrawPolyline(points, color, thickness, true));
     }
 
     protected static Color SignColor(float value) => value > 0 ? Plus : value < 0 ? Minus : Faint;
+    /// <summary>Dimmed, but still comfortable to read.</summary>
+    protected static Color DimText(Color color, bool dim) => dim ? new Color(color, .74f) : color;
     protected static Color Dim(Color color, bool dim) => dim ? new Color(color, .5f) : color;
 }

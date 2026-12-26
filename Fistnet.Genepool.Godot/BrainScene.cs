@@ -96,7 +96,14 @@ public sealed class BrainScene
     public bool GeneChanged(int slot) => Turn != null && Organism!.Genes[slot] is var now && (now.Name != Turn.Genes[slot].Name || now.Target != Turn.Genes[slot].Target);
 
     // Three digits on the board, all digits of the 32-bit number in the tooltips.
-    public static string Signed(float value) => value.ToString("+0.000;−0.000;0.000", CultureInfo.InvariantCulture);
-    public static string Plain(float value) => value.ToString("0.000;−0.000;0.000", CultureInfo.InvariantCulture);
+    // Only an exact zero is written as 0.000.
+    public static string Signed(float value) => (value > 0 ? "+" : "") + Plain(value);
+    public static string Plain(float value)
+    {
+        // By way of decimal: the format of a float would round 0.1124999970 twice and write 0.113.
+        decimal size = (decimal)Math.Abs((double)value); string sign = value < 0 ? "−" : "";
+        if (value == 0) return "0.000"; if (size < .00005m) return sign + "<0.0001";
+        int digits = size < .0005m ? 4 : 3; return sign + Math.Round(size, digits, MidpointRounding.AwayFromZero).ToString(digits == 4 ? "0.0000" : "0.000", CultureInfo.InvariantCulture);
+    }
     public static string Exact(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 }

@@ -37,9 +37,9 @@ public sealed partial class BrainLights : BrainCanvas
             textY = Wrapped(textX, textY - 2, room, $"Seen in season {turn.Season:N0}", 12, Main.Ink);
             textY = Wrapped(textX, textY, room, turn.Season > 1 ? $"switched on in season {turn.Season - 1:N0}; blue frame: target of slot {scene.Focus + 1}" : $"no lights were sent before; blue frame: target of slot {scene.Focus + 1}", 10, Main.Muted) + 6;
             textY = Wrapped(textX, textY, room, $"Sent in season {turn.Season:N0}", 12, Main.Ink) + 2; Badge(new Vector2(textX + 9, textY + 9), 9, false, (turn.Lights & 1) != 0); Badge(new Vector2(textX + 31, textY + 9), 9, true, (turn.Lights & 2) != 0);
-            Text(textX + 46, textY, room - 46, 18, Names(turn.Lights), 12, Main.Ink); textY += 21;
+            if (room - 46 >= TextWidth(Names(turn.Lights), 12)) Text(textX + 46, textY, room - 46, 18, Names(turn.Lights), 12, Main.Ink); textY += 21;
             if (scene.LightSums is { } sums)
-                Tip(new Rect2(textX, textY - 42, room, 42), $"Each light is on when the parts of all eight neurons add up to more than zero.\nWorked out from the recorded values with unrounded numbers:\nlight A {Exact(sums.A)}\nlight B {Exact(sums.B)}");
+                Tip(new Rect2(textX, textY - 42, room, 42), $"Each light is on when the parts of all eight neurons add up to more than zero.\nWorked out again from the recorded values, with unrounded numbers:\nlight A {Exact(sums.A)}\nlight B {Exact(sums.B)}");
             textY = Wrapped(textX, textY, room, turn.Kind == ViewTurnKind.NoEligibleGene ? "nothing was possible: no light" : turn.Survived ? $"neighbours could see it in season {turn.Season + 1:N0}" : "it died: nobody could see it", 10, Main.Muted);
             y = Math.Max(y + grid, textY) + 4;
         }

@@ -28,7 +28,7 @@ public partial class Main
         holder.AddThemeStyleboxOverride("panel", Small(new Color(Background, .55f), Colors.Transparent, 3));
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; row.AddThemeConstantOverride("separation", 3); holder.AddChild(row);
         TopButton = Add("TopPanelButton", "Top", "Show or hide everything above the board.", value => SetPanels(Panels with { Top = value }));
-        RightButton = Add("RightPanelButton", "Right", "Show or hide the tabs Organism, Patterns and Activity.", value => SetPanels(Panels with { Right = value }));
+        RightButton = Add("RightPanelButton", "Right", "Show or hide the tabs Organism, Organism Brain, Patterns and Activity.", value => SetPanels(Panels with { Right = value }));
         BottomButton = Add("BottomPanelButton", "Bottom", "Show or hide the history charts and the line below them.", value => SetPanels(Panels with { Bottom = value }));
         FullViewButton = Add("FullViewButton", "Full view", FullViewTooltip, null); FullViewButton.Pressed += ToggleFullView;
         boardSurface.AddChild(holder);
