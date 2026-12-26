@@ -70,7 +70,7 @@ public partial class SettingsDialog : Window
         Preset.ItemSelected += index => ApplyPreset((int)index);
         body.AddChild(Note("ADVANCED · CANDIDATE POLICIES\nOptional comparisons, not recommended or proven balance settings.", Main.Warm));
         var policies = new GridContainer { Columns = 2 }; policies.AddThemeConstantOverride("h_separation", 18); policies.AddThemeConstantOverride("v_separation", 10); body.AddChild(policies);
-        Learning = Main.MakeOptions("Learning", "Repaired legacy", "Bounded exploration");
+        Learning = Main.MakeOptions("Learning", "Repaired legacy", "Bounded exploration", "GP8 brains (experimental)");
         Vitality = Main.MakeOptions("Vitality", "Legacy overweight rule", "Capped health");
         Predation = Main.MakeOptions("Predation", "Damage only", "Actual reserve transfer");
         PolicyRow("Learning", Learning); PolicyRow("Vitality", Vitality); PolicyRow("Predation", Predation);
@@ -93,7 +93,7 @@ public partial class SettingsDialog : Window
         Vitality.Select((int)Draft.Health); Predation.Select((int)Draft.Attack);
         RandomSeed.ButtonPressed = Draft.RandomSeed; SeedValue.Editable = !Draft.RandomSeed;
         var policy = Draft.LoadedPolicy;
-        Learning.TooltipText = $"Bounded option: {policy.ExternalContextLimit} external contexts, {policy.ExplorationPercent}% exploration. Unseen contexts are tried first.";
+        Learning.TooltipText = $"Bounded option: {policy.ExternalContextLimit} external contexts, {policy.ExplorationPercent}% exploration. Unseen contexts are tried first. GP8: every organism has eight neurons that it inherits; it sees its surroundings and the signals of its neighbours.";
         Vitality.TooltipText = $"Capped option: maximum health {policy.MaximumHealth}. Legacy overweight behavior remains available.";
         Predation.TooltipText = $"Reserve transfer: attack costs {policy.AttackCost}; direct lethal hits transfer up to {policy.AttackFoodLimit} actual victim reserves within carrying capacity.";
     }

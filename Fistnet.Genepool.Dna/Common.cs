@@ -49,11 +49,14 @@ namespace Fistnet.Genepool.Dna
         public static SimulationPolicy Policy { get; private set; } = new SimulationPolicy();
         private static long organismIdentity;
         public static long OrganismIdentityCounter => System.Threading.Interlocked.Read(ref organismIdentity);
-        public static void ConfigurePolicy(SimulationPolicy policy)
+        /// <summary>Random numbers for GP8 rows only; null while another learning rule is active.</summary>
+        public static IRandomSource NeuralRandom { get; private set; }
+        public static void ConfigurePolicy(SimulationPolicy policy, int seed = 0)
         {
             policy = policy ?? new SimulationPolicy();
             policy.Validate();
             Policy = policy;
+            NeuralRandom = policy.Learning == LearningPolicy.Gp8 ? new Elements.Brain.Gp8RandomSource(seed) : null;
             organismIdentity = 0;
         }
         internal static long NextOrganismId() => System.Threading.Interlocked.Increment(ref organismIdentity);

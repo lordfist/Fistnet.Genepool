@@ -241,8 +241,9 @@ namespace Fistnet.Genepool.Dna
             }
         }
 
-        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates)
+        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd = default)
         {
+            Brain.Gp8?.BeginSeason();
             if (!_isActive) return null;
             LifetimeSeasons++;
             HasChild = false;
@@ -261,7 +262,7 @@ namespace Fistnet.Genepool.Dna
                 return null;
             }
             currentSequenceIndex++;
-            return Brain.Choose(candidates, Common.Policy);
+            return Brain.Choose(candidates, Common.Policy, crowd);
         }
 
         public void ResolveDecision(ActionDecision decision, Func<Organism, int, int> gather,
@@ -377,10 +378,12 @@ namespace Fistnet.Genepool.Dna
             Id = Common.NextOrganismId(); Parent1Id = parent1.Id; Parent2Id = parent2.Id;
             Generation = Math.Max(parent1.Generation, parent2.Generation) + 1;
             Health = HealthRule == HealthPolicy.Capped ? Math.Min(INITAL_HEALTH, Common.Policy.MaximumHealth) : INITAL_HEALTH; FoodBalance = -FOOD_REDUCTION_PER_BIRTH;
-            DnaSequence = DnaElementFactory.GetDnaSequenceFromParents(this, parent1, parent2, DNA_SEQUENCE_MAXLENGTH);
+            Organism[] sources = Common.NeuralRandom == null ? null : new Organism[DNA_SEQUENCE_MAXLENGTH];
+            DnaSequence = DnaElementFactory.GetDnaSequenceFromParents(this, parent1, parent2, DNA_SEQUENCE_MAXLENGTH, sources);
             DnaCode = Common.CalculateOrganismDnaCode(DnaSequence);
             SequenceAge = DnaCode == parent1.DnaCode ? parent1.SequenceAge : 0;
-            Brain = new StrategyNetwork(this); Brain.LearnFromParents(parent1, parent2);
+            Brain = new StrategyNetwork(this, sources); // GP8 rows come from each gene's own parent
+            if (sources == null) Brain.LearnFromParents(parent1, parent2);
         }
 
         public Organism(List<IDnaElement> dnaSequence)

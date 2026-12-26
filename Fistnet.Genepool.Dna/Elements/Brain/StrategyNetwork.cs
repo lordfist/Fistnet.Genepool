@@ -16,16 +16,26 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         private ActionDecision pending;
         private long pendingVersion;
         private SimulationPolicy policy;
+        private readonly Gp8Brain gp8;
+
+        /// <summary>The GP8 brain that chooses instead of the scores below; null under the other learning rules.</summary>
+        public Gp8Brain Gp8 => gp8;
 
         // Read diagnostics at quiescent boundaries. No caller receives mutable history.
         public int LearningContextCount => mesh.Count;
         public int LearningEntryCount => mesh.Sum(item => item.Value.Count);
         public int ExternalLearningContextCount => mesh.Keys.Count(IsExternal);
 
-        public StrategyNetwork(Organism organism)
+        public StrategyNetwork(Organism organism) : this(organism, null) { }
+
+        internal StrategyNetwork(Organism organism, Organism[] sources)
         {
             me = organism ?? throw new ArgumentNullException(nameof(organism));
             SynchronizeGenes();
+            if (Common.Policy.Learning != LearningPolicy.Gp8) return;
+            // A parent's rows must belong to its present genes before they are copied.
+            if (sources != null) foreach (Organism parent in sources) parent?.Brain.SynchronizeGenes();
+            gp8 = new Gp8Brain(me.DnaSequence, sources);
         }
 
         private static bool IsExternal(string key) => key.StartsWith("E:", StringComparison.Ordinal);
@@ -38,7 +48,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             {
                 if (identities.TryGetValue(slot, out var identity))
                 {
-                    if (!identity.Matches(me.DnaSequence[slot])) InvalidateGene(slot);
+                    if (!identity.Matches(me.DnaSequence[slot]) || gp8 != null && !gp8.Holds(slot, me.DnaSequence[slot])) InvalidateGene(slot);
                 }
                 else identities[slot] = new GeneIdentity(me.DnaSequence[slot]);
             }
@@ -60,7 +70,11 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                 if (context.Value.Count == 0) { mesh.Remove(context.Key); recency.Remove(context.Key); }
             }
             versions[slot] = checked(Version(slot) + 1);
-            if (slot < me.DnaSequence.Count) identities[slot] = new GeneIdentity(me.DnaSequence[slot]);
+            if (slot < me.DnaSequence.Count)
+            {
+                identities[slot] = new GeneIdentity(me.DnaSequence[slot]);
+                gp8?.GeneChanged(slot, me.DnaSequence[slot]);
+            }
             else identities.Remove(slot);
             SimulationDiagnostics.Current?.Count("learning.invalidated_slots");
         }
@@ -74,11 +88,18 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         private void UsePolicy(SimulationPolicy settings)
         {
             settings ??= Common.Policy;
-            if (!ReferenceEquals(policy, settings)) { settings.Validate(); policy = settings; }
+            if (!ReferenceEquals(policy, settings))
+            {
+                settings.Validate();
+                if (settings.Learning == LearningPolicy.Gp8 != (gp8 != null))
+                    throw new InvalidOperationException("GP8 must be chosen before the organisms are created, and stays for their life.");
+                policy = settings;
+            }
             EnforceLimit();
         }
 
-        public ActionDecision Choose(IReadOnlyList<ActionCandidate> candidates, SimulationPolicy settings)
+        // The crowd is only seen by GP8 brains.
+        public ActionDecision Choose(IReadOnlyList<ActionCandidate> candidates, SimulationPolicy settings, Gp8Crowd crowd = default)
         {
             if (pending != null) throw new InvalidOperationException("Complete the selected action before choosing again.");
             if (candidates == null) throw new ArgumentNullException(nameof(candidates));
@@ -112,6 +133,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                     eligible[position] = index;
                     eligibleCount++;
                 }
+                if (gp8 != null) return ChooseGp8(candidates, crowd);
                 if (eligibleCount == 0) return null;
                 for (int index = 0; index < eligibleCount; index++)
                 {
@@ -164,6 +186,19 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             finally { diagnostics?.Timing("dna.decision", Stopwatch.GetTimestamp() - started); }
         }
 
+        // The caller has checked the candidates. Without an action that can be done, nothing is remembered or shown.
+        private ActionDecision ChooseGp8(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd)
+        {
+            int slot = gp8.Decide(candidates, crowd);
+            if (slot < 0) return null;
+            int index = 0;
+            while (candidates[index].Slot != slot) index++;
+            pending = new ActionDecision(candidates[index]) { ChoiceLabel = "GP8" };
+            pendingVersion = Version((byte)slot);
+            SimulationDiagnostics.Current?.Count("choices.gp8");
+            return pending;
+        }
+
         private static ActionCandidate RandomChoice(IReadOnlyList<ActionCandidate> candidates, ReadOnlySpan<int> indices, int count) =>
             candidates[indices[count == 1 ? 0 : Common.RandomSource.Next(count)]];
 
@@ -180,6 +215,11 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             {
                 outcome.StaleCreditDiscarded = true;
                 SimulationDiagnostics.Current?.Count("learning.stale_credit_discarded");
+            }
+            else if (gp8 != null)
+            {
+                if (outcome.ActorPresent && !outcome.ActorAfter.IsDead)
+                    gp8.Learn(candidate.Slot, Gp8Brain.WentThrough(candidate.Identity.Type, outcome));
             }
             else
             {
@@ -223,6 +263,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         public void LearnFromParents(Organism first, Organism second)
         {
             if (pending != null) throw new InvalidOperationException("Cannot replace history with a pending decision.");
+            if (gp8 != null) throw new InvalidOperationException("GP8 brains inherit rows at birth, not scores.");
             SynchronizeGenes();
             UsePolicy(Common.Policy);
             var diagnostics = SimulationDiagnostics.Current;
@@ -300,6 +341,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         {
             if (parent == null) return;
             if (pending != null) throw new InvalidOperationException("Cannot import history with a pending decision.");
+            if (gp8 != null) throw new InvalidOperationException("GP8 brains inherit rows at birth, not scores.");
             SynchronizeGenes(); parent.Brain.SynchronizeGenes(); UsePolicy(Common.Policy);
             foreach (var context in parent.Brain.mesh)
                 foreach (var entry in context.Value)

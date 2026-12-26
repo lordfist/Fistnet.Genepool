@@ -124,7 +124,9 @@ namespace Fistnet.Genepool.Dna
             return sequence;
         }
 
-        public static List<IDnaElement> GetDnaSequenceFromParents(Organism owner, Organism parent1, Organism parent2, byte sequenceLength)
+        // Sources, when given, receives the parent of every slot; a birth defect has none.
+        public static List<IDnaElement> GetDnaSequenceFromParents(Organism owner, Organism parent1, Organism parent2, byte sequenceLength,
+            Organism[] sources = null)
         {
             List<IDnaElement> dnaSequence = new List<IDnaElement>();
             int sequenceChoice = Common.GetRandomIntegerSeed();
@@ -136,10 +138,9 @@ namespace Fistnet.Genepool.Dna
                         dnaSequence.Add(DnaElementFactory.GetRandomDnaElement(owner, i));   // birth defect 1:1000
                     else
                     {
-                        if (i % 2 == 0)
-                            dnaSequence.Add(parent1.DnaSequence[i].CopyToChild(owner));
-                        else
-                            dnaSequence.Add(parent2.DnaSequence[i].CopyToChild(owner));
+                        Organism source = i % 2 == 0 ? parent1 : parent2;
+                        dnaSequence.Add(source.DnaSequence[i].CopyToChild(owner));
+                        if (sources != null) sources[i] = source;
                     }
                 }
             }
@@ -151,10 +152,9 @@ namespace Fistnet.Genepool.Dna
                         dnaSequence.Add(DnaElementFactory.GetRandomDnaElement(owner, i));   // birth defect 1:1000
                     else
                     {
-                        if (i < sequenceLength / 2)
-                            dnaSequence.Add(parent1.DnaSequence[i].CopyToChild(owner));
-                        else
-                            dnaSequence.Add(parent2.DnaSequence[i].CopyToChild(owner));
+                        Organism source = i < sequenceLength / 2 ? parent1 : parent2;
+                        dnaSequence.Add(source.DnaSequence[i].CopyToChild(owner));
+                        if (sources != null) sources[i] = source;
                     }
                 }
             }

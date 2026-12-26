@@ -130,7 +130,7 @@ public partial class Main
     public static string Configuration(SimulationRunOptions options) => $"Random placement {options.InitialPopulationPercent}%  ·  " +
         (options.FounderRepertoire == FounderRepertoire.UnrestrictedRandom ? "Unrestricted random DNA" : "Constrained DNA: gather + reproduce") +
         $"  ·  Seed {options.Seed}  ·  Food {options.InitialCellFood}/10  ·  Regrowth {options.FoodRegrowthPerAge}/cycle  ·  Reserves {options.InitialOrganismFood}/10  ·  " +
-        (options.Policy.Learning == LearningPolicy.RepairedLegacy ? "Legacy learning" : "Exploratory learning") + " / " +
+        (options.Policy.Learning switch { LearningPolicy.RepairedLegacy => "Legacy learning", LearningPolicy.Gp8 => "GP8 brains", _ => "Exploratory learning" }) + " / " +
         (options.Policy.Health == HealthPolicy.LegacyOverweight ? "overweight rule" : "capped health") + " / " +
         (options.Policy.Attack == AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks");
 }

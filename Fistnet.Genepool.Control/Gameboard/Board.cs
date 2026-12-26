@@ -72,7 +72,7 @@ namespace Fistnet.Genepool.Control.Gameboard
             bool reference = options.Mode == SimulationMode.DeterministicReference;
             Common.ConfigureRandom(options.RandomSource ?? (reference
                 ? (IRandomSource)new SeededRandomSource(options.Seed) : new SystemRandomSource(options.Seed)), reference);
-            Common.ConfigurePolicy(options.Policy);
+            Common.ConfigurePolicy(options.Policy, options.Seed);
             isInitialized = false;
             Season = 0;
             RuleManager.Reset();
@@ -252,7 +252,7 @@ namespace Fistnet.Genepool.Control.Gameboard
                             }
                         foreach (SeasonActor actor in cohort)
                         {
-                            actor.Decision = actor.Organism.PrepareSeason(actor.Candidates);
+                            actor.Decision = actor.Organism.PrepareSeason(actor.Candidates, ExecuteOrganismSequenceRule.Crowd(actor.Origin));
                             actor.Organism.Deactivate();
                             actor.Candidates = null;
                         }
@@ -297,6 +297,8 @@ namespace Fistnet.Genepool.Control.Gameboard
                 SeasonActorCompleted?.Invoke(actor.Organism, actor.Decision, present.Contains(actor.Organism),
                     actor.Origin.Position.X, actor.Origin.Position.Y);
             }
+            // Everyone shows the new signals at the same moment, wherever it stands now.
+            foreach (SeasonActor actor in cohort) actor.Organism.Brain.Gp8?.Publish(present.Contains(actor.Organism));
             ClearSeasonLists();
             diagnostics?.Timing("phase.evaluation", Stopwatch.GetTimestamp() - evaluationStarted);
 

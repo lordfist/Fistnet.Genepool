@@ -11,6 +11,7 @@ using System.Text.Json;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
+using Fistnet.Genepool.Dna.Elements.Brain;
 using Fistnet.Genepool.Dna.Effects;
 
 namespace Fistnet.Genepool.Control
@@ -60,6 +61,10 @@ namespace Fistnet.Genepool.Control
                 ["dnaStatistics"] = exporter.Encode(Board.DnaUsageStatistics),
                 ["patternStatistics"] = exporter.Encode(Board.OrganismUsageStatistics)
             };
+            IRandomSource neural = Common.NeuralRandom;
+            long neuralDraws = neural?.DrawCount ?? 0;
+            string neuralState = neural?.State;
+            if (neural != null) root["neuralRandom"] = new { algorithm = neural.Algorithm, state = neuralState, drawCount = neuralDraws };
             var cells = new List<object>(Board.BOARD_SIZE * Board.BOARD_SIZE);
             for (int x = 0; x < Board.BOARD_SIZE; x++)
                 for (int y = 0; y < Board.BOARD_SIZE; y++)
@@ -69,7 +74,8 @@ namespace Fistnet.Genepool.Control
             string json = JsonSerializer.Serialize(root);
             if (Board.Season != season || RuleManager.CurrentRuleIndex != rule ||
                 Common.RandomSource.DrawCount != draws || Common.RandomSource.State != randomState ||
-                Common.RandomSource.Algorithm != randomAlgorithm)
+                Common.RandomSource.Algorithm != randomAlgorithm ||
+                !ReferenceEquals(Common.NeuralRandom, neural) || (neural?.DrawCount ?? 0) != neuralDraws || neural?.State != neuralState)
                 throw new InvalidOperationException("Simulation changed during reference-state capture.");
             return new SimulationSnapshot(json);
         }
@@ -156,6 +162,7 @@ namespace Fistnet.Genepool.Control
                         field.Name == "<CellExecution>k__BackingField" && options.CellExecution == CellExecutionMode.Automatic)) continue;
                     if (value is BoardSquare && field.Name == "foodRegrowthPerAge" && (byte)field.GetValue(value) == 1) continue;
                     if (value is ActionDecision && field.Name == "<ChoiceLabel>k__BackingField") continue;
+                    if (value is StrategyNetwork network && field.Name == "gp8" && network.Gp8 == null) continue; // other learning rules
                     if (value is Organism && field.DeclaringType == typeof(Organism) &&
                         (field.Name == "<EffectsStack>k__BackingField" || field.Name == "_referenceEffects"))
                         continue; // PendingEffects below exposes the actual execution order once.

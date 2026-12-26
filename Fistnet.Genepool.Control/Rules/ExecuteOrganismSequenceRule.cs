@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Dna;
+using Fistnet.Genepool.Dna.Elements.Brain;
 
 namespace Fistnet.Genepool.Control.Rules
 {
@@ -18,9 +19,24 @@ namespace Fistnet.Genepool.Control.Rules
         {
             if (!boardSquare.IsOccupied) return null;
             Organism organism = boardSquare.Occupant;
-            ActionDecision decision = organism.PrepareSeason(BuildCandidates(boardSquare));
+            ActionDecision decision = organism.PrepareSeason(BuildCandidates(boardSquare), Crowd(boardSquare));
             organism.Deactivate();
             return decision;
+        }
+
+        // Each adjacent cell once, whatever the genes aim at. Signals change only between seasons.
+        internal static Gp8Crowd Crowd(BoardSquare boardSquare)
+        {
+            if (boardSquare.Occupant?.Brain.Gp8 == null) return default;
+            int first = 0, second = 0, column = boardSquare.Position.X, line = boardSquare.Position.Y;
+            for (int x = Math.Max(0, column - 1); x <= Math.Min(Board.BOARD_SIZE - 1, column + 1); x++)
+                for (int y = Math.Max(0, line - 1); y <= Math.Min(Board.BOARD_SIZE - 1, line + 1); y++)
+                {
+                    if (x == column && y == line) continue;
+                    int shown = Board.BoardElement[x, y].Occupant?.Brain.Gp8?.Signals ?? 0;
+                    first += shown & 1; second += shown >> 1;
+                }
+            return new Gp8Crowd(first, second);
         }
 
         public static IReadOnlyList<ActionCandidate> BuildCandidates(BoardSquare boardSquare) => BuildCandidates(boardSquare, null);
