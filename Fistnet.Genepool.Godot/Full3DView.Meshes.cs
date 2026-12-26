@@ -20,8 +20,10 @@ internal sealed class Full3DShapes
     {
         internal required Vector3[] Vertices { get; init; }
         internal required Vector3[] Normals { get; init; }
-        /// <summary>Baked shade in U: 1 keeps the DNA colour, lower darkens hollows and organ bases.</summary>
+        /// <summary>Baked shade in U: 1 keeps the DNA colour, lower darkens hollows and organ bases. V is 0 on the film and 1 on the back of a strand.</summary>
         internal required Vector2[] Shades { get; init; }
+        /// <summary>Mats only: where the vertex lies, counted from the crown.</summary>
+        internal Vector2[]? Spread { get; init; }
         internal required int[] Indices { get; init; }
         /// <summary>Organs only: position and tilt, then normal and reach, at the height of the organ's movement. Four values per vertex.</summary>
         internal (float[] Positions, float[] Normals)? Peaks { get; init; }
@@ -36,6 +38,7 @@ internal sealed class Full3DShapes
             arrays[(int)Mesh.ArrayType.Normal] = Normals;
             arrays[(int)Mesh.ArrayType.TexUV] = Shades;
             arrays[(int)Mesh.ArrayType.Index] = Indices;
+            if (Spread != null) arrays[(int)Mesh.ArrayType.TexUV2] = Spread;
             Mesh.ArrayFormat format = 0;
             if (Peaks is { } peaks)
             {
@@ -55,6 +58,7 @@ internal sealed class Full3DShapes
     private readonly Shape[] low = new Shape[Masks], middle = new Shape[Masks * Variants], near = new Shape[Masks * Variants];
     private readonly Shape[] organs = new Shape[OrganTypes];
     private readonly float[][] nearHeights = new float[Masks * Variants][];
+    private readonly Vector2[] crowns = new Vector2[Variants];
     private const int NearCells = 28, MiddleCells = 14, LowCells = 9;
 
     private Full3DShapes()
@@ -64,7 +68,7 @@ internal sealed class Full3DShapes
         {
             int index = variant * Masks + mask;
             var field = new MatField(variant, mask);
-            near[index] = BakeMat(field, NearCells, 1, out nearHeights[index]);
+            crowns[variant] = field.Crown; near[index] = BakeMat(field, NearCells, 1, out nearHeights[index]);
             middle[index] = BakeMat(field, MiddleCells, 2, out _);
             if (variant == 0) low[mask] = Flatten(BakeMat(field, LowCells, 0, out _));
         }
@@ -75,6 +79,8 @@ internal sealed class Full3DShapes
     internal Shape Middle(int variant, int mask) => middle[variant * Masks + mask];
     internal Shape Near(int variant, int mask) => near[variant * Masks + mask];
     internal Shape Organ(int type) => organs[type];
+    /// <summary>Where the crown stands and the strands begin, from the cell centre. It is the same for every neighbour mask.</summary>
+    internal Vector2 Crown(int variant) => crowns[variant];
 
     /// <summary>Height of the near mat at a local point, read from the baked grid that is drawn.</summary>
     internal float MatHeight(int variant, int mask, float x, float z)
@@ -99,11 +105,15 @@ internal sealed class Full3DShapes
         internal readonly List<Node[]> Filaments = new();
         private readonly List<(Vector2 Center, float Radius)> pores = new();
         private readonly int mask;
-        private readonly float phase;
+        private readonly float phase, crownWidth, crownHeight;
+        internal readonly Vector2 Crown;
 
         internal MatField(int variant, int mask)
         {
             this.mask = mask; phase = 1.7f + variant * 2.39f;
+            // Off the centre, or the crowns of a full board stand in rows.
+            Crown = Direction(variant * 2.4f + .9f) * (.075f + .065f * (variant * 5 % 8) / 7f);
+            crownWidth = .20f + .07f * (variant * 3 % 8) / 7f; crownHeight = .046f + .022f * (variant * 7 % 8) / 7f;
             // One random sequence per variant, consumed identically for every mask: a changing neighbour
             // moves only the edge that faces it, and the rest of the mat keeps its shape.
             var random = new Random(7919 * (variant + 1));
@@ -114,10 +124,10 @@ internal sealed class Full3DShapes
                 float angle = (i + Next(-.32f, .32f)) * Mathf.Tau / arms + phase;
                 float bend = Next(-.35f, .35f), fork = Next(.40f, .62f), split = Next(.16f, .34f);
                 float leftLength = Next(.86f, 1.04f), rightLength = Next(.70f, .98f), wiggle = Next(-.030f, .030f), thick = Next(.024f, .034f);
-                Vector2 joint = Direction(angle + bend * .3f) * Tip(angle) * fork;
+                Vector2 joint = Crown * (1 - fork) + Direction(angle + bend * .3f) * Tip(angle) * fork;
                 Vector2 left = Limit(Direction(angle - split) * Tip(angle - split) * leftLength);
                 Vector2 right = Limit(Direction(angle + split) * Tip(angle + split) * rightLength);
-                Filaments.Add(Branch(Direction(angle) * .05f, joint, wiggle, thick, thick * .80f, 3));
+                Filaments.Add(Branch(Crown + Direction(angle) * .05f, joint, wiggle, thick, thick * .80f, 3));
                 Filaments.Add(Branch(joint, left, -wiggle, thick * .78f, .005f, 4));
                 Filaments.Add(Branch(joint, right, wiggle * 1.4f, thick * .66f, .004f, 4));
             }
@@ -196,8 +206,22 @@ internal sealed class Full3DShapes
                 if (inside > 0) film -= .075f * MathF.Min(1, inside * 1.5f);
             }
             // A low swelling, not a ball: the crown stands on it.
-            float swell = Math.Clamp(1 - distance / .24f, 0, 1);
-            return film + .062f * swell * swell * (3 - 2 * swell);
+            float swell = Math.Clamp(1 - point.DistanceTo(Crown) / crownWidth, 0, 1);
+            return film + crownHeight * swell * swell * (3 - 2 * swell);
+        }
+
+        /// <summary>How deep a place on the film lies between or beside strands: 1 right next to one, 0 far from all.</summary>
+        internal float Hollow(Vector2 point)
+        {
+            float nearest = 1;
+            foreach (Node[] branch in Filaments)
+                for (int i = 1; i < branch.Length; i++)
+                {
+                    Vector2 from = branch[i - 1].Position, line = branch[i].Position - from;
+                    float t = Math.Clamp((point - from).Dot(line) / line.LengthSquared(), 0, 1);
+                    nearest = MathF.Min(nearest, (from + line * t).DistanceSquaredTo(point));
+                }
+            return MathF.Exp(-nearest / (.055f * .055f));
         }
     }
     /// <param name="everyArm">1 bakes every filament arm, 2 every second one with stiffer curves, 0 none.</param>
@@ -214,7 +238,7 @@ internal sealed class Full3DShapes
         grid = heights;
         float At(int x, int z) => heights[Math.Clamp(z, 0, cells) * side + Math.Clamp(x, 0, cells)];
         var remap = new int[side * side]; System.Array.Fill(remap, -1);
-        var vertices = new List<Vector3>(); var normals = new List<Vector3>(); var shades = new List<Vector2>(); var indices = new List<int>();
+        var vertices = new List<Vector3>(); var normals = new List<Vector3>(); var shades = new List<Vector2>(); var spread = new List<Vector2>(); var indices = new List<int>();
         int Vertex(int x, int z)
         {
             int source = z * side + x;
@@ -224,8 +248,9 @@ internal sealed class Full3DShapes
             vertices.Add(new Vector3(-Reach + x * step, height, -Reach + z * step));
             normals.Add(new Vector3(At(x - 1, z) - At(x + 1, z), step * 2, At(x, z - 1) - At(x, z + 1)).Normalized());
             // The film is a little darker than the filaments on it, so branching shows in one DNA colour.
-            float shade = .78f + Math.Clamp(height, 0, .08f) * 1.8f + Math.Clamp((height - around) * 5, -.12f, .06f);
-            shades.Add(new Vector2(Math.Clamp(shade, .62f, 1), 0));
+            var place = new Vector2(-Reach + x * step, -Reach + z * step);
+            float shade = .85f + Math.Clamp(height, 0, .08f) * 1.8f + Math.Clamp((height - around) * 5, -.12f, .06f) - (everyArm > 0 ? .16f * field.Hollow(place) : 0);
+            shades.Add(new Vector2(Math.Clamp(shade, .56f, 1), 0)); spread.Add(place - field.Crown);
             return remap[source] = vertices.Count - 1;
         }
         void Triangle((int X, int Z) a, (int X, int Z) b, (int X, int Z) c)
@@ -244,13 +269,13 @@ internal sealed class Full3DShapes
             { Triangle((x, z), (x + 1, z), (x, z + 1)); Triangle((x + 1, z), (x + 1, z + 1), (x, z + 1)); }
         }
         for (int i = 0; everyArm > 0 && i < field.Filaments.Count; i++)
-            if (i / 3 % everyArm == 0) AddFilament(field, field.Filaments[i], everyArm, vertices, normals, shades, indices);
-        return Finish(vertices, normals, shades, indices);
+            if (i / 3 % everyArm == 0) AddFilament(field, field.Filaments[i], everyArm, vertices, normals, shades, spread, indices);
+        return Finish(vertices, normals, shades, indices, spread);
     }
 
     /// <summary>A rounded ridge lying on the film, or on the ground beyond the film's edge.</summary>
     private static void AddFilament(MatField field, MatField.Node[] nodes, int step, List<Vector3> vertices, List<Vector3> normals,
-        List<Vector2> shades, List<int> indices)
+        List<Vector2> shades, List<Vector2> spread, List<int> indices)
     {
         int previous = -1;
         for (int i = 0; i < nodes.Length; i = i + step >= nodes.Length && i < nodes.Length - 1 ? nodes.Length - 1 : i + step)
@@ -258,9 +283,10 @@ internal sealed class Full3DShapes
             Vector2 along = (nodes[Math.Min(i + 1, nodes.Length - 1)].Position - nodes[Math.Max(i - 1, 0)].Position).Normalized();
             var side = new Vector3(-along.Y, 0, along.X); var center = new Vector3(nodes[i].Position.X, 0, nodes[i].Position.Y);
             float radius = nodes[i].Radius, ground = field.FilamentGround(nodes[i].Position); int ring = vertices.Count;
-            vertices.Add(center - side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f - side).Normalized()); shades.Add(new Vector2(.80f, 0));
+            vertices.Add(center - side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f - side).Normalized()); shades.Add(new Vector2(.84f, 0));
             vertices.Add(center + Vector3.Up * (ground + radius * 1.25f)); normals.Add(Vector3.Up); shades.Add(Vector2.One);
-            vertices.Add(center + side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f + side).Normalized()); shades.Add(new Vector2(.80f, 0));
+            vertices.Add(center + side * radius * 1.15f + Vector3.Up * (ground - .006f)); normals.Add((Vector3.Up * .45f + side).Normalized()); shades.Add(new Vector2(.84f, 0));
+            for (int corner = ring; corner < ring + 3; corner++) spread.Add(new Vector2(vertices[corner].X, vertices[corner].Z) - field.Crown);
             if (previous >= 0)
                 foreach (int column in new[] { 0, 1 })
                 {
@@ -278,7 +304,7 @@ internal sealed class Full3DShapes
         return shape;
     }
 
-    private static Shape Finish(List<Vector3> vertices, List<Vector3> normals, List<Vector2> shades, List<int> indices)
+    private static Shape Finish(List<Vector3> vertices, List<Vector3> normals, List<Vector2> shades, List<int> indices, List<Vector2>? spread = null)
     {
         Vector3 low = vertices[0], high = vertices[0];
         foreach (Vector3 vertex in vertices) { low = low.Min(vertex); high = high.Max(vertex); }
@@ -289,7 +315,7 @@ internal sealed class Full3DShapes
             Vector3 face = (vertices[c] - vertices[a]).Cross(vertices[b] - vertices[a]);
             if (face.Dot(normals[a] + normals[b] + normals[c]) < 0) (indices[i + 1], indices[i + 2]) = (c, b);
         }
-        return new Shape { Vertices = vertices.ToArray(), Normals = normals.ToArray(), Shades = shades.ToArray(),
+        return new Shape { Vertices = vertices.ToArray(), Normals = normals.ToArray(), Shades = shades.ToArray(), Spread = spread?.ToArray(),
             Indices = indices.ToArray(), Bounds = new Aabb(low, high - low) };
     }
 
@@ -402,7 +428,7 @@ internal sealed class Full3DShapes
         {
             vertices.Add(position); normals.Add(normal.Normalized());
             // Darker at the root, so a crown reads against its own mat even in one flat DNA colour.
-            shades.Add(new Vector2(shade > 0 ? shade : Math.Clamp(.76f + position.Y * 2.4f, .76f, 1), 0));
+            shades.Add(new Vector2(shade > 0 ? shade : Math.Clamp(.80f + position.Y * 2.4f, .80f, 1), .7f));
             return vertices.Count - 1;
         }
         private void Quad(int a, int b, int c, int d)

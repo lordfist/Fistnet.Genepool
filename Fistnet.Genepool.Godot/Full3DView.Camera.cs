@@ -152,7 +152,9 @@ public partial class Full3DView
         cameraPosition = new Vector3(focus.X, 0, focus.Y) + back * distance; cameraForward = -back;
         // Nothing drawn can be nearer than where the lowest view ray meets the top of the tissue.
         float half = Mathf.DegToRad(FieldOfViewDegrees) / 2;
-        float near = Math.Max(.05f, .9f * (cameraPosition.Y - MovingHeight) / (sin + cos * MathF.Tan(half)));
+        float Nearest(float top) => .9f * (cameraPosition.Y - top) / (sin + cos * MathF.Tan(half));
+        // Grown organs are higher, but they only exist where cells are small, so they never come close to the camera.
+        float near = Math.Max(.05f, Math.Min(Nearest(MovingHeight), Math.Max(Nearest(GrownHeight), .9f * FocalPixels / GrowingPixels - GrownReach)));
         float far = near + 1;
         foreach (float z in new[] { -1f, board.Y + 1 })
             far = Math.Max(far, (new Vector3(focus.X, 0, z) - cameraPosition).Dot(cameraForward) + 2);
@@ -194,7 +196,10 @@ public partial class Full3DView
         float pixels = depth > .01f ? FocalPixels / depth : float.MaxValue;
         byte tier = (byte)(pixels < 12 ? 1 : pixels < 32 ? 2 : 3);
         bool acts = tier == 3 && motion.Acts;
-        float height = acts ? MovingHeight : tier == 3 ? Full3DShapes.MaximumHeight : BodyHeight, side = acts ? MovingReach : Full3DShapes.Reach;
+        // The shader measures at the root of the organ, a little beside the cell centre used here.
+        bool grown = acts && pixels < GrowingPixels * 1.2f;
+        float height = grown ? GrownHeight : acts ? MovingHeight : tier == 3 ? Full3DShapes.MaximumHeight : BodyHeight;
+        float side = grown ? GrownReach : acts ? MovingReach : Full3DShapes.Reach;
         // A glide needs the whole way from the source cell.
         Vector2 half = motion.Glide / 2; float sideX = side + MathF.Abs(half.X), sideZ = side + MathF.Abs(half.Y);
         var center = new Vector3(x + .5f + half.X, height / 2, y + .5f + half.Y);

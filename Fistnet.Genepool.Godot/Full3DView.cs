@@ -113,6 +113,8 @@ public partial class Full3DView : global::Godot.Control
         groundMaterial = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
         bodyMaterial = new ShaderMaterial { Shader = new Shader { Code = BodyShader } };
         organMaterial = new ShaderMaterial { Shader = new Shader { Code = OrganShader } };
+        grainTexture = CreateGrain();
+        foreach (ShaderMaterial material in new[] { groundMaterial, bodyMaterial, organMaterial }) material.SetShaderParameter("grain", grainTexture);
         ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
         world.AddChild(ground);
         // From the upper left and slightly in front, so the visible flanks of tall tissue stay readable.
@@ -188,8 +190,8 @@ public partial class Full3DView : global::Godot.Control
         ground!.Visible = frame != null;
         if (frame != null)
         {
-            if (groundStale) { UploadGround(frame); groundStale = false; GroundUploadCount++; }
             bool moving = time < motionEnd, travelling = moving && time < travelStart + travelLength;
+            if (groundStale) { UploadGround(frame, travelling); groundStale = false; GroundUploadCount++; }
             for (int i = 0; i < drawnTiers.Length; i++)
             {
                 Motion motion = moving ? motions[i] : default;
@@ -209,14 +211,16 @@ public partial class Full3DView : global::Godot.Control
         UploadCount++; TotalUploadMilliseconds += LastUploadMilliseconds;
     }
 
-    private void UploadGround(ViewFrame shown)
+    private void UploadGround(ViewFrame shown, bool travelling)
     {
         var pixels = new byte[shown.Width * shown.Height * 4];
         for (int i = 0; i < shown.Cells.Count; i++)
         {
             Color color = layer == BoardLayer.Organisms ? BoardView3D.OrganismsGroundColor : BoardView3D.FoodColor(shown.Cells[i].Food);
-            pixels[i * 4] = (byte)color.R8; pixels[i * 4 + 1] = (byte)color.G8; pixels[i * 4 + 2] = (byte)color.B8; pixels[i * 4 + 3] = 255;
+            pixels[i * 4] = (byte)color.R8; pixels[i * 4 + 1] = (byte)color.G8; pixels[i * 4 + 2] = (byte)color.B8;
         }
+        MarkContacts(pixels, travelling);
+        groundMaterial!.SetShaderParameter("soil", layer == BoardLayer.Organisms ? 0 : .06f);
         using var image = Image.CreateFromData(shown.Width, shown.Height, false, Image.Format.Rgba8, pixels);
         if (groundTexture == null || groundTexture.GetWidth() != shown.Width || groundTexture.GetHeight() != shown.Height)
         {
@@ -233,7 +237,8 @@ public partial class Full3DView : global::Godot.Control
 
     private void AddOrganism(ViewCell cell, byte tier, Motion motion)
     {
-        Color color = BoardView3D.ColonyColor(cell, highlightedPattern);
+        // The bodies are opaque, so the alpha channel is free to carry what differs between organisms of one colour.
+        Color color = BoardView3D.ColonyColor(cell, highlightedPattern) with { A = Vary(SeedOf(cell), 5) };
         PlaceOrganism(cell, tier);
         Vector2 way = motion.Grows ? new Vector2(9, 0) : motion.Glide;
         for (int i = 0; i < parts.Count; i++)
@@ -271,7 +276,7 @@ public partial class Full3DView : global::Godot.Control
 
     /// <summary>Every batch may hold organisms anywhere on the board, so its bounds are the whole board.</summary>
     private void SetBounds(Batch batch) =>
-        batch.Instances.CustomAabb = new Aabb(new Vector3(-1, -.1f, -1), new Vector3(frame!.Width + 2, 1, frame.Height + 2));
+        batch.Instances.CustomAabb = new Aabb(new Vector3(-2, -.1f, -2), new Vector3(frame!.Width + 4, GrownHeight + .2f, frame.Height + 4));
 
     /// <summary>Stable decoration derived from the organism's own seed; it never draws simulation randomness.</summary>
     private static float Vary(uint seed, uint salt)
@@ -280,6 +285,8 @@ public partial class Full3DView : global::Godot.Control
         value ^= value >> 15; value *= 2246822519; value ^= value >> 13; value *= 3266489917; value ^= value >> 16;
         return (value & 0xFFFFFF) / (float)0x1000000;
     }
+
+    private static uint SeedOf(ViewCell cell) => (uint)MathF.Round(BoardView3D.ColonySeed(cell) * 65535);
 
     /// <summary>The action type in one DNA slot, from the colour code packed by the view collector.</summary>
     internal static int SlotType(int colorArgb, int slot) => ((colorArgb & 0xFFFFFF) >> ((7 - slot) * 3)) & 7;
@@ -294,11 +301,16 @@ public partial class Full3DView : global::Godot.Control
         return mask;
     }
 
+    /// <summary>Farthest that an organ stands from the centre of its cell.</summary>
+    internal const float OrganReach = .31f;
+    /// <summary>Largest size of the organ of slot 1, and of the other seven.</summary>
+    internal const float CentralOrganScale = 1.25f, OrganScale = .81f;
+
     /// <summary>Fills <see cref="parts"/> with the body first and then its organs.</summary>
     private void PlaceOrganism(ViewCell cell, byte tier)
     {
         parts.Clear();
-        uint seed = (uint)MathF.Round(BoardView3D.ColonySeed(cell) * 65535);
+        uint seed = SeedOf(cell);
         int variant = (int)(Vary(seed, 1) * Full3DShapes.Variants), turn = (int)(Vary(seed, 2) * 4);
         // A quarter turn moves local east to world north, so rotate the neighbour bits the other way.
         int mask = NeighbourMask(cell.X, cell.Y); mask = (mask << turn | mask >> (4 - turn)) & 15;
@@ -310,13 +322,16 @@ public partial class Full3DView : global::Godot.Control
         parts.Add(new Part(body, new Transform3D(new Basis(new Vector3(cos, 0, -sin), new Vector3(0, thickness, 0), new Vector3(sin, 0, cos)), center)));
         if (tier < 3) return;
         float start = Vary(seed, 4) * Mathf.Tau;
+        Vector2 local = shapes.Crown(variant), crown = new(local.X * cos + local.Y * sin, local.Y * cos - local.X * sin);
         for (int slot = 0; slot < 8; slot++)
         {
-            // Slot 1 of the DNA stands tallest in the middle; the other seven surround it in order.
+            // Slot 1 of the DNA stands tallest in the middle of the crown; the other seven surround it in order.
             float angle = start + (slot + (Vary(seed, 10 + (uint)slot) - .5f) * .45f) * Mathf.Tau / 7;
             float distance = slot == 0 ? .03f : .185f + .055f * Vary(seed, 20 + (uint)slot);
-            float scale = (slot == 0 ? 1.18f : .70f) * (.94f + .12f * Vary(seed, 30 + (uint)slot));
-            float x = MathF.Cos(angle), z = MathF.Sin(angle), offsetX = x * distance, offsetZ = z * distance;
+            float scale = slot == 0 ? CentralOrganScale * (.80f + .20f * Vary(seed, 30)) : OrganScale * (.74f + .26f * Vary(seed, 30 + (uint)slot));
+            float x = MathF.Cos(angle), z = MathF.Sin(angle);
+            // A crown near the edge of a lone mat keeps its outer organs on the film.
+            var (offsetX, offsetZ) = (crown + new Vector2(x, z) * distance).LimitLength(OrganReach);
             float height = shapes.MatHeight(variant, mask, offsetX * cos - offsetZ * sin, offsetX * sin + offsetZ * cos);
             var basis = new Basis(new Vector3(x, 0, z) * scale, Vector3.Up * scale, new Vector3(-z, 0, x) * scale);
             parts.Add(new Part(shapes.Organ(SlotType(cell.ColorArgb, slot)), new Transform3D(basis,
@@ -362,22 +377,7 @@ public partial class Full3DView : global::Godot.Control
             batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
         }
         batches.Clear();
-        groundTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
+        groundTexture?.Dispose(); grainTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
         groundMaterial?.Dispose(); bodyMaterial?.Dispose(); organMaterial?.Dispose(); camera?.Environment?.Dispose();
     }
-
-    private const string GroundShader = """
-        shader_type spatial;
-        render_mode unshaded, cull_disabled;
-        uniform sampler2D cells : filter_nearest, repeat_disable;
-        uniform vec2 board = vec2(100.0);
-        void fragment() {
-            vec2 place = UV * board;
-            vec2 edge = min(fract(place), 1.0 - fract(place));
-            vec2 pixel = max(fwidth(place), vec2(0.0001));
-            vec2 line = (1.0 - smoothstep(pixel * 0.5, pixel * 1.5, edge)) * (1.0 - smoothstep(vec2(0.04), vec2(0.09), pixel));
-            ALBEDO = texture(cells, UV).rgb * (1.0 - 0.18 * max(line.x, line.y));
-        }
-        """;
-
 }

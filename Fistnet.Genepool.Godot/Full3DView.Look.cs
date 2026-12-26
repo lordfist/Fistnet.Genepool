@@ -1,0 +1,183 @@
+using Fistnet.Genepool.Control;
+using Godot;
+using BoardLayer = Fistnet.Genepool.Control.Presentation.BoardLayer;
+
+namespace Fistnet.Genepool.GodotViewer;
+
+/// <summary>
+/// Soil, contact shade and tissue surface. All of it only multiplies the food and DNA colours, so no hue ever shifts;
+/// the two neutral exceptions are the acting organ and a faint sheen on raised strands. Everything fades out towards
+/// 12 pixels per cell, where the board shows plain colours.
+/// </summary>
+public partial class Full3DView
+{
+    /// <summary>What the ground shader reads from the alpha channel of a cell. A travelling body takes its shade along.</summary>
+    private const byte FreeCell = 0, LeavingCell = 64, ArrivingCell = 128, OccupiedCell = 255;
+    private ImageTexture? grainTexture;
+
+    /// <summary>Marks where organisms touch the ground. The Food layer draws none, so nothing shades it.</summary>
+    private void MarkContacts(byte[] pixels, bool travelling)
+    {
+        if (layer == BoardLayer.Food) return;
+        for (int i = 0; i < occupied.Length; i++)
+            if (occupied[i]) pixels[i * 4 + 3] = travelling && (motions[i].Grows || motions[i].Glide != default) ? ArrivingCell : OccupiedCell;
+        for (int i = 0; travelling && i < occupied.Length; i++)
+        {
+            if (!occupied[i] || motions[i].Glide == default) continue;
+            int source = i + (int)motions[i].Glide.Y * frame!.Width + (int)motions[i].Glide.X;
+            if (pixels[source * 4 + 3] == FreeCell) pixels[source * 4 + 3] = LeavingCell;
+        }
+    }
+
+    /// <summary>
+    /// A small repeating texture of decoration: two channels that make borders uneven, soil grain, and fibres that run along V.
+    /// It has its own fixed random sequence and averages to one half, so its mipmaps fade to no effect at all.
+    /// </summary>
+    private static ImageTexture CreateGrain()
+    {
+        const int side = 512; var random = new Random(20261226);
+        // Smooth noise on a repeating lattice of columns by rows.
+        float[] Noise(int columns, int rows)
+        {
+            var lattice = new float[columns * rows]; var result = new float[side * side];
+            for (int i = 0; i < lattice.Length; i++) lattice[i] = (float)random.NextDouble();
+            for (int y = 0; y < side; y++)
+            {
+                float v = y * rows / (float)side; int top = (int)v, below = (top + 1) % rows; v -= top; v = v * v * (3 - 2 * v);
+                for (int x = 0; x < side; x++)
+                {
+                    float u = x * columns / (float)side; int left = (int)u, right = (left + 1) % columns; u -= left; u = u * u * (3 - 2 * u);
+                    result[y * side + x] = Mathf.Lerp(Mathf.Lerp(lattice[top * columns + left], lattice[top * columns + right], u),
+                        Mathf.Lerp(lattice[below * columns + left], lattice[below * columns + right], u), v);
+                }
+            }
+            return result;
+        }
+        float[] Mix(params (float Share, float[] Layer)[] layers)
+        {
+            var result = new float[side * side];
+            foreach (var (share, one) in layers) for (int i = 0; i < result.Length; i++) result[i] += share * one[i];
+            float mean = result.Average(), spread = MathF.Sqrt(result.Average(value => (value - mean) * (value - mean)));
+            // Two standard deviations fill the range; the mean stays at one half.
+            for (int i = 0; i < result.Length; i++) result[i] = Math.Clamp(.5f + (result[i] - mean) / (spread * 4), 0, 1);
+            return result;
+        }
+        float[][] channels =
+        {
+            Mix((.65f, Noise(14, 14)), (.35f, Noise(34, 34))), Mix((.65f, Noise(14, 14)), (.35f, Noise(34, 34))),
+            Mix((.30f, Noise(18, 18)), (.35f, Noise(64, 64)), (.35f, Noise(170, 170))),
+            Mix((.45f, Noise(64, 5)), (.35f, Noise(128, 9)), (.20f, Noise(26, 14)))
+        };
+        var pixels = new byte[side * side * 4];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)MathF.Round(channels[i % 4][i / 4] * 255);
+        using var image = Image.CreateFromData(side, side, false, Image.Format.Rgba8, pixels); image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>Width of a cell in pixels at a view depth, and how much detail that size carries: none at 12, all at 20.</summary>
+    private const string DetailCode = """
+        float cell_pixels(mat4 projection, float height, float depth) { return abs(projection[1][1]) * height * 0.5 / max(depth, 0.01); }
+        float detail_at(float pixels) { return smoothstep(12.0, 20.0, pixels); }
+
+        """;
+
+    /// <summary>
+    /// Food colours that meet in an uneven border, fine soil, and the shade of whatever stands on the ground.
+    /// The shade follows the same rule as the film: round when alone, joined between side neighbours, closed in a full block.
+    /// </summary>
+    private const string GroundShader = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+        uniform sampler2D cells : filter_nearest, repeat_disable;
+        uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+        uniform vec2 board = vec2(100.0);
+        uniform float soil = 0.06;
+        uniform float travel_left = 0.0;
+
+        """ + DetailCode + """
+        vec4 cell_at(vec2 index) { return texelFetch(cells, ivec2(clamp(index, vec2(0.0), board - 1.0)), 0); }
+        // Free, leaving, arriving, occupied.
+        float stands(vec2 index) {
+            float mark = cell_at(index).a;
+            return mark > 0.9 ? 1.0 : mark > 0.4 ? 1.0 - travel_left : mark > 0.1 ? travel_left : 0.0;
+        }
+        float touch(float distance, float edge) { return 1.0 - smoothstep(edge, edge + 0.19, distance); }
+        void fragment() {
+            vec2 place = UV * board;
+            float pixels = cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z), detail = detail_at(pixels);
+            vec2 uneven = texture(grain, place * 0.25).rg - 0.5;
+
+            vec2 at = place + uneven * 0.36 * detail, home = floor(at), offset = at - home - 0.5;
+            vec2 side = vec2(offset.x < 0.0 ? -1.0 : 1.0, offset.y < 0.0 ? -1.0 : 1.0);
+            float width = max(0.125 * detail, min(0.4, 0.5 / pixels));
+            vec2 over = smoothstep(vec2(0.5 - width), vec2(0.5 + width), abs(offset));
+            vec3 color = mix(mix(cell_at(home).rgb, cell_at(home + vec2(side.x, 0.0)).rgb, over.x),
+                mix(cell_at(home + vec2(0.0, side.y)).rgb, cell_at(home + side).rgb, over.x), over.y);
+            // A second, turned sample hides the repetition.
+            float fine = texture(grain, place * 0.25).b * 0.6 + texture(grain, mat2(vec2(0.31, 0.22), vec2(-0.22, 0.31)) * place).b * 0.4;
+            color *= 1.0 + (fine * 2.0 - 1.0) * soil * detail;
+
+            if (detail > 0.0) {
+                home = floor(place); offset = place - home - 0.5;
+                side = vec2(offset.x < 0.0 ? -1.0 : 1.0, offset.y < 0.0 ? -1.0 : 1.0); offset = abs(offset);
+                vec2 beside = home + vec2(side.x, 0.0), before = home + vec2(0.0, side.y), across = home + side;
+                float a = stands(home);
+                float b = beside.x < 0.0 || beside.x >= board.x ? 0.0 : stands(beside), c = before.y < 0.0 || before.y >= board.y ? 0.0 : stands(before);
+                float d = across.x < 0.0 || across.y < 0.0 || across.x >= board.x || across.y >= board.y ? 0.0 : stands(across);
+                float edge = 0.31 + uneven.x * 0.10;
+                float shade = max(max(a * touch(length(offset), edge), b * touch(length(vec2(1.0 - offset.x, offset.y)), edge)),
+                    max(c * touch(length(vec2(offset.x, 1.0 - offset.y)), edge), d * touch(length(1.0 - offset), edge)));
+                shade = max(shade, max(min(a, b) * touch(offset.y, edge), min(a, c) * touch(offset.x, edge)));
+                shade = max(shade, max(min(b, d) * touch(1.0 - offset.x, edge), min(c, d) * touch(1.0 - offset.y, edge)));
+                shade = max(shade, min(min(a, b), min(c, d)));
+                color *= 1.0 - 0.45 * shade * detail;
+            }
+            ALBEDO = color;
+        }
+        """;
+
+    /// <summary>
+    /// The surface of bodies and organs. UV is the baked shade and how much of a strand this is; UV2 is the place on the film,
+    /// counted from the crown. COLOR.a varies brightness between organisms and turns their fibres.
+    /// </summary>
+    private const string SurfaceCode = """
+        uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+        varying vec2 spread;
+        varying flat float seed;
+        varying float excited;
+
+        """ + DetailCode + """
+        void fragment() {
+            float detail = detail_at(cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z));
+            float shade = 1.0;
+            if (detail > 0.0) {
+                float around = length(spread), relief = 0.0, fibre = 0.5;
+                if (around > 0.001) {
+                    // Fibres run outward from the crown. The gradients are written out, because the angle jumps once around.
+                    vec2 place = vec2(atan(spread.y, spread.x) / TAU * 2.0 + seed * 7.0, around * 0.9 + seed * 3.0);
+                    vec2 right = dFdx(spread), down = dFdy(spread); float turn = 2.0 / (TAU * around * around);
+                    vec2 right_by = vec2((spread.x * right.y - spread.y * right.x) * turn, dot(spread, right) / around * 0.9);
+                    vec2 down_by = vec2((spread.x * down.y - spread.y * down.x) * turn, dot(spread, down) / around * 0.9);
+                    float one = textureGrad(grain, place + vec2(0.004, 0.0), right_by, down_by).a, other = textureGrad(grain, place - vec2(0.004, 0.0), right_by, down_by).a;
+                    fibre = (one + other) * 0.5;
+                    // The light falls across the fibres, so each has a bright and a dark side.
+                    relief = (other - one) * dot(vec2(-spread.y, spread.x) / around, vec2(-0.84, 0.54));
+                }
+                float film = 1.0 - UV.y;
+                // The film never gets brighter than the strands on it.
+                shade = min(UV.x * (1.0 + film * ((fibre - 0.5) * 0.34 + relief * 0.55)), 1.0 - 0.06 * film) * (1.0 + (seed - 0.5) * 0.12);
+                shade = mix(1.0, shade, detail);
+            }
+            // Where the detail ends, bodies are lit like the flat ones beyond.
+            NORMAL = normalize(mix((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, NORMAL, detail));
+            float pale = step(0.6, dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)));
+            ALBEDO = mix(COLOR.rgb * shade, vec3(1.0 - pale), 0.55 * excited);
+            float up = max(0.0, dot(NORMAL, (VIEW_MATRIX * vec4(-0.46, 0.84, 0.29, 0.0)).xyz));
+            // Shading cannot show the form of a black body, so dark ones get a faint neutral sheen. Bright colours stay pure.
+            float dark = 1.0 - smoothstep(0.12, 0.45, max(COLOR.r, max(COLOR.g, COLOR.b)));
+            EMISSION = vec3(min(0.075, 0.16 * UV.y * smoothstep(0.35, 0.95, up)) * dark * detail);
+            ROUGHNESS = 1.0;
+        }
+
+        """;
+}

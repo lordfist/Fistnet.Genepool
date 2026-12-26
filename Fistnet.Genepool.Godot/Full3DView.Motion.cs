@@ -19,7 +19,9 @@ public partial class Full3DView
     /// <summary>An action without a recorded effect moves its organ this much.</summary>
     internal const float WeakStrength = 1 / 3f;
     /// <summary>Farthest and highest that a moving organ gets, measured from its organism's cell centre and the ground.</summary>
-    internal const float MovingReach = 1.15f, MovingHeight = .75f;
+    internal const float MovingReach = 1.30f, MovingHeight = .75f;
+    /// <summary>Where cells are smaller than this many pixels an acting organ also grows, and then needs more room.</summary>
+    internal const float GrowingPixels = 80, OrganGrowth = .35f, GrownReach = 1.60f, GrownHeight = .95f;
 
     /// <summary>What one organism does in the displayed season. The default value does nothing.</summary>
     internal readonly record struct Motion
@@ -157,7 +159,7 @@ public partial class Full3DView
         if (motionSettled && !uploaded) return;
         motionSettled = time >= motionEnd;
         float travelLeft = motionSettled ? 0 : TravelLeft(time), elapsed = motionSettled ? 1000 : (float)(time - uploadedAt);
-        foreach (ShaderMaterial? material in new[] { bodyMaterial, organMaterial }) material!.SetShaderParameter("travel_left", travelLeft);
+        foreach (ShaderMaterial? material in new[] { groundMaterial, bodyMaterial, organMaterial }) material!.SetShaderParameter("travel_left", travelLeft);
         organMaterial!.SetShaderParameter("elapsed", elapsed);
     }
 
@@ -181,15 +183,15 @@ public partial class Full3DView
             vec3 offset = vec3(way.x, 0.0, way.y) * travel_left;
             return vertex + vec3(dot(offset, right), 0.0, dot(offset, back));
         }
-        void fragment() {
-            ALBEDO = COLOR.rgb * UV.x;
-            ROUGHNESS = 1.0;
-        }
 
-        """;
+        """ + SurfaceCode;
 
     private const string BodyShader = TravelCode + """
-        void vertex() { VERTEX = travel(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM.xy); }
+        void vertex() {
+            seed = COLOR.a; excited = 0.0;
+            spread = (MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 0.0)).xz;
+            VERTEX = travel(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM.xy);
+        }
         """;
 
     /// <summary>
@@ -199,12 +201,16 @@ public partial class Full3DView
     private const string OrganShader = TravelCode + """
         uniform float elapsed = 1000.0;
         void vertex() {
+            seed = COLOR.a; excited = 0.0; spread = vec2(0.0);
             float progress = (elapsed - INSTANCE_CUSTOM.z) / 0.4;
             if (INSTANCE_CUSTOM.w > 4.0 && progress > 0.0 && progress < 1.0) {
                 float kind = floor(INSTANCE_CUSTOM.w / 8.0), angle = INSTANCE_CUSTOM.w - kind * 8.0;
                 float amount = progress < 0.3 ? smoothstep(0.0, 0.3, progress) : 1.0 - smoothstep(0.3, 1.0, progress);
                 if (kind == 2.0 || kind == 4.0) { amount /= 3.0; }
-                VERTEX = mix(VERTEX, CUSTOM0.xyz, amount);
+                excited = amount;
+                // Small on the screen, an acting organ also grows, so it can be seen among its neighbours.
+                float pixels = cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -(MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).z);
+                VERTEX = mix(VERTEX, CUSTOM0.xyz, amount) * (1.0 + 0.35 * amount * (1.0 - smoothstep(64.0, 80.0, pixels)));
                 NORMAL = normalize(mix(NORMAL, CUSTOM1.xyz, amount));
                 if (kind < 2.5) {
                     vec3 target = vec3(cos(angle), 0.0, sin(angle));
