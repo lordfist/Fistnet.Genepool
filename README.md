@@ -19,7 +19,7 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 | Attack | Damages the target |
 | Reproduce | Combines DNA with a partner, or with itself, and places a child on a free cell beside it |
 | Mutate | Replaces up to two other slots of its own DNA |
-| Heal | Gives health to a target of its own colour |
+| Heal | Gives health to a target with exactly the same genes, for example itself |
 | Infect | Tries to replace up to two DNA slots of the target |
 
 **Colour is DNA.** The eight actions together give the red, green and blue of an organism. The same colour means the same actions in the same order. The directions and the learned behaviour can still differ.
