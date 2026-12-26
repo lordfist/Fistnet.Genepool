@@ -12,6 +12,7 @@ namespace Fistnet.Genepool.Control.Presentation
     /// One neuron of a recorded decision. Values, weights, biases, rate and activation are the recorded ones. The products,
     /// <paramref name="Sum"/> and the light parts are worked out again from them, with the unrounded numbers.
     /// </summary>
+    /// <param name="Slot">From 0. The names in <paramref name="Memory"/> are for people and count from 1.</param>
     /// <param name="Sum">z, or null when no action was possible: then the brain calculated nothing.</param>
     /// <param name="Activation">The recorded new activation, or null for the same reason.</param>
     /// <param name="LightA">New activation times the weight for light A, or null for the same reason.</param>

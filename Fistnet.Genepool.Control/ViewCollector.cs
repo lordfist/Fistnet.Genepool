@@ -105,7 +105,7 @@ namespace Fistnet.Genepool.Control
             if (decision?.Outcome.Committed == true) Marker(x, y, "action");
             trace.Enqueue(action);
             while (trace.Count > 16) trace.Dequeue();
-            brain.Completed(actor, decision, present, x, y, previous?.Age);
+            brain.Completed(actor, decision, present, x, y, previous);
             selected = OrganismView(actor, destinationX, destinationY, present,
                 Board.BoardElement[destinationX, destinationY].FoodRemaining, Board.Season + 1);
         }

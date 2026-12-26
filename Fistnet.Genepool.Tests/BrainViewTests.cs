@@ -22,6 +22,7 @@ internal static class BrainViewTests
             yield return new($"brain view: following organisms changes neither the world nor its random numbers, {learning}", "brain-view", () => Passive(learning));
         yield return new("brain view: another selection, the same number again, a restart and the end leave nothing behind", "brain-view", NothingLeft);
         yield return new("brain view: an aging turn, a turn without a possible action and death of age are told apart and invent nothing", "brain-view", SilentTurns);
+        yield return new("brain view: every sensor has the name of what it measures", "brain-view", SensorNames);
         yield return new("brain view: a gene that changes after the decision leaves the recorded inputs alone", "brain-view", ChangedAfterwards);
         yield return new("brain view: frames are detached and sixteen turns are kept", "brain-view", Detached);
         yield return new("brain view: the worker of the viewers shows skipped seasons and a restart correctly", "brain-view", Worker);
@@ -119,7 +120,7 @@ internal static class BrainViewTests
         for (int i = 0; i < 8; i++)
         {
             ViewBrainGene gene = turn.Genes[i];
-            Check.Equal(i, gene.Slot); Check.Equal(expected.Targets[i].ToString(), gene.Target); Check.Equal(ViewCollector.ActionName(expected.Genes[i].DnaType), gene.Name);
+            Check.Equal(i, gene.Slot); Check.Equal(expected.Targets[i].ToString(), gene.Target); Check.Equal(ViewCollector.ActionName(expected.Genes[i].DnaType), gene.Name); Check.Equal(expected.Genes[i].DnaCode, gene.Code, "Number of the gene");
             Check.Equal(turn.Sensors[i * 16 + 4] == 1, gene.Eligible); Check.Equal(turn.Sensors[i * 16 + 5] == 1, gene.InBounds);
             ViewLight aimed = around[(int)expected.Targets[i]];
             Check.Equal(aimed.OrganismId, gene.TargetId, "Organism that the gene aims at"); if (gene.InBounds) Check.Equal((aimed.X, aimed.Y), (gene.TargetX, gene.TargetY));
@@ -129,6 +130,9 @@ internal static class BrainViewTests
 
         var sums = BrainExplanation.LightSums(turn).Value;
         Check.Equal(bits, (sums.A > 0 ? 1 : 0) + (sums.B > 0 ? 2 : 0), "The light sums give other lights");
+        float first = 0, second = 0;
+        for (int i = 0; i < 8; i++) { first += next[i] * expected.Weights[i * 28 + 24]; second += next[i] * expected.Weights[i * 28 + 25]; }
+        Same(new[] { first, second }, new[] { sums.A, sums.B }, "light sums");
         IReadOnlyList<int> ranking = BrainExplanation.Ranking(turn);
         Check.Equal(slot, ranking.First(i => turn.Genes[i].Eligible), "The first possible one of the ranking was not chosen");
 
@@ -269,18 +273,69 @@ internal static class BrainViewTests
         Check.Equal(0, brain.Lights, "The aging turn shines"); Check.Equal(brain.LastTurn.Season - 1, brain.LastLook.Season, "The last look must keep its own season");
         Check.Equal(1, brain.LastLook.Lights); Check.True(brain.Activations[0] > 0, "Aging forgets nothing");
 
-        // Dying in the aging turn is still an aging turn; the age limit is another thing, seen or not in the season before.
+        // Without a look and without the state before, nobody can say what the turn was.
+        foreach (int choices in new[] { 8, 0 })
+        {
+            FixtureOrganism unseen = Place(60, 60, Stay); Choices(unseen, choices); if (choices == 0) unseen.SetState(age: Organism.MAX_AGE);
+            collector.Select(unseen.Id); collector.BeginSeason(); Board.ExecuteSingleSeason(false);
+            turn = Frame(collector).Selected.Brain.LastTurn; Check.Equal(ViewTurnKind.Unknown, turn.Kind); Empty(turn);
+            if (choices == 8) Board.BoardElement[60, 60].RemoveOccupant();
+        }
+        // A later collector took the watch: the first one has a decision, but no look.
+        FixtureOrganism shared = Place(70, 70, Stay); collector.Select(shared.Id); Frame(collector);
+        using (var later = new ViewCollector()) { later.Select(shared.Id); turn = Season(collector).LastTurn; Check.Equal(ViewTurnKind.Unknown, turn.Kind); Empty(turn); }
+
+        // Dying in the aging turn is still an aging turn; the age limit is another thing.
         foreach (var (age, choices, kind) in new[] { (Organism.MAX_AGE - 1, 8, ViewTurnKind.Aging), ((int)Organism.MAX_AGE, 0, ViewTurnKind.AgeLimit) })
         {
             FixtureOrganism old = Place(40, 40, Stay); old.SetState(health: 1, food: 0, age: age);
             typeof(Gp8Brain).GetField("signals", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(old.Brain.Gp8, (byte)3); // its lights go out with it
-            typeof(Organism).GetField("currentSequenceIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(old, (byte)choices);
+            Choices(old, choices);
             collector.Select(old.Id); Check.Equal(3, Frame(collector).Selected.Brain.Lights);
             brain = Season(collector);
             Check.True(!Frame(collector).Selected.IsAlive && !brain.LastTurn.Survived, "It should be dead"); Check.Equal(kind, brain.LastTurn.Kind); Empty(brain.LastTurn); Check.Equal(0, brain.Lights);
             int kept = Season(collector).Turns.Count; Check.Equal(1, kept, "The dead have more turns");
             Check.True(Board.BoardElement[40, 40].Occupant == null, "The cell is not free");
         }
+    }
+
+    private static void Choices(Organism organism, int count) =>
+        typeof(Organism).GetField("currentSequenceIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(organism, (byte)count);
+
+    private static void SensorNames()
+    {
+        // Six slots with different aims, at the left edge. Every name must belong to its own row of six values.
+        Board.Reset(Options(0));
+        FixtureOrganism me = Place(0, 10, (me, slot) => slot switch
+        {
+            0 => Aimed(new KillDnaElement(me, slot), TargetTypes.MiddleRight), 1 => new EvolveDnaElement(me, slot), 2 => Aimed(new MoveDnaElement(me, slot), TargetTypes.TopCenter),
+            3 => Aimed(new KillDnaElement(me, slot), TargetTypes.TopCenter), 4 => Aimed(new MoveDnaElement(me, slot), TargetTypes.MiddleLeft), 5 => Aimed(new KillDnaElement(me, slot), TargetTypes.BottomRight), _ => Stay(me, slot)
+        });
+        FixtureOrganism other = Place(1, 10, Stay), twin = Place(1, 11, Stay), lamp = Place(0, 11, Stay);
+        me.SetState(health: 20, food: 7, age: 51); other.SetState(health: 45, food: 2, age: 9); twin.SetState(health: 5, food: 4); Check.Property(twin, "DnaCode", me.DnaCode);
+        Board.BoardElement[1, 10].SetFoodToMax();
+        foreach (var (who, bits) in new[] { (other, 2), (twin, 3), (lamp, 1), (me, 3) })
+            typeof(Gp8Brain).GetField("signals", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(who.Brain.Gp8, (byte)bits);
+        Place(1, 9, Stay); // dark
+        using var collector = new ViewCollector(); collector.Select(me.Id);
+        ViewBrainTurn turn = Season(collector).LastTurn;
+        var expected = new Dictionary<string, float[]>
+        {
+            //                               attack    itself  move to   attack an   move off   attack
+            //                               the right         an empty  empty cell  the board  the twin
+            ["Own health"] =          new[] { .4f, .4f, .4f, .4f, .4f, .4f },         ["Own reserves"] =         new[] { .7f, .7f, .7f, .7f, .7f, .7f },
+            ["Own food in reach"] =   new[] { .3f, .3f, .3f, .3f, .3f, .3f },         ["Own age"] =              new[] { .2f, .2f, .2f, .2f, .2f, .2f },
+            ["Action possible"] =     new[] { 1f, 1, 1, 0, 1, 1 },                    ["Target on the board"] =  new[] { 1f, 1, 1, 1, 0, 1 },
+            ["Someone there"] =       new[] { 1f, 1, 0, 0, 0, 1 },                    ["Target is itself"] =     new[] { 0f, 1, 0, 0, 0, 0 },
+            ["Same gene sum"] =       new[] { 0f, 0, 0, 0, 0, 1 },                    ["Target health"] =        new[] { .9f, .4f, 0, 0, 0, .1f },
+            ["Target reserves"] =     new[] { .2f, .7f, 0, 0, 0, .4f },               ["Target food in reach"] = new[] { 1f, .3f, 0, 0, 0, .3f },
+            ["Target light A"] =      new[] { 0f, 0, 0, 0, 0, 1 },                    ["Target light B"] =       new[] { 1f, 0, 0, 0, 0, 1 },
+            ["Light A around"] =      new[] { .25f, .25f, .25f, .25f, .25f, .25f },   ["Light B around"] =       new[] { .25f, .25f, .25f, .25f, .25f, .25f }
+        };
+        Check.Equal(16, BrainExplanation.SensorNames.Distinct().Count()); Check.Equal(16, BrainExplanation.SensorScales.Count);
+        foreach (var (name, values) in expected)
+            Same(values, Enumerable.Range(0, 6).Select(slot => BrainExplanation.Neuron(turn, slot).Sensors.Single(t => t.Name == name).Value), name);
+        Check.True(BrainExplanation.Neuron(turn, 0).Memory.Select(t => t.Name).SequenceEqual(Enumerable.Range(1, 8).Select(i => "Slot " + i + " before")), "Names of the memory");
     }
 
     private static void ChangedAfterwards()
@@ -303,7 +358,7 @@ internal static class BrainViewTests
             using var observer = new BrainObserver(); observer.Follow(mover.Id);
             ActionDecision decision = mover.Brain.Choose(ExecuteOrganismSequenceRule.BuildCandidates(Board.BoardElement[10, 10]), Common.Policy);
             ActionOutcome result = decision.Outcome; result.Committed = true; result.Moved = moved; result.ActorPresent = true; result.ActorAfter = mover.CreateSnapshot();
-            mover.Brain.Complete(decision, result); observer.Completed(mover, decision, true, 10, 10, 0);
+            mover.Brain.Complete(decision, result); observer.Completed(mover, decision, true, 10, 10, null);
             ViewBrainOutcome shown = observer.View(mover, 1, true).LastTurn.Outcome;
             Check.Equal(moved, shown.WentThrough, "Went through"); Check.Equal(moved ? 1f / 64 : -1f / 64, shown.LearnedAfter);
         }
