@@ -79,11 +79,12 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         }
 
         /// <summary>Returns the chosen slot, or -1. The signals wait until <see cref="Publish"/>.</summary>
-        internal int Decide(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd)
+        internal int Decide(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd, Gp8Decided decided = null)
         {
             Span<float> sensors = stackalloc float[Gp8Kernel.Inputs], next = stackalloc float[Gp8Kernel.Slots];
             Sense(candidates, crowd, sensors);
             int slot = Gp8Kernel.Decide(weights, sensors, activations, learned, next, out int shown);
+            decided?.Invoke(candidates, weights, sensors, activations, learned, next, slot, shown);
             next.CopyTo(activations);
             nextSignals = (byte)shown;
             return slot;

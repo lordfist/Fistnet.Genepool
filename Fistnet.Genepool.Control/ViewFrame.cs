@@ -20,7 +20,11 @@ namespace Fistnet.Genepool.Control
     public sealed record ViewObservedAction(long OrganismId, ViewAction Action);
     public sealed record ViewOrganism(long Id, long Parent1Id, long Parent2Id, int Generation, int X, int Y,
         bool IsAlive, int Health, int Food, int LocalFood, int Age, int SequenceAge, long LifetimeSeasons,
-        int ChildrenObserved, string Pattern, IReadOnlyList<ViewGene> Genes, IReadOnlyList<ViewAction> Trace);
+        int ChildrenObserved, string Pattern, IReadOnlyList<ViewGene> Genes, IReadOnlyList<ViewAction> Trace)
+    {
+        /// <summary>Null under the learning rules without a brain.</summary>
+        public ViewBrain Brain { get; init; }
+    }
     public sealed record ViewFrame(long RunId, long AcknowledgedCommand, int Season, int Age, int Width, int Height,
         string Status, bool IsRunning, string Fault, double ActualSeasonsPerSecond, double LastSeasonMilliseconds,
         double? TargetSeasonsPerSecond, int Population, long LocalFood, long StoredFood, long Births, long Deaths,

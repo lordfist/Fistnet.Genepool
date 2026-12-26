@@ -95,7 +95,8 @@ internal static class Program
             seconds = total.Elapsed.TotalSeconds, runtime = Environment.Version.ToString(),
             assemblySha256 = AssemblyIdentities(), results,
             scenarios = ScenarioRunner.EvaluationResults, uiDiagnostics = UiDiagnosticsTests.LatestMeasurement,
-            seasonObservationCost = SeasonObservationBenchmark.LatestMeasurement, gp8Examples = Gp8Tests.Examples }));
+            seasonObservationCost = SeasonObservationBenchmark.LatestMeasurement, gp8Examples = Gp8Tests.Examples,
+            brainSamples = BrainViewTests.Samples }));
         return failed == 0 ? 0 : 1;
     }
 
@@ -124,6 +125,7 @@ internal static class Program
         cases.AddRange(SeasonReuseTests.Cases());
         cases.AddRange(ProductionStateTests.Cases());
         cases.AddRange(Gp8Tests.Cases());
+        cases.AddRange(BrainViewTests.Cases());
         cases.AddRange(FounderSetupTests.Cases());
         cases.AddRange(EcologyTests.Cases());
         cases.AddRange(EcologyScenarios.Cases());

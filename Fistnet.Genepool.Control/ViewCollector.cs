@@ -22,6 +22,7 @@ namespace Fistnet.Genepool.Control
         private long? selectedId;
         private ViewOrganism selected;
         private int childrenObserved;
+        private readonly BrainObserver brain = new();
         internal ViewCollector()
         {
             Board.SeasonActorCompleted += ActorCompleted;
@@ -31,6 +32,7 @@ namespace Fistnet.Genepool.Control
         {
             Board.SeasonActorCompleted -= ActorCompleted;
             Board.BirthCompleted -= Born;
+            brain.Dispose();
         }
         internal void Reset()
         {
@@ -38,11 +40,13 @@ namespace Fistnet.Genepool.Control
             observedBirths.Clear();
             observedSeason = -1;
             births = deaths = actionCount = 0; selectedId = null; selected = null; childrenObserved = 0;
+            brain.Follow(null);
         }
         internal void Select(long? id)
         {
             if (selectedId == id) return;
             selectedId = id; selected = null; childrenObserved = 0; trace.Clear();
+            brain.Follow(id);
         }
         internal void BeginSeason()
         {
@@ -101,8 +105,9 @@ namespace Fistnet.Genepool.Control
             if (decision?.Outcome.Committed == true) Marker(x, y, "action");
             trace.Enqueue(action);
             while (trace.Count > 16) trace.Dequeue();
+            brain.Completed(actor, decision, present, x, y, previous?.Age);
             selected = OrganismView(actor, destinationX, destinationY, present,
-                Board.BoardElement[destinationX, destinationY].FoodRemaining);
+                Board.BoardElement[destinationX, destinationY].FoodRemaining, Board.Season + 1);
         }
         internal static string ActionName(DnaTypes type) => type switch
         {
@@ -110,13 +115,13 @@ namespace Fistnet.Genepool.Control
             DnaTypes.Kill => "Attack", DnaTypes.CombineDna => "Reproduce", DnaTypes.Evolve => "Mutate",
             DnaTypes.Heal => "Heal", DnaTypes.Infect => "Infect", _ => type.ToString()
         };
-        private ViewOrganism OrganismView(Organism actor, int x, int y, bool alive, int localFood) =>
+        private ViewOrganism OrganismView(Organism actor, int x, int y, bool alive, int localFood, int season) =>
             new(actor.Id, actor.Parent1Id, actor.Parent2Id, actor.Generation, x, y, alive, actor.Health,
                 actor.FoodBalance, localFood, actor.Age, actor.SequenceAge, actor.LifetimeSeasons,
                 childrenObserved, PatternKey(PatternCode(actor)),
                 Array.AsReadOnly(actor.DnaSequence.Select(g => new ViewGene(g.DnaSequenceIndex,
                     ActionName(g.DnaType), g.Target.ToString(), g.DnaCode)).ToArray()),
-                Array.AsReadOnly(trace.ToArray()));
+                Array.AsReadOnly(trace.ToArray())) { Brain = brain.View(actor, season, alive) };
         private static int PatternCode(Organism actor)
         {
             int code = 0;
@@ -156,7 +161,7 @@ namespace Fistnet.Genepool.Control
                         if (!patterns.TryGetValue(code, out var pattern)) pattern = (PatternKey(code), 0);
                         key = pattern.Key; patterns[code] = (key, pattern.Count + 1);
                         foreach (var gene in actor.DnaSequence) genes[(byte)gene.DnaType]++;
-                        if (actor.Id == selectedId) selected = OrganismView(actor, x, y, true, square.FoodRemaining);
+                        if (actor.Id == selectedId) selected = OrganismView(actor, x, y, true, square.FoodRemaining, Board.Season);
                     }
                     cells[y * Board.BOARD_SIZE + x] = new ViewCell(x, y, square.FoodRemaining, actor?.Id, color, key);
                 }

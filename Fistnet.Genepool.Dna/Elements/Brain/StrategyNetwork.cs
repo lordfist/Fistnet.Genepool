@@ -189,7 +189,8 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         // The caller has checked the candidates. Without an action that can be done, nothing is remembered or shown.
         private ActionDecision ChooseGp8(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd)
         {
-            int slot = gp8.Decide(candidates, crowd);
+            Gp8Watch watch = Gp8Watch.Current;
+            int slot = gp8.Decide(candidates, crowd, watch != null && watch.OrganismId == me.Id ? watch.Decided : null);
             if (slot < 0) return null;
             int index = 0;
             while (candidates[index].Slot != slot) index++;
