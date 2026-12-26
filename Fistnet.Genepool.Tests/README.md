@@ -162,7 +162,7 @@ in its reused working lists. The `scenarios` group holds the exploratory, capped
 and predation settings to states recorded before that reuse (commit 88dfc20).
 Reference mode keeps pending effects in a list of its own, so the `production`
 group holds worlds in production mode, with serial and bounded cell phases, to
-digests recorded with the same commit.
+digests also recorded with 88dfc20.
 Timing measurements are separate opt-in commands:
 
 ```powershell
