@@ -56,6 +56,7 @@ internal sealed class Full3DShapes
 
     private static readonly Lazy<Full3DShapes> shared = new(() => new Full3DShapes());
     internal static Full3DShapes Shared => shared.Value;
+    internal static bool AreBaked => shared.IsValueCreated;
 
     private readonly Shape[] low = new Shape[Masks * Variants], middle = new Shape[Masks * Variants], near = new Shape[Masks * Variants];
     private readonly Shape[] organs = new Shape[OrganTypes], openGrass = new Shape[10 * GrassVariants];
@@ -68,6 +69,8 @@ internal sealed class Full3DShapes
     /// <summary>The shade map of a lone mat: this many samples across, over this many cells.</summary>
     internal const int ShadeSide = 40; internal const float ShadeWidth = 1.4f;
     private const int NearCells = 28, MiddleCells = 14, FarEdges = 16;
+    /// <summary>Between these distances from its centre a joined film fades to this one shade.</summary>
+    internal const float SeamStart = .28f, SeamEnd = .46f, SeamShade = .84f;
 
     private Full3DShapes()
     {
@@ -89,10 +92,10 @@ internal sealed class Full3DShapes
     internal Shape Middle(int variant, int mask) => middle[variant * Masks + mask];
     internal Shape Near(int variant, int mask) => near[variant * Masks + mask];
     internal Shape Organ(int type) => organs[type];
-    /// <summary>The grass of a free cell with 1 to 10 food.</summary>
-    internal Shape Grass(int food, int variant) => openGrass[(food - 1) * GrassVariants + variant];
+    /// <summary>The grass of a free cell with some food; more than 10 looks like 10.</summary>
+    internal Shape Grass(int food, int variant) => openGrass[(Math.Clamp(food, 1, 10) - 1) * GrassVariants + variant];
     /// <summary>The few short blades around a mat, or null where neighbours leave no room for any. The mask is not turned with the mat.</summary>
-    internal Shape? GrassAround(int food, int mask) => coveredGrass[(food - 1) * 3 / 10 * Masks + mask];
+    internal Shape? GrassAround(int food, int mask) => coveredGrass[(Math.Clamp(food, 1, 10) - 1) * 3 / 10 * Masks + mask];
     /// <summary>Where the crown stands and the strands begin, from the cell centre. It is the same for every neighbour mask.</summary>
     internal Vector2 Crown(int variant) => crowns[variant];
 
@@ -225,6 +228,13 @@ internal sealed class Full3DShapes
             return closed ? .013f - .017f * far : -1;
         }
 
+        /// <summary>
+        /// 1 where the film crosses the border to a joined neighbour, 0 well inside. The higher film shows there, and its rim may face
+        /// the light where the other one slopes away, so towards this place all films take on the same light and shade.
+        /// </summary>
+        internal float Seam(float x, float z) => Mathf.SmoothStep(SeamStart, SeamEnd, MathF.Max(
+            Joined(x >= 0 ? East : West) ? MathF.Abs(x) : 0, Joined(z >= 0 ? South : North) ? MathF.Abs(z) : 0));
+
         /// <summary>Where a filament lies: on its own film, or on the neighbour's film once it has crossed over.</summary>
         internal float FilamentGround(Vector2 point)
         {
@@ -299,10 +309,11 @@ internal sealed class Full3DShapes
             float height = heights[source];
             float around = (At(x - 1, z) + At(x + 1, z) + At(x, z - 1) + At(x, z + 1)) / 4;
             vertices.Add(new Vector3(-Reach + x * step, height, -Reach + z * step));
-            normals.Add(new Vector3(At(x - 1, z) - At(x + 1, z), step * 2, At(x, z - 1) - At(x, z + 1)).Normalized());
             // The film is a little darker than the filaments on it, so branching shows in one DNA colour.
-            var place = new Vector2(-Reach + x * step, -Reach + z * step);
+            var place = new Vector2(-Reach + x * step, -Reach + z * step); float seam = field.Seam(place.X, place.Y);
+            normals.Add(new Vector3(At(x - 1, z) - At(x + 1, z), step * 2, At(x, z - 1) - At(x, z + 1)).Normalized().Lerp(Vector3.Up, seam).Normalized());
             float shade = .85f + Math.Clamp(height, 0, .08f) * 1.8f + Math.Clamp((height - around) * 5, -.12f, .06f) - .16f * field.Hollow(place);
+            shade = Mathf.Lerp(shade, SeamShade, seam);
             // What closes a gap is as dark as the ground in the gaps of closer mats.
             if (everyArm == 2 && height == field.ClosingFilm(place.X, place.Y)) shade = 0;
             shades.Add(new Vector2(Math.Clamp(shade, .56f, 1), 0)); spread.Add(place - field.Crown);

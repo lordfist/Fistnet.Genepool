@@ -19,9 +19,9 @@ public partial class Full3DView
     /// <summary>An action without a recorded effect moves its organ this much.</summary>
     internal const float WeakStrength = 1 / 3f;
     /// <summary>Farthest and highest that a moving organ gets, measured from its organism's cell centre and the ground.</summary>
-    internal const float MovingReach = 1.30f, MovingHeight = .75f;
+    internal const float MovingReach = 1.30f, MovingHeight = .78f;
     /// <summary>Where cells are smaller than this many pixels an acting organ also grows, and then needs more room.</summary>
-    internal const float GrowingPixels = 80, OrganGrowth = .35f, GrownReach = 1.60f, GrownHeight = .95f;
+    internal const float GrowingPixels = 80, OrganGrowth = .35f, GrownReach = 1.60f, GrownHeight = 1f;
 
     /// <summary>What one organism does in the displayed season. The default value does nothing.</summary>
     internal readonly record struct Motion
@@ -41,6 +41,9 @@ public partial class Full3DView
     /// <summary>Seconds on the view's own clock. Checks replace it to look at an exact moment.</summary>
     internal Func<double> MotionClock { get; set; } = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     private Motion[] motions = System.Array.Empty<Motion>();
+    /// <summary>What a glide or birth does to the grass of a cell: a body comes to stand on it, or leaves it free.</summary>
+    private enum GrassChange : byte { None, Covered, Uncovered }
+    private GrassChange[] grassChanges = System.Array.Empty<GrassChange>();
     private bool showMarkers = true, motionSettled = true;
     private int playedSeason;
     private double seasonShownAt, runningInterval, travelStart, travelLength, motionEnd = double.NegativeInfinity, uploadedAt;
@@ -81,7 +84,9 @@ public partial class Full3DView
         if (now.IsRunning) { if (runningInterval > 0) expected = Math.Min(interval, runningInterval); runningInterval = interval; }
         travelStart = time; travelLength = Math.Min(TravelSeconds, TravelShare * expected);
         seasonShownAt = time; playedSeason = now.Season; motionEnd = double.NegativeInfinity;
+        System.Array.Clear(grassChanges);
         if (!showMarkers) return;
+        void Cover(int cell) { if (!before.Cells[cell].OrganismId.HasValue) grassChanges[cell] = GrassChange.Covered; }
         // An organ movement goes on only in the same organism, in the same cell, in a slot that still has the same type.
         for (int i = 0; i < motions.Length; i++)
         {
@@ -96,7 +101,7 @@ public partial class Full3DView
             ViewAction action = observation.Action;
             if (action.Season != now.Season) continue;
             if (action.BirthPlaced && action.BirthOrganismId > 0 && CellOf(now, action.BirthX, action.BirthY, action.BirthOrganismId) is { } child)
-            { motions[child] = motions[child] with { Grows = true }; motionEnd = Math.Max(motionEnd, travelStart + travelLength); }
+            { motions[child] = motions[child] with { Grows = true }; Cover(child); motionEnd = Math.Max(motionEnd, travelStart + travelLength); }
             // The actor acted once, so it is alive at this place or nowhere.
             int? actor = action.Moved ? CellOf(now, action.DestinationX, action.DestinationY, observation.OrganismId) :
                 CellOf(now, action.SourceX, action.SourceY, observation.OrganismId);
@@ -106,7 +111,8 @@ public partial class Full3DView
             {
                 if (!BoardPresentation.ContainsCell(action.SourceX, action.SourceY, now.Width, now.Height)) continue;
                 motions[index] = new Motion { Glide = source - new Vector2(action.DestinationX, action.DestinationY) };
-                motionEnd = Math.Max(motionEnd, travelStart + travelLength);
+                motionEnd = Math.Max(motionEnd, travelStart + travelLength); Cover(index);
+                if (action.SourceY * now.Width + action.SourceX is var left && !occupied[left]) grassChanges[left] = GrassChange.Uncovered;
                 continue;
             }
             int type = ActionType(action.Action);

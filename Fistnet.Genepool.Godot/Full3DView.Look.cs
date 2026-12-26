@@ -176,6 +176,7 @@ public partial class Full3DView
     /// <summary>
     /// Blades have the colour of their cell's food, a little darker at the root and lighter at the tip, and lie in the same shade
     /// as the ground they stand on. COLOR.a is how far they have risen; flat ones have the colour of the ground.
+    /// INSTANCE_CUSTOM.x is 1 where they rise and -1 where they sink while a body travels.
     /// </summary>
     private const string GrassShader = """
         shader_type spatial;
@@ -186,8 +187,12 @@ public partial class Full3DView
         vec4 cell_at(vec2 index) { return texelFetch(cells, ivec2(clamp(index, vec2(0.0), board - 1.0)), 0); }
         """ + ContactCode + """
         void vertex() {
+            float risen = INSTANCE_CUSTOM.x == 0.0 ? 1.0 : INSTANCE_CUSTOM.x > 0.0 ? 1.0 - travel_left : travel_left;
+            VERTEX.y *= VERTEX.y > 0.0 ? risen : 1.0;
+            // What has sunk completely must not lie on the ground.
+            if (risen <= 0.0) { VERTEX = vec3(0.0); }
             vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-            light = mix(1.0, UV.x, COLOR.a) * (1.0 - 0.45 * contact(place.xz, 0.0));
+            light = mix(1.0, UV.x, COLOR.a * risen) * (1.0 - 0.45 * contact(place.xz, 0.0));
         }
         void fragment() { ALBEDO = COLOR.rgb * light; }
         """;

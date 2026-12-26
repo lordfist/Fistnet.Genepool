@@ -136,9 +136,6 @@ public partial class Full3DView : global::Godot.Control
         organMaterial = new ShaderMaterial { Shader = new Shader { Code = OrganShader } };
         grassMaterial = new ShaderMaterial { Shader = new Shader { Code = GrassShader } };
         materials = new[] { groundMaterial, bodyMaterial, organMaterial, grassMaterial };
-        grainTexture = CreateGrain(); matShadeTexture = CreateMatShades();
-        groundMaterial.SetShaderParameter("mats", matShadeTexture); grassMaterial.SetShaderParameter("mats", matShadeTexture);
-        foreach (ShaderMaterial material in materials) material.SetShaderParameter("grain", grainTexture);
         ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
         world.AddChild(ground);
         // From the upper left and slightly in front, so the visible flanks of tall tissue stay readable.
@@ -179,7 +176,7 @@ public partial class Full3DView : global::Godot.Control
         {
             if (resized)
             {
-                occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count]; motions = new Motion[value.Cells.Count];
+                occupied = new bool[value.Cells.Count]; drawnTiers = new byte[value.Cells.Count]; motions = new Motion[value.Cells.Count]; grassChanges = new GrassChange[value.Cells.Count];
                 outlines = new byte[value.Cells.Count]; outlineOwners = new long[value.Cells.Count]; System.Array.Fill(outlineOwners, long.MinValue);
                 foreach (Batch batch in batches.Values) SetBounds(batch);
             }
@@ -206,9 +203,19 @@ public partial class Full3DView : global::Godot.Control
         ShowMotions(time, stale);
     }
 
+    /// <summary>Baking the shapes and textures takes a while, so it waits until this view is drawn for the first time.</summary>
+    internal bool HasTextures => grainTexture != null;
+    private void CreateTextures()
+    {
+        grainTexture = CreateGrain(); matShadeTexture = CreateMatShades();
+        groundMaterial!.SetShaderParameter("mats", matShadeTexture); grassMaterial!.SetShaderParameter("mats", matShadeTexture);
+        foreach (ShaderMaterial material in materials) material.SetShaderParameter("grain", grainTexture);
+    }
+
     private void Upload(double time)
     {
         long started = Stopwatch.GetTimestamp();
+        if (!HasTextures) CreateTextures();
         organismsStale = false; uploadedAt = time;
         foreach (Batch batch in batches.Values) batch.Count = 0;
         OrganismInstanceCount = LowBodyCount = MiddleBodyCount = NearBodyCount = OrganInstanceCount = GrassInstanceCount = DrawnBatchCount = 0;
@@ -227,8 +234,11 @@ public partial class Full3DView : global::Godot.Control
                 Motion motion = moving ? motions[i] : default;
                 if (!travelling) motion = motion with { Glide = default, Grows = false };
                 if ((drawnTiers[i] = CurrentTier(i, motion)) != 0) AddOrganism(frame.Cells[i], drawnTiers[i], motion);
-                if (!grassRow || GrassAt(i, drawnTiers[i]) is not { } grass) continue;
-                AddInstance(grass, FoodColor(frame.Cells[i]) with { A = grass.Transform.Basis.Y.Y }, Vector2.Zero, 0, 0); GrassInstanceCount++;
+                if (!grassRow) continue;
+                GrassChange change = travelling && layer != BoardLayer.Food ? grassChanges[i] : GrassChange.None;
+                if (GrassAt(i, drawnTiers[i]) is { } grass) { AddGrass(i, grass, change == GrassChange.None ? 0 : 1); GrassInstanceCount++; }
+                // The tufts that a body comes to stand on sink while it arrives.
+                if (change == GrassChange.Covered && OpenGrass(i) is { } sinking) AddGrass(i, sinking, -1);
             }
         }
         foreach (var (shape, batch) in batches)
@@ -383,17 +393,30 @@ public partial class Full3DView : global::Godot.Control
     /// </summary>
     private Part? GrassAt(int index, byte tier)
     {
-        ViewCell cell = frame!.Cells[index]; bool covered = occupied[index] && layer != BoardLayer.Food;
-        if (cell.Food == 0 || !HasGrass || covered && tier != 3 || !covered && !OpenCellIsNear(cell.X, cell.Y)) return null;
+        if (!occupied[index] || layer == BoardLayer.Food) return OpenGrass(index);
+        ViewCell cell = frame!.Cells[index];
+        return cell.Food <= 0 || !HasGrass || tier != 3 ? null : Planted(cell, Full3DShapes.Shared.GrassAround(cell.Food, NeighbourMask(cell.X, cell.Y)), 0);
+    }
+
+    /// <summary>The tufts of a cell on which nothing stands.</summary>
+    private Part? OpenGrass(int index)
+    {
+        ViewCell cell = frame!.Cells[index];
+        return cell.Food <= 0 || !HasGrass || !OpenCellIsNear(cell.X, cell.Y) ? null :
+            Planted(cell, Full3DShapes.Shared.Grass(cell.Food, (int)(Vary((uint)index, 40) * Full3DShapes.GrassVariants)), (int)(Vary((uint)index, 41) * 4));
+    }
+
+    private Part? Planted(ViewCell cell, Full3DShapes.Shape? shape, int turn)
+    {
         var center = new Vector3(cell.X + .5f, 0, cell.Y + .5f); float height = Mathf.SmoothStep(NearPixels, NearPixels + 12, CellPixelsAt(center));
-        if (height < .02f) return null;
-        int turn = covered ? 0 : (int)(Vary((uint)index, 41) * 4);
-        Full3DShapes.Shape? shape = covered ? Full3DShapes.Shared.GrassAround(cell.Food, NeighbourMask(cell.X, cell.Y)) :
-            Full3DShapes.Shared.Grass(cell.Food, (int)(Vary((uint)index, 40) * Full3DShapes.GrassVariants));
-        if (shape == null) return null;
+        if (shape == null || height < .02f) return null;
         float cos = turn == 0 ? 1 : turn == 2 ? -1 : 0, sin = turn == 1 ? 1 : turn == 3 ? -1 : 0;
         return new Part(shape, new Transform3D(new Basis(new Vector3(cos, 0, -sin), new Vector3(0, height, 0), new Vector3(sin, 0, cos)), center));
     }
+
+    /// <param name="way">1 rises while something travels, -1 sinks, 0 stands still.</param>
+    private void AddGrass(int index, Part grass, float way) =>
+        AddInstance(grass, FoodColor(frame!.Cells[index]) with { A = grass.Transform.Basis.Y.Y }, new Vector2(way, 0), 0, 0);
 
     /// <summary>The grass last drawn in a cell, for checks.</summary>
     internal Part? DrawnGrass(int x, int y) => GrassAt(y * frame!.Width + x, (byte)DrawnTier(x, y));
