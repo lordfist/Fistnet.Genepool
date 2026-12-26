@@ -14,7 +14,7 @@ public partial class VerificationRunner
 
     private static ViewFrame WithFood(ViewFrame frame, Func<int, int, int> food) => frame with
     {
-        Cells = System.Array.AsReadOnly(frame.Cells.Select(cell => cell with { Food = (byte)food(cell.X, cell.Y) }).ToArray())
+        Cells = System.Array.AsReadOnly(frame.Cells.Select(cell => cell with { Food = food(cell.X, cell.Y) }).ToArray())
     };
 
     /// <summary>The eight colours as single organisms, two cells apart, around the middle of the board.</summary>

@@ -25,11 +25,13 @@ public partial class VerificationRunner
     {
         Main main = viewer!; Full3DView view = main.FullView; GetTree().Root.Size = new Vector2I(1920, 1080); main.SetViewMode(ViewMode.Full3D); SelectLayerThroughUi(main, 0);
         GrassShapeCheck();
+        JoinedBorderCheck();
         await GrassPlaceChecks();
         await DistantBodyCheck();
         await DetailSettingChecks();
         if (!gpu) return;
         await GrassColorCheck();
+        await GrassTravelCheck();
         await ClosedBoardCheck();
         await LowDetailImageChecks();
     }
@@ -57,6 +59,70 @@ public partial class VerificationRunner
             $"highest={highestBeside:0.000}; masks with grass={Convert.ToString(sides, 2)}");
     }
 
+    /// <summary>Where joined films of one colour meet, the light on them is nearly the same, whichever two shapes they have.</summary>
+    private void JoinedBorderCheck()
+    {
+        // The light of the board: the sun and what comes from all around.
+        Vector3 sun = -new Vector3(.55f, -1, -.35f).Normalized(); float darkest = float.MaxValue, brightest = 0, least = float.MaxValue, most = 0; int places = 0;
+        for (int variant = 0; variant < Full3DShapes.Variants; variant++)
+            for (int turn = 0; turn < 4; turn++)
+            {
+                Full3DShapes.Shape mat = Full3DShapes.Shared.Near(variant, 15); var place = new Basis(Vector3.Up, turn * MathF.PI / 2);
+                for (int i = 0; i < mat.Vertices.Length; i++)
+                {
+                    // Films only: strands keep their form.
+                    Vector3 vertex = mat.Vertices[i]; float out_ = MathF.Max(MathF.Abs(vertex.X), MathF.Abs(vertex.Z)); if (vertex.Y <= 0 || i >= FilmVertices(mat)) continue;
+                    float light = mat.Shades[i].X * (.36f + .78f * MathF.Max(0, (place * mat.Normals[i]).Dot(sun)));
+                    if (out_ >= .5f) { darkest = MathF.Min(darkest, light); brightest = MathF.Max(brightest, light); places++; } else { least = MathF.Min(least, light); most = MathF.Max(most, light); }
+                }
+            }
+        Check("joined films meet in the same light", places > 1000 && brightest / darkest <= 1.02f && most / least > 1.2f, $"past the border from {darkest:0.000} to {brightest:0.000}; inside from {least:0.000} to {most:0.000}; places={places}");
+        // The film is baked first, on a grid; the first strand begins with a vertex off that grid.
+        static int FilmVertices(Full3DShapes.Shape mat)
+        {
+            const float step = Full3DShapes.Reach * 2 / 28;
+            bool OnGrid(float value) { float at = (value + Full3DShapes.Reach) / step; return MathF.Abs(at - MathF.Round(at)) < .001f; }
+            return Enumerable.Range(0, mat.Vertices.Length).First(i => !OnGrid(mat.Vertices[i].X) || !OnGrid(mat.Vertices[i].Z));
+        }
+    }
+
+    /// <summary>Real pixels of the blades alone: they sink where a body arrives and rise where it left, in step with it and without an upload.</summary>
+    private async Task GrassTravelCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView; Func<double> real = view.MotionClock; motionTime = 3000; view.MotionClock = () => motionTime;
+        try
+        {
+            ViewFrame bare = WithFood(Full3DFixture(0, 1), (_, _) => 10); var none = System.Array.Empty<ViewObservedAction>(); int[] owners = System.Array.Empty<int>(); string detail = ""; bool right = true;
+            void Look() { view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.ZoomBy(1.5f); view.CenterOn(50, 50.5f); }
+            // Pixels with blades in the cells 49,50 and 50,50.
+            async Task<int[]> Blades()
+            {
+                await Frames(2); MultiMeshInstance3D[] nodes = view.BoardViewport.FindChildren("*", nameof(MultiMeshInstance3D), true, false).OfType<MultiMeshInstance3D>().Where(node => node.Visible).ToArray();
+                foreach (MultiMeshInstance3D node in nodes) node.Visible = IsGrass(node); await Frames(2); using Image with = BoardImage();
+                foreach (MultiMeshInstance3D node in nodes) node.Visible = false; await Frames(2); using Image without = BoardImage();
+                foreach (MultiMeshInstance3D node in nodes) node.Visible = true;
+                bool[] blades = new Difference(with, without, 6).Pixels; return new[] { 49, 50 }.Select(x => Enumerable.Range(0, blades.Length).Count(i => blades[i] && owners[i] == x)).ToArray();
+            }
+            foreach (bool grows in new[] { false, true })
+            {
+                main.DisplayFrame((grows ? WithOrganisms(bare) : WithOrganisms(bare, (49, 50, 0x05A3C7))) with { RunId = motionRun++, Season = 70, SeasonActions = none }, true); motionTime += 1; Look(); ViewFrame start = main.DisplayedFrame!;
+                int width = view.BoardViewport.Size.X;
+                owners = Enumerable.Range(0, width * view.BoardViewport.Size.Y).Select(i => view.GroundAt(new Vector2(i % width + .5f, i / width + .5f) * view.Size / (Vector2)view.BoardViewport.Size) is { } place && (int)MathF.Floor(place.Y) == 50 ? (int)MathF.Floor(place.X) : -1).ToArray();
+                int[] before = await Blades();
+                ViewAction action = grows ? Recorded(4, 1) with { SourceX = 51, BirthX = 50, BirthY = 50, BirthOrganismId = 5051 } : Recorded(1, 1) with { SourceX = 49 };
+                main.DisplayFrame(WithActions(Named(start with { Cells = WithOrganisms(start, (50, 50, 0x05A3C7)).Cells }, 5051), 71, (grows ? 1 : 5051, action)), true); double began = motionTime;
+                bool travels = view.MotionAt(50, 50) is var motion && (grows ? motion.Grows : motion.Glide != default); int[] first = await Blades(); int uploads = view.UploadCount;
+                motionTime = began + .08; int[] half = await Blades(); motionTime = began + 1; int[] end = await Blades(); bool quiet = view.UploadCount == uploads;
+                Look(); int[] rest = await Blades();
+                right &= travels && quiet && first[1] == before[1] && half[1] < first[1] * .9f && half[1] > end[1] * 1.1f && end.SequenceEqual(rest) && end[1] < before[1] / 2;
+                if (!grows) right &= first[0] < end[0] / 2 && half[0] > first[0] * 1.1f && half[0] < end[0] * .9f;
+                detail += $" {(grows ? "birth" : "glide")}: destination {before[1]}, {first[1]}, {half[1]}, {end[1]}, source {before[0]}, {first[0]}, {half[0]}, {end[0]} pixels; at rest {rest[1]}, {rest[0]}; no upload={quiet};";
+            }
+            Check("grass sinks under an arriving body and rises behind a leaving one, together with it", right, detail);
+        }
+        finally { view.MotionClock = real; }
+    }
+
     private async Task GrassPlaceChecks()
     {
         Main main = viewer!; Full3DView view = main.FullView; ViewFrame world = Full3DFixture(1000, motionRun++) with { Selected = null! }; main.DisplayFrame(world, true);
@@ -77,6 +143,11 @@ public partial class VerificationRunner
         main.DisplayFrame(WithFood(world, (_, _) => 0) with { RunId = motionRun++ }, true); view.SetPreset(Full3DPreset.Oblique); await Frames(2); int dirt = view.GrassInstanceCount;
         main.DisplayFrame(world with { RunId = motionRun++ }, true); view.Fit(); await Frames(2); int far = view.GrassInstanceCount;
         Check("no grass in the Organisms layer, on bare dirt or on the whole board", organisms == 0 && dirt == 0 && far == 0 && food > combined / 2, $"organisms={organisms}; dirt={dirt}; whole board={far}; Food layer={food}");
+        ViewFrame excess = WithFood(world, (x, _) => x % 2 == 0 ? 14 : -3) with { RunId = motionRun++ }; main.DisplayFrame(excess, true); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(3); view.CenterOn(50, 50); await Frames(2);
+        Full3DView.Part?[] beyond = excess.Cells.Select(cell => view.DrawnGrass(cell.X, cell.Y)).ToArray(); main.DisplayFrame(WithFood(world, (x, _) => x % 2 == 0 ? 10 : 0) with { RunId = motionRun++ }, true); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(3); view.CenterOn(50, 50); await Frames(2);
+        Check("food beyond 0 to 10 has the grass of the nearest value", beyond.Count(part => part != null) > 100 && beyond.SequenceEqual(excess.Cells.Select(cell => view.DrawnGrass(cell.X, cell.Y))),
+            $"cells with grass={beyond.Count(part => part != null)}/{excess.Cells.Count(cell => view.DrawnGrass(cell.X, cell.Y) != null)}");
+        main.DisplayFrame(world with { RunId = motionRun++ }, true);
         // A season that changes neither food nor place leaves every blade where it was.
         view.SetPreset(Full3DPreset.Oblique); await Frames(2); Full3DView.Part?[] before = world.Cells.Select(cell => view.DrawnGrass(cell.X, cell.Y)).ToArray();
         main.DisplayFrame(main.DisplayedFrame! with { Season = main.DisplayedFrame.Season + 1, SeasonActions = System.Array.Empty<ViewObservedAction>() }, true); await Frames(2);

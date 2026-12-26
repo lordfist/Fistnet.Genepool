@@ -61,6 +61,7 @@ public partial class VerificationRunner
             Full3DMovingBoundsCheck();
             await Full3DStabCheck();
             await Full3DMovingEdgeCheck();
+            await Full3DGrownEdgeCheck();
             await Full3DMovingClickCheck();
             await Full3DMarkChecks();
             if (gpu)
@@ -278,14 +279,16 @@ public partial class VerificationRunner
             foreach (var (root, scale, film) in places)
                 for (int type = 0; type < 8; type++)
                     for (int turn = 0; turn < 8; turn++)
-                        for (int direction = 0; direction < 8; direction++)
+                        for (int direction = 0; direction <= 8; direction++)
                             for (int phase = 1; phase <= 10; phase++)
                             {
-                                float angle = turn * Mathf.Tau / 8, aim = direction * Mathf.Tau / 8; var outward = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+                                // Direction 8 is an action on the own cell or past the edge of the board: the organ rises without leaning over.
+                                Vector2 toward = direction == 8 ? Vector2.Zero : Vector2.Right.Rotated(direction * Mathf.Tau / 8);
+                                float angle = turn * Mathf.Tau / 8; var outward = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
                                 var place = new Transform3D(new Basis(outward * scale, Vector3.Up * scale, new Vector3(-outward.Z, 0, outward.X) * scale), outward * root + Vector3.Up * film);
                                 for (int i = 0; i < shapes.Organ(type).Vertices.Length; i++)
                                 {
-                                    Vector3 point = MovedPoint(shapes.Organ(type), place, i, new Vector2(MathF.Cos(aim), MathF.Sin(aim)), phase / 10f, pixels);
+                                    Vector3 point = MovedPoint(shapes.Organ(type), place, i, toward, phase / 10f, pixels);
                                     float reach = MathF.Max(MathF.Abs(point.X), MathF.Abs(point.Z));
                                     if (point.Y > highest) { highest = point.Y; high = ActionNames[type]; }
                                     if (reach > widest) { widest = reach; wide = ActionNames[type]; }
@@ -343,6 +346,42 @@ public partial class VerificationRunner
                 Check($"what moves into the picture is drawn: {(travelling ? "glides" : "organs")} at level {level}", missed == 0 && reaching > 20, $"in the picture only while moving={reaching}; missed={missed}");
             }
         }
+    }
+
+    /// <summary>One grown thorn aimed straight at the lower edge of the picture, from so far below that only its extra size brings it in.</summary>
+    private async Task Full3DGrownEdgeCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView; var ahead = new Vector2(0, -1); string detail = ""; bool drawn = true; int cases = 0;
+        // Lone organisms of many shapes, all of them with eight thorns.
+        ViewFrame world = ShowRestingWorld(Enumerable.Range(0, 30 * 30).Select(i => (20 + i % 30 * 2, 20 + i / 30 * 2, Dna(3, 0, 3))).ToArray());
+        foreach (Full3DPreset preset in Full3DPresets)
+        {
+            // Presets keep their angle when the camera comes closer.
+            view.SetPreset(preset); view.SetDetailLevel(3); view.CenterOn(50, 50); await Frames(1);
+            Plane edge = view.BoardCamera.GetFrustum().MaxBy(plane => MathF.Abs(plane.Normal.X) > .1f || plane.Normal.Y > 0 ? -1 : plane.Normal.Z);
+            // How far something reaches towards the picture from the ground at its cell centre.
+            float Into(Vector3 from) => -edge.Normal.Dot(from); float plain = -edge.Normal.Y * Full3DView.MovingHeight + edge.Normal.Z * Full3DView.MovingReach, farthest = 0; ViewCell best = default; int slot = 0;
+            foreach (ViewCell cell in world.Cells.Where(cell => cell.OrganismId.HasValue))
+            {
+                IReadOnlyList<Full3DView.Part> parts = view.RestingParts(cell.X, cell.Y, 3); var centre = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
+                for (int i = 0; i < 8; i++)
+                {
+                    Full3DView.Part thorn = parts[i + 1]; float into = Enumerable.Range(0, thorn.Shape.Vertices.Length).Max(vertex => Into(MovedPoint(thorn.Shape, thorn.Transform, vertex, ahead, 1, 32) - centre));
+                    if (into > farthest) (farthest, best, slot) = (into, cell, i);
+                }
+            }
+            detail += $" {preset}: reaches {farthest:0.000}, bounds without growth {plain:0.000}";
+            if (farthest <= plain + .01f) { detail += ";"; continue; }
+            // Halfway between the two, the bounds without growth would leave it out.
+            var place = new Vector3(best.X + .5f, 0, best.Y + .5f);
+            view.CenterOn(best.X + .5f, 50 + (edge.DistanceTo(place) - (farthest + plain) / 2) / edge.Normal.Z); await Frames(1);
+            motionTime += 1; main.DisplayFrame(WithActions(world, main.DisplayedFrame!.Season + 1, (best.OrganismId!.Value, Recorded(3, slot, best.X, best.Y - 1, season: main.DisplayedFrame.Season + 1) with { SourceX = best.X, SourceY = best.Y, DestinationX = best.X, DestinationY = best.Y })), true);
+            motionTime += PeakSeconds; await Frames(1); cases++;
+            Full3DView.Part organ = view.RestingParts(best.X, best.Y, 3)[slot + 1]; float pixels = view.CellPixelsAt(organ.Transform.Origin);
+            bool inside = view.MotionAt(best.X, best.Y).Acts && Enumerable.Range(0, organ.Shape.Vertices.Length).Any(i => InNativeImage(view, MovedPoint(organ.Shape, organ.Transform, i, ahead, 1, pixels)));
+            bool shown = view.DrawnTier(best.X, best.Y) == 3; drawn &= inside && shown; detail += $", cell of {pixels:0}px at {best.X},{best.Y}, in the picture={inside}, drawn={shown};";
+        }
+        Check("a grown thorn that only its extra size brings into the picture is drawn", drawn && cases > 0, detail);
     }
 
     /// <summary>A click tests the resting shapes, whatever moves at that moment.</summary>

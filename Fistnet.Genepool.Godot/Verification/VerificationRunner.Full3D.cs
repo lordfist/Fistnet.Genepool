@@ -19,8 +19,10 @@ public partial class VerificationRunner
     {
         Main main = viewer!;
         GetTree().Root.Size = new Vector2I(1920, 1080);
-        main.DisplayFrame(Full3DFixture(1000, 600), true);
+        main.DisplayFrame(Full3DFixture(1000, 600), true); await Frames(4);
+        bool unused = !Full3DShapes.AreBaked && !main.FullView.HasTextures && main.CurrentView != ViewMode.Full3D;
         main.SetViewMode(ViewMode.Full3D); await Frames(4);
+        Check("shapes and textures are baked only when Full 3D is first shown", unused && Full3DShapes.AreBaked && main.FullView.HasTextures);
         Check("Full 3D is the fourth selectable view and shows the displayed snapshot", main.CameraBox.ItemCount == 4 &&
             main.CameraBox.GetItemText(3) == "Full 3D" && main.CurrentView == ViewMode.Full3D && ReferenceEquals(main.FullView.Frame, main.DisplayedFrame));
         await Full3DViewSwitchChecks();
