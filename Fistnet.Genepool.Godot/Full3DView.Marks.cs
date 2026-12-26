@@ -50,7 +50,8 @@ public partial class Full3DView : IMarkedBoard
         if (overlay == null || frame == null || Size.Y <= 0) return;
         float scale = viewport!.Size.Y / Math.Max(1, Size.Y);
         int detail = DetailLevel;
-        marks ??= new ActionMarks(this); marks.Begin(overlay, viewport.Size, scale);
+        // Quieter than in Habitat, because here the acting organs themselves light up.
+        marks ??= new ActionMarks(this) { MutedStrength = .6f }; marks.Begin(overlay, viewport.Size, scale);
         if (showTrail && detail >= 3 && frame.Selected != null && frame.Selected.Id == selectedOrganismId) marks.DrawTrail(frame, Math.Max(1, scale));
         if (showMarkers && detail >= 3) ActionCueCount = marks.DrawSeason(frame, detail == 4, selectedOrganismId);
         DrawSelection(scale);

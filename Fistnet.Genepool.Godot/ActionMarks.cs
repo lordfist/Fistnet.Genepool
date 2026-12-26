@@ -27,6 +27,9 @@ internal sealed class ActionMarks
     private Vector2I picture;
     private float deviceScale;
 
+    /// <summary>Share of the usual opacity for muted marks. The full marks of the selected organism ignore it.</summary>
+    internal float MutedStrength { get; init; } = 1;
+
     internal ActionMarks(IMarkedBoard board) => this.board = board;
 
     internal void Begin(Node2D surface, Vector2I pictureSize, float scale) { canvas = surface; picture = pictureSize; deviceScale = scale; batching = false; }
@@ -62,7 +65,7 @@ internal sealed class ActionMarks
 
     private void Draw(ViewAction action, bool focused)
     {
-        float emphasis = focused ? 1 : .40f;
+        float emphasis = focused ? 1 : .40f * MutedStrength;
         Vector2 cueCell = board.InWorld(action.TargetX, action.TargetY) ? new Vector2(action.TargetX + .5f, action.TargetY + .5f) :
             new Vector2(action.DestinationX + .5f, action.DestinationY + .5f);
         float size = Math.Clamp(board.MarkCellSize(cueCell) * (focused ? .15f : .11f), 3, focused ? 12 : 6) * deviceScale;

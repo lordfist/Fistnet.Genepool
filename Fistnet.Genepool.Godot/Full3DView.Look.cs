@@ -11,24 +11,38 @@ namespace Fistnet.Genepool.GodotViewer;
 /// </summary>
 public partial class Full3DView
 {
-    /// <summary>What the ground shader reads from the alpha channel of a cell. A travelling body takes its shade along.</summary>
-    private const byte FreeCell = 0, LeavingCell = 64, ArrivingCell = 128, OccupiedCell = 255;
-    private ImageTexture? grainTexture;
+    /// <summary>
+    /// What the ground shader reads from the alpha channel of a cell: one of these, plus four times the variant, plus the turn
+    /// of the body, which tell the outline of its mat. A travelling body takes its shade along.
+    /// </summary>
+    private const byte FreeCell = 0, LeavingCell = 64, ArrivingCell = 128, OccupiedCell = 192;
+    private ImageTexture? grainTexture, matShadeTexture;
 
     /// <summary>Marks where organisms touch the ground. The Food layer draws none, so nothing shades it.</summary>
     private void MarkContacts(byte[] pixels, bool travelling)
     {
         if (layer == BoardLayer.Food) return;
         for (int i = 0; i < occupied.Length; i++)
-            if (occupied[i]) pixels[i * 4 + 3] = travelling && (motions[i].Grows || motions[i].Glide != default) ? ArrivingCell : OccupiedCell;
+            if (occupied[i]) pixels[i * 4 + 3] = (byte)((travelling && (motions[i].Grows || motions[i].Glide != default) ? ArrivingCell : OccupiedCell) + ShapeOf(i));
         for (int i = 0; travelling && i < occupied.Length; i++)
         {
             if (!occupied[i] || motions[i].Glide == default) continue;
             int source = i + (int)motions[i].Glide.Y * frame!.Width + (int)motions[i].Glide.X;
-            if (pixels[source * 4 + 3] == FreeCell) pixels[source * 4 + 3] = LeavingCell;
+            if (pixels[source * 4 + 3] == FreeCell) pixels[source * 4 + 3] = (byte)(LeavingCell + ShapeOf(i));
         }
+        int ShapeOf(int index) { var (variant, turn) = Build(SeedOf(frame!.Cells[index])); return variant * 4 + turn; }
     }
 
+    /// <summary>The shade maps of all lone mats, side by side.</summary>
+    private static ImageTexture CreateMatShades()
+    {
+        const int side = Full3DShapes.ShadeSide, width = side * Full3DShapes.Variants; var pixels = new byte[width * side];
+        for (int variant = 0; variant < Full3DShapes.Variants; variant++)
+            for (int i = 0; i < side * side; i++)
+                pixels[i / side * width + variant * side + i % side] = (byte)MathF.Round(Full3DShapes.Shared.MatShade(variant)[i] * 255);
+        using var image = Image.CreateFromData(width, side, false, Image.Format.R8, pixels);
+        return ImageTexture.CreateFromImage(image);
+    }
     /// <summary>
     /// A small repeating texture of decoration: two channels that make borders uneven, soil grain, and fibres that run along V.
     /// It has its own fixed random sequence and averages to one half, so its mipmaps fade to no effect at all.
@@ -82,6 +96,38 @@ public partial class Full3DView
         """;
 
     /// <summary>
+    /// How much of the ground at a place lies in the shade of tissue. It follows the same rule as the film: the outline of
+    /// its own mat when alone, joined between side neighbours, closed in a full block.
+    /// </summary>
+    private const string ContactCode = """
+        uniform float travel_left = 0.0;
+        uniform sampler2D mats : filter_linear, repeat_disable;
+        // How much stands in a cell: free, leaving, arriving or occupied. The offset is that of the place from the cell centre.
+        float stands(vec2 index, vec2 offset, inout float alone) {
+            if (index.x < 0.0 || index.y < 0.0 || index.x >= board.x || index.y >= board.y) { return 0.0; }
+            int mark = int(cell_at(index).a * 255.0 + 0.5), turn = mark & 3, state = mark >> 6;
+            if (state == 0) { return 0.0; }
+            float share = state == 3 ? 1.0 : state == 2 ? 1.0 - travel_left : travel_left;
+            offset = (turn == 0 ? offset : turn == 1 ? vec2(-offset.y, offset.x) : turn == 2 ? -offset : vec2(offset.y, -offset.x)) / 1.4 + 0.5;
+            if (min(offset.x, offset.y) > 0.02 && max(offset.x, offset.y) < 0.98) {
+                alone = max(alone, share * textureLod(mats, vec2((float((mark >> 2) & 7) + offset.x) / 8.0, offset.y), 0.0).r);
+            }
+            return share;
+        }
+        float touch(float distance, float edge) { return 1.0 - smoothstep(edge, edge + 0.19, distance); }
+        float contact(vec2 place, float uneven) {
+            vec2 home = floor(place), offset = place - home - 0.5, side = vec2(offset.x < 0.0 ? -1.0 : 1.0, offset.y < 0.0 ? -1.0 : 1.0);
+            vec2 beside = vec2(side.x, 0.0), before = vec2(0.0, side.y); float shade = 0.0, edge = 0.31 + uneven;
+            float a = stands(home, offset, shade), b = stands(home + beside, offset - beside, shade);
+            float c = stands(home + before, offset - before, shade), d = stands(home + side, offset - side, shade);
+            offset = abs(offset);
+            shade = max(shade, max(min(a, b) * touch(offset.y, edge), min(a, c) * touch(offset.x, edge)));
+            shade = max(shade, max(min(b, d) * touch(1.0 - offset.x, edge), min(c, d) * touch(1.0 - offset.y, edge)));
+            return max(shade, min(min(a, b), min(c, d)));
+        }
+
+        """;
+    /// <summary>
     /// Food colours that meet in an uneven border, fine soil, and the shade of whatever stands on the ground.
     /// The shade follows the same rule as the film: round when alone, joined between side neighbours, closed in a full block.
     /// </summary>
@@ -92,22 +138,18 @@ public partial class Full3DView
         uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
         uniform vec2 board = vec2(100.0);
         uniform float soil = 0.06;
-        uniform float travel_left = 0.0;
 
         """ + DetailCode + """
         vec4 cell_at(vec2 index) { return texelFetch(cells, ivec2(clamp(index, vec2(0.0), board - 1.0)), 0); }
-        // Free, leaving, arriving, occupied.
-        float stands(vec2 index) {
-            float mark = cell_at(index).a;
-            return mark > 0.9 ? 1.0 : mark > 0.4 ? 1.0 - travel_left : mark > 0.1 ? travel_left : 0.0;
-        }
-        float touch(float distance, float edge) { return 1.0 - smoothstep(edge, edge + 0.19, distance); }
+        """ + ContactCode + """
         void fragment() {
             vec2 place = UV * board;
             float pixels = cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z), detail = detail_at(pixels);
             vec2 uneven = texture(grain, place * 0.25).rg - 0.5;
 
-            vec2 at = place + uneven * 0.36 * detail, home = floor(at), offset = at - home - 0.5;
+            // Borders wander in waves of one to two cells with small teeth on them, but never as far as the middle of a cell.
+            vec2 away = abs(fract(place) - 0.5), wander = (texture(grain, place * 0.0537).rg - 0.5) * 0.62 + uneven * 0.16;
+            vec2 at = place + wander * smoothstep(0.17, 0.37, max(away.x, away.y)) * detail, home = floor(at), offset = at - home - 0.5;
             vec2 side = vec2(offset.x < 0.0 ? -1.0 : 1.0, offset.y < 0.0 ? -1.0 : 1.0);
             float width = max(0.125 * detail, min(0.4, 0.5 / pixels));
             vec2 over = smoothstep(vec2(0.5 - width), vec2(0.5 + width), abs(offset));
@@ -118,18 +160,7 @@ public partial class Full3DView
             color *= 1.0 + (fine * 2.0 - 1.0) * soil * detail;
 
             if (detail > 0.0) {
-                home = floor(place); offset = place - home - 0.5;
-                side = vec2(offset.x < 0.0 ? -1.0 : 1.0, offset.y < 0.0 ? -1.0 : 1.0); offset = abs(offset);
-                vec2 beside = home + vec2(side.x, 0.0), before = home + vec2(0.0, side.y), across = home + side;
-                float a = stands(home);
-                float b = beside.x < 0.0 || beside.x >= board.x ? 0.0 : stands(beside), c = before.y < 0.0 || before.y >= board.y ? 0.0 : stands(before);
-                float d = across.x < 0.0 || across.y < 0.0 || across.x >= board.x || across.y >= board.y ? 0.0 : stands(across);
-                float edge = 0.31 + uneven.x * 0.10;
-                float shade = max(max(a * touch(length(offset), edge), b * touch(length(vec2(1.0 - offset.x, offset.y)), edge)),
-                    max(c * touch(length(vec2(offset.x, 1.0 - offset.y)), edge), d * touch(length(1.0 - offset), edge)));
-                shade = max(shade, max(min(a, b) * touch(offset.y, edge), min(a, c) * touch(offset.x, edge)));
-                shade = max(shade, max(min(b, d) * touch(1.0 - offset.x, edge), min(c, d) * touch(1.0 - offset.y, edge)));
-                shade = max(shade, min(min(a, b), min(c, d)));
+                float shade = contact(place, uneven.x * 0.10);
                 color *= 1.0 - 0.45 * shade * detail;
             }
             ALBEDO = color;
@@ -170,8 +201,12 @@ public partial class Full3DView
             }
             // Where the detail ends, bodies are lit like the flat ones beyond.
             NORMAL = normalize(mix((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, NORMAL, detail));
-            float pale = step(0.6, dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)));
-            ALBEDO = mix(COLOR.rgb * shade, vec3(1.0 - pale), 0.55 * excited);
+            // An acting organ turns towards white or black, whichever is farther from its body, and most in mid-bright colours,
+            // where both are near. Meanwhile it loses its own shade, or white would look grey.
+            float light = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)), pale = step(0.53, light);
+            float turned = clamp(0.44 / max(light, 1.0 - light), 0.55, 0.88) * excited;
+            ALBEDO = mix(COLOR.rgb * mix(shade, 1.0, excited), vec3(1.0 - pale), turned);
+            NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(-0.46, 0.84, 0.29, 0.0)).xyz, 0.6 * excited * (1.0 - pale)));
             float up = max(0.0, dot(NORMAL, (VIEW_MATRIX * vec4(-0.46, 0.84, 0.29, 0.0)).xyz));
             // Shading cannot show the form of a black body, so dark ones get a faint neutral sheen. Bright colours stay pure.
             float dark = 1.0 - smoothstep(0.12, 0.45, max(COLOR.r, max(COLOR.g, COLOR.b)));

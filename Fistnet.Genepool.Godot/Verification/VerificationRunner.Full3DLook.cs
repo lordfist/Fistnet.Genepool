@@ -9,6 +9,8 @@ public partial class VerificationRunner
 {
     /// <summary>The test colours of the image checks: pure channels, grey, white, black and two mixtures.</summary>
     private static readonly int[] LookColors = { 0xFF0000, 0x00FF00, 0x0000FF, 0x808080, 0xFFFFFF, 0x000000, 0xFF8000, 0x3399AA };
+    /// <summary>Colours of medium brightness, from which white and black are both not far: sky blue, grey-green, mid grey and others.</summary>
+    private static readonly int[] MediumColors = { 0x87CEEB, 0x2090FF, 0x60A060, 0x9AA878, 0xCC8040, 0xB0A0D0, 0x909090, 0x00C0A0 };
 
     private static ViewFrame WithFood(ViewFrame frame, Func<int, int, int> food) => frame with
     {
@@ -16,8 +18,8 @@ public partial class VerificationRunner
     };
 
     /// <summary>The eight colours as single organisms, two cells apart, around the middle of the board.</summary>
-    private static ViewFrame ColorSpecimens(ViewFrame board) =>
-        WithOrganisms(board, LookColors.Select((rgb, i) => (46 + i % 4 * 2, 48 + i / 4 * 2, rgb)).ToArray());
+    private static ViewFrame ColorSpecimens(ViewFrame board, int[]? colors = null) =>
+        WithOrganisms(board, (colors ?? LookColors).Select((rgb, i) => (46 + i % 4 * 2, 48 + i / 4 * 2, rgb)).ToArray());
 
     private const string MaskShader = """
         shader_type spatial;
@@ -97,7 +99,7 @@ public partial class VerificationRunner
             await OwnSurfaceCheck();
             await FoodGroundChecks();
             await ContactShadeChecks();
-            await ActingOrganChecks();
+            await ActingOrganChecks(LookColors, "all eight colours"); await ActingOrganChecks(MediumColors, "eight colours of medium brightness");
             await NoFlashingCheck();
         }
         finally { view.MotionClock = real; SelectLayerThroughUi(main, 0); }
@@ -206,6 +208,21 @@ public partial class VerificationRunner
             Check($"soil stays fine, averages to its food colour and shows no cell lines: food {food}", Math.Abs(mean) <= .01 && strongest <= .07 && strongest > .02 && Math.Abs(border - middle) <= .01,
                 $"average={mean:P1}; strongest={strongest:P1}; at borders {border:P1}, in the middle {middle:P1}");
         }
+        // One long border, followed from the far end of the picture to the near one.
+        main.DisplayFrame(WithFood(bare, (x, _) => x < 50 ? 0 : 10) with { RunId = motionRun++ }, true); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50, 50); await Frames(4);
+        using (Image image = BoardImage())
+        {
+            Color dirt = BoardView3D.FoodColor(0), green = BoardView3D.FoodColor(10); var line = new Vector3(green.R - dirt.R, green.G - dirt.G, green.B - dirt.B); var bends = new List<Vector2>();
+            for (int row = 4; row < image.GetHeight() - 4; row += 4)
+                for (int column = 1; column < image.GetWidth(); column++)
+                {
+                    Color color = image.GetPixel(column, row); if (new Vector3(color.R - dirt.R, color.G - dirt.G, color.B - dirt.B).Dot(line) < line.LengthSquared() / 2) continue;
+                    bends.Add(view.GroundAt(new Vector2(column + .5f, row + .5f) * view.Size / (Vector2)view.BoardViewport.Size)!.Value - new Vector2(50, 0)); break;
+                }
+            float length = bends[0].Y - bends[^1].Y, most = bends.Max(place => MathF.Abs(place.X)), wide = bends.Max(place => place.X) - bends.Min(place => place.X), mean = bends.Average(place => place.X); int crossings = Enumerable.Range(1, bends.Count - 1).Count(i => bends[i].X > mean != bends[i - 1].X > mean);
+            Check("the border between two foods wanders in large waves and stays away from the middle of a cell", MathF.Abs(length) > 7 && most <= .4f && wide >= .25f && crossings >= 3,
+                $"over {MathF.Abs(length):0.0} cells: farthest from the cell edge={most:0.00}; from side to side={wide:0.00}; crossings of its mean={crossings}");
+        }
         SelectLayerThroughUi(main, 1); bool grey = true;
         foreach (int level in new[] { 1, 4 })
         {
@@ -240,6 +257,28 @@ public partial class VerificationRunner
         }
         Check("the ground is darker under an organism, keeps its food hue and is clear again beside it", centre is > .3f and <= .5f && least > .25f && outside < .01f && HueTurn(under, food) <= 4,
             $"under the middle={centre:P0}; least at .3 cell={least:P0}; at .62 cell={outside:P1}; hue turned {HueTurn(under, food):0.0} degrees");
+
+        // White mats of many shapes: the shade follows the outline of each one and leaves no rim beside it.
+        var lone15 = Enumerable.Range(0, 15).Select(i => (46 + i % 5 * 2, 48 + i / 5 * 2, 0xFFFFFF)).ToArray();
+        main.DisplayFrame(WithOrganisms(bare, lone15) with { RunId = motionRun++ }, true); Look(4); await Frames(3); using Image many = await GroundImage();
+        float shallowest = 1, rim = 0, shift = 0; var shapes = new HashSet<Full3DShapes.Shape>();
+        foreach (var (x, y, _) in lone15)
+        {
+            Full3DView.Part body = view.DrawnParts(x, y)[0]; shapes.Add(body.Shape); Vector2 mat = Vector2.Zero, shade = Vector2.Zero; float covered = 0, dark = 0;
+            Vector2[] film = body.Shape.Vertices.Select(vertex => body.Transform * vertex).Where(point => point.Y > 0).Select(point => new Vector2(point.X, point.Z)).ToArray();
+            for (int i = 0; i < 27 * 27; i++)
+            {
+                var place = new Vector2(x + .5f + (i % 27 - 13) * .06f, y + .5f + (i / 27 - 13) * .06f); float away = film.Min(point => point.DistanceTo(place)), depth = MathF.Max(0, Darker(many, empty, place.X, place.Y));
+                // Least under the tips of single strands.
+                if (away < .03f) shallowest = MathF.Min(shallowest, depth);
+                if (away < .04f) { mat += place; covered++; }
+                if (away > .22f) rim = MathF.Max(rim, depth);
+                shade += place * depth; dark += depth;
+            }
+            shift = MathF.Max(shift, (mat / covered).DistanceTo(shade / dark));
+        }
+        Check("the shade of a lone mat lies in the middle under it, whatever its shape", shapes.Count >= 6 && shallowest > .12f && rim < .02f && shift < .05f,
+            $"shapes={shapes.Count}; least under tissue={shallowest:P0}; most beyond .22 cell={rim:P1}; middle of shade and mat apart by at most {shift:0.000} cell");
 
         // A full block leaves no light spots, whatever the distance to the next crown.
         main.DisplayFrame(WithOrganisms(bare, Enumerable.Range(0, 49).Select(i => (47 + i % 7, 47 + i / 7, 0x3399AA)).ToArray()) with { RunId = motionRun++ }, true); Look(4); await Frames(3); using Image block = await GroundImage();
@@ -280,9 +319,9 @@ public partial class VerificationRunner
     }
 
     /// <summary>At level 3 an acting organ stands out from its own body in every colour, and then the picture is the old one again.</summary>
-    private async Task ActingOrganChecks()
+    private async Task ActingOrganChecks(int[] colors, string set)
     {
-        Main main = viewer!; Full3DView view = main.FullView; ViewFrame world = ColorSpecimens(Full3DFixture(0, 1)) with { RunId = motionRun++, Season = 70, SeasonActions = System.Array.Empty<ViewObservedAction>() };
+        Main main = viewer!; Full3DView view = main.FullView; ViewFrame world = ColorSpecimens(Full3DFixture(0, 1), colors) with { RunId = motionRun++, Season = 70, SeasonActions = System.Array.Empty<ViewObservedAction>() };
         main.DisplayFrame(world, true); motionTime += 1; view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(3); view.CenterOn(49.5f, 49.5f); main.MarkersToggle.ButtonPressed = true;
         view.BoardViewport.GetNode<Node2D>("Full3DSelection").Visible = false;
         try
@@ -301,15 +340,15 @@ public partial class VerificationRunner
                     var pixel = new Vector2(i % width, i / width); int owner = Enumerable.Range(0, 8).MinBy(c => centres[c].DistanceSquaredTo(pixel)); Color old = bodies[owner];
                     // Only what the organ covers now; where it stood before, body or ground appears.
                     var color = new Color(now[i * 3] / 255f, now[i * 3 + 1] / 255f, now[i * 3 + 2] / 255f);
-                    if (!IsNeutralMix(color, Rgb(LookColors[owner]))) continue;
+                    if (!IsNeutralMix(color, Rgb(colors[owner]))) continue;
                     sums[owner] += new Vector3(color.R, color.G, color.B); counts[owner]++;
                 }
                 results[effect] = Enumerable.Range(0, 8).Select(i => { Vector3 mean = sums[i] / Math.Max(1, counts[i]); return counts[i] < 12 ? 0 : ChannelError(new Color(mean.X, mean.Y, mean.Z), bodies[i]); }).ToArray();
-                detail += $" {(effect ? "full" : "weak")}: {string.Join(' ', results[effect].Select((value, i) => $"{LookColors[i]:X6} {value:0.00} ({counts[i]}px)"))};";
+                detail += $" {(effect ? "full" : "weak")}: {string.Join(' ', results[effect].Select((value, i) => $"{colors[i]:X6} {value:0.00} ({counts[i]}px)"))};";
             }
-            Check("an acting organ stands out from its own body in all eight colours at level 3", results[true].All(value => value >= .2f), detail);
-            Check("a weak movement stands out less than a full one", Enumerable.Range(0, 8).All(i => results[false][i] < results[true][i]));
-            Check("after acting, the organs have their exact resting pixels again", returned);
+            Check("an acting organ stands out from its own body at level 3: " + set, results[true].All(value => value >= .2f), detail);
+            Check("a weak movement stands out less than a full one: " + set, Enumerable.Range(0, 8).All(i => results[false][i] < results[true][i]));
+            Check("after acting, the organs have their exact resting pixels again: " + set, returned);
         }
         finally { view.BoardViewport.GetNode<Node2D>("Full3DSelection").Visible = true; }
         Vector2[] SpecimenCentres() => Enumerable.Range(0, 8).Select(i => view.BoardCamera.UnprojectPosition(new Vector3(46.5f + i % 4 * 2, .05f, 48.5f + i / 4 * 2))).ToArray();

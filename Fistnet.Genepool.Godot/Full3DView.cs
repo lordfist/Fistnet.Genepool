@@ -113,7 +113,7 @@ public partial class Full3DView : global::Godot.Control
         groundMaterial = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
         bodyMaterial = new ShaderMaterial { Shader = new Shader { Code = BodyShader } };
         organMaterial = new ShaderMaterial { Shader = new Shader { Code = OrganShader } };
-        grainTexture = CreateGrain();
+        grainTexture = CreateGrain(); matShadeTexture = CreateMatShades(); groundMaterial.SetShaderParameter("mats", matShadeTexture);
         foreach (ShaderMaterial material in new[] { groundMaterial, bodyMaterial, organMaterial }) material.SetShaderParameter("grain", grainTexture);
         ground = new MeshInstance3D { Name = "FoodGround", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = groundMaterial, Visible = false };
         world.AddChild(ground);
@@ -286,6 +286,9 @@ public partial class Full3DView : global::Godot.Control
         return (value & 0xFFFFFF) / (float)0x1000000;
     }
 
+    /// <summary>The shape of an organism and its quarter turns.</summary>
+    private static (int Variant, int Turn) Build(uint seed) => ((int)(Vary(seed, 1) * Full3DShapes.Variants), (int)(Vary(seed, 2) * 4));
+
     private static uint SeedOf(ViewCell cell) => (uint)MathF.Round(BoardView3D.ColonySeed(cell) * 65535);
 
     /// <summary>The action type in one DNA slot, from the colour code packed by the view collector.</summary>
@@ -311,7 +314,7 @@ public partial class Full3DView : global::Godot.Control
     {
         parts.Clear();
         uint seed = SeedOf(cell);
-        int variant = (int)(Vary(seed, 1) * Full3DShapes.Variants), turn = (int)(Vary(seed, 2) * 4);
+        var (variant, turn) = Build(seed);
         // A quarter turn moves local east to world north, so rotate the neighbour bits the other way.
         int mask = NeighbourMask(cell.X, cell.Y); mask = (mask << turn | mask >> (4 - turn)) & 15;
         float cos = turn == 0 ? 1 : turn == 2 ? -1 : 0, sin = turn == 1 ? 1 : turn == 3 ? -1 : 0;
@@ -377,7 +380,7 @@ public partial class Full3DView : global::Godot.Control
             batch.Node.Multimesh = null; batch.Instances.Mesh?.Dispose(); batch.Instances.Dispose();
         }
         batches.Clear();
-        groundTexture?.Dispose(); grainTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
+        groundTexture?.Dispose(); grainTexture?.Dispose(); matShadeTexture?.Dispose(); groundMaterial?.Shader?.Dispose(); bodyMaterial?.Shader?.Dispose(); organMaterial?.Shader?.Dispose();
         groundMaterial?.Dispose(); bodyMaterial?.Dispose(); organMaterial?.Dispose(); camera?.Environment?.Dispose();
     }
 }

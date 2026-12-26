@@ -75,6 +75,7 @@ public partial class VerificationRunner
         Check("the mark points from the actor to the recorded cell", arrow.Count > 20 && arrow.Bounds.Position.X >= from.X - 2 && arrow.Bounds.End.X >= to.X - 8 && arrow.Bounds.End.X <= to.X + 30 &&
             arrow.Bounds.Grow(6).HasPoint(new Vector2((from.X + to.X) / 2, from.Y)), $"from={from}; to={to}; mark={arrow.Bounds}; pixels={arrow.Count}");
 
+        await MutedMarkCheck();
         ViewFrame followed = ViewerFixtures.Create(1000, run: motionRun++); main.DisplayFrame(followed, true); main.MarkersToggle.ButtonPressed = false;
         ViewAction[] path = BoardPresentation.MovementTrail(followed.Selected, 100, 100).ToArray(); var pictures = new Dictionary<int, int>(); Rect2 seen = default, expected = default;
         foreach (int level in new[] { 2, 3, 4 })
@@ -89,6 +90,34 @@ public partial class VerificationRunner
         main.MarkersToggle.ButtonPressed = true;
         Check("the Selected trail shows the completed moves of the selected organism from level 3 on", path.Length > 1 && pictures[2] == 0 && pictures[3] > 10 && pictures[4] > 10 && BoundsError(seen, expected) < 5,
             $"moves={path.Length}; changed pixels at levels 2/3/4={string.Join('/', pictures.Values)}; seen {seen}, expected {expected}");
+    }
+
+    /// <summary>Muted marks are quieter than in Habitat, equally strong during a movement and after it, and still there for every cell.</summary>
+    private async Task MutedMarkCheck()
+    {
+        Main main = viewer!; Full3DView view = main.FullView; SelectLayerThroughUi(main, 0); Node2D overlay = view.BoardViewport.GetNode<Node2D>("Full3DSelection");
+        ViewFrame world = WithFood(WithOrganisms(Full3DFixture(0, 1), Enumerable.Range(0, 24).Select(i => (39 + i % 6 * 4, 45 + i / 6 * 3, 0x053977)).ToArray()), (_, _) => 5) with { RunId = motionRun++, Season = 70, SeasonActions = System.Array.Empty<ViewObservedAction>() };
+        main.DisplayFrame(world, true); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(3); view.CenterOn(50, 50); motionTime += 1; await Frames(2); ViewCell[] actors = world.Cells.Where(cell => cell.OrganismId.HasValue).ToArray();
+        main.DisplayFrame(WithActions(world, 71, actors.Select((cell, i) => (cell.OrganismId!.Value, Recorded(i % 8, i % 8, cell.X + 1, cell.Y, i % 8 != 1 && i / 8 != 1) with { SourceX = cell.X, SourceY = cell.Y, DestinationX = cell.X, DestinationY = cell.Y })).ToArray()), true);
+        double start = motionTime; var strongest = new List<float>(); int fewest = int.MaxValue; bool moved = false;
+        foreach (double moment in new[] { PeakSeconds, 1 })
+        {
+            motionTime = start + moment; await Frames(2); moved |= view.IsMoving; using Image with = BoardImage(); overlay.Visible = false; await Frames(2); using Image without = BoardImage(); overlay.Visible = true;
+            byte[] a = with.GetData(), b = without.GetData(); int width = with.GetWidth(); Color food = BoardView3D.FoodColor(5); var changes = new List<int>(); var found = new int[actors.Length];
+            Vector2[] centres = actors.Select(cell => view.BoardCamera.UnprojectPosition(new Vector3(cell.X + .5f, 0, cell.Y + .5f))).ToArray();
+            for (int i = 0; i < a.Length / 3; i++)
+            {
+                int change = Math.Max(Math.Abs(a[i * 3] - b[i * 3]), Math.Max(Math.Abs(a[i * 3 + 1] - b[i * 3 + 1]), Math.Abs(a[i * 3 + 2] - b[i * 3 + 2]))); if (change < 8) continue;
+                var pixel = new Vector2(i % width, i / width); found[Enumerable.Range(0, centres.Length).MinBy(c => centres[c].DistanceSquaredTo(pixel))]++;
+                // Tissue can differ more from a mark than the ground does.
+                if (ColorDistance(new Color(b[i * 3] / 255f, b[i * 3 + 1] / 255f, b[i * 3 + 2] / 255f), food) < .08f) changes.Add(change);
+            }
+            // Where two lines of a mark cross, both count, so the few strongest pixels say nothing.
+            changes.Sort(); strongest.Add(changes[changes.Count * 9 / 10] / 255f); fewest = Math.Min(fewest, found.Min());
+        }
+        SelectLayerThroughUi(main, 1);
+        Check("muted marks are quiet, do not change with the movement and are visible for every cell", moved && fewest >= 10 && strongest.All(value => value is >= .06f and <= .20f) && MathF.Abs(strongest[0] - strongest[1]) < .02f,
+            $"change of the ground by all but the strongest tenth of the pixels while moving={strongest[0]:0.000}, at rest={strongest[1]:0.000}; fewest pixels of one mark={fewest}");
     }
 
     /// <summary>Collects what a real worker records, once per displayed season.</summary>

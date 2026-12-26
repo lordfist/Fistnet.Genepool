@@ -59,6 +59,9 @@ internal sealed class Full3DShapes
     private readonly Shape[] organs = new Shape[OrganTypes];
     private readonly float[][] nearHeights = new float[Masks * Variants][];
     private readonly Vector2[] crowns = new Vector2[Variants];
+    private readonly float[][] matShades = new float[Variants][];
+    /// <summary>The shade map of a lone mat: this many samples across, over this many cells.</summary>
+    internal const int ShadeSide = 40; internal const float ShadeWidth = 1.4f;
     private const int NearCells = 28, MiddleCells = 14, LowCells = 9;
 
     private Full3DShapes()
@@ -68,7 +71,7 @@ internal sealed class Full3DShapes
         {
             int index = variant * Masks + mask;
             var field = new MatField(variant, mask);
-            crowns[variant] = field.Crown; near[index] = BakeMat(field, NearCells, 1, out nearHeights[index]);
+            crowns[variant] = field.Crown; if (mask == 0) matShades[variant] = field.GroundShade(); near[index] = BakeMat(field, NearCells, 1, out nearHeights[index]);
             middle[index] = BakeMat(field, MiddleCells, 2, out _);
             if (variant == 0) low[mask] = Flatten(BakeMat(field, LowCells, 0, out _));
         }
@@ -81,6 +84,9 @@ internal sealed class Full3DShapes
     internal Shape Organ(int type) => organs[type];
     /// <summary>Where the crown stands and the strands begin, from the cell centre. It is the same for every neighbour mask.</summary>
     internal Vector2 Crown(int variant) => crowns[variant];
+
+    /// <summary>How deep the ground under and around a lone mat lies in its shade: 1 under it, 0 a little way beyond its edge.</summary>
+    internal float[] MatShade(int variant) => matShades[variant];
 
     /// <summary>Height of the near mat at a local point, read from the baked grid that is drawn.</summary>
     internal float MatHeight(int variant, int mask, float x, float z)
@@ -210,6 +216,15 @@ internal sealed class Full3DShapes
             return film + crownHeight * swell * swell * (3 - 2 * swell);
         }
 
+        internal float[] GroundShade()
+        {
+            Vector2 At(int i) => new Vector2(i % ShadeSide + .5f, i / ShadeSide + .5f) * (ShadeWidth / ShadeSide) - Vector2.One * (ShadeWidth / 2);
+            int[] all = Enumerable.Range(0, ShadeSide * ShadeSide).ToArray();
+            // Thin strands beyond the film shade less ground than the film itself.
+            var covered = all.Where(i => Height(At(i).X, At(i).Y) > 0).Select(i => (Place: At(i), Less: 0f))
+                .Concat(all.Where(i => Hollow(At(i)) > .75f).Select(i => (Place: At(i), Less: .06f))).ToArray();
+            return all.Select(i => 1 - Mathf.SmoothStep(.01f, .17f, covered.Min(item => item.Place.DistanceTo(At(i)) + item.Less))).ToArray();
+        }
         /// <summary>How deep a place on the film lies between or beside strands: 1 right next to one, 0 far from all.</summary>
         internal float Hollow(Vector2 point)
         {
