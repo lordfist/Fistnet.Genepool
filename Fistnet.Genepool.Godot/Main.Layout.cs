@@ -118,12 +118,13 @@ public partial class Main
         Minimap.Navigate += (x, y) => { if (CurrentView == ViewMode.Full3D) FullView.CenterOn(x, y); else DepthView.CenterOn(x, y); };
         boardSurface.AddChild(Minimap); Minimap.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         Minimap.OffsetLeft = -142; Minimap.OffsetTop = 12; Minimap.OffsetRight = -12; Minimap.OffsetBottom = 157;
-        BuildPanelButtons(); WatchViews();
+        BuildBrainLarge(); BuildPanelButtons(); WatchViews();
         DepthView.ViewChanged += UpdateViewStatus; FullView.ViewChanged += UpdateViewStatus;
         SetViewMode(ViewMode.HabitatAngled);
         DetailTabs = new TabContainer { Name = "DetailTabs", CustomMinimumSize = new Vector2(340, 0), SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddChild(DetailTabs);
         var inspector = new MarginContainer { Name = "Organism" }; Pad(inspector, 12); DetailTabs.AddChild(inspector);
         InspectorText = TextPanel("InspectorText"); inspector.AddChild(InspectorText);
+        BuildBrainTab(); NarrowTabs();
         var patterns = new MarginContainer { Name = "Patterns" }; Pad(patterns, 12); DetailTabs.AddChild(patterns);
         var patternsBody = new VBoxContainer(); patternsBody.AddThemeConstantOverride("separation", 12); patterns.AddChild(patternsBody);
         var note = MakeLabel("Most common action patterns\nOrdered action types only · not fitness.\nDirections and preferences can differ.\nClick a row to highlight; again to clear.", 12, Muted); note.AutowrapMode = TextServer.AutowrapMode.WordSmart; patternsBody.AddChild(note);

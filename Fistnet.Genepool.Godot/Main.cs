@@ -59,6 +59,7 @@ public partial class Main : Godot.Control
         if (!built) return;
         UpdateViewStatus();
         if (!closing && simulation?.LatestFrame is { } frame) DisplayFrame(frame);
+        UpdateBrain();
     }
 
     public void DisplayFrame(ViewFrame frame, bool forceDetails = false)
@@ -69,7 +70,7 @@ public partial class Main : Godot.Control
         bool changed = !ReferenceEquals(DisplayedFrame, frame);
         if (newRun)
         {
-            selectedId = null; selectedCell = null; selectionCommand = 0; patternKey = null;
+            selectedId = null; selectedCell = null; selectionCommand = 0; patternKey = null; NewBrainSelection(0);
         }
         DisplayedFrame = frame;
         if (newRun || frame.AcknowledgedCommand >= pendingCommand) activeOptions = frame.Options;
@@ -148,9 +149,12 @@ public partial class Main : Godot.Control
         if (frame == null || closing || frame.Fault != null || pendingCommand != 0 || x < 0 || y < 0 || x >= frame.Width || y >= frame.Height) return;
         var cell = frame.Cells[y * frame.Width + x]; long command = 0;
         if (!PassiveMode && !TryCommand(() => simulation!.Select(cell.OrganismId), out command)) return;
+        if (selectedId != cell.OrganismId || cell.OrganismId == null) NewBrainSelection(command);
         selectedCell = (x, y); selectedId = cell.OrganismId; selectionCommand = command;
         ShowSelectionInViews();
-        DetailTabs.CurrentTab = 0; InspectorText.GetVScrollBar().Value = 0; UpdateInspector();
+        // Someone who looks at brains goes on looking at brains.
+        if (DetailTabs.GetCurrentTabControl() != BrainTab) DetailTabs.CurrentTab = 0;
+        InspectorText.GetVScrollBar().Value = 0; UpdateInspector(); UpdateBrain();
     }
 
     private void OpenSettings()

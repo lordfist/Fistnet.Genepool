@@ -1,0 +1,125 @@
+using Godot;
+
+namespace Fistnet.Genepool.GodotViewer;
+
+/// <summary>
+/// One drawn part of the brain view. Texts, tooltips and click areas are laid out once per new scene or width and then only
+/// drawn, so an unchanged picture costs nothing and the checks can read exactly what is written.
+/// </summary>
+public abstract partial class BrainCanvas : Godot.Control
+{
+    public sealed record Item(Rect2 Area, string Text, int Size, Color Color, HorizontalAlignment Align);
+
+    protected static readonly Color Plus = Main.Accent, Minus = new("ff8b95"), Gold = Main.Warm, Focused = new("7fb2ff"),
+        LightA = new("5cc8ff"), LightB = new("d99bff"), Line = new("35485d"), Faint = new("5d7087"), Cell = new("0f1721");
+    private readonly List<Item> items = new();
+    private readonly List<Action> shapes = new();
+    private readonly List<(Rect2 Area, string Text)> tips = new();
+    private readonly List<(Rect2 Area, Action Act)> clicks = new();
+    private float builtWidth;
+
+    public event Action<int>? SlotClicked;
+    public BrainScene? Scene { get; private set; }
+    public IReadOnlyList<Item> Items => items;
+    public IReadOnlyList<(Rect2 Area, string Text)> Tips => tips;
+    public int BuildCount { get; private set; }
+    public int DrawCount { get; private set; }
+    /// <summary>Texts that would not fit into their place.</summary>
+    public IEnumerable<string> Clipped => items.Where(item => TextWidth(item.Text, item.Size) > item.Area.Size.X + .5f || item.Area.Position.X < -.5f || item.Area.End.X > Size.X + .5f || item.Area.End.Y > Size.Y + .5f).Select(item => item.Text);
+
+    public override void _Ready()
+    {
+        // Pass, so that the wheel still scrolls what is around it.
+        MouseFilter = MouseFilterEnum.Pass; SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        Resized += () => { if (Scene != null && Size.X != builtWidth) Rebuild(); };
+    }
+
+    public void ShowScene(BrainScene scene) { Scene = scene; Visible = scene.HasBrain; Rebuild(); }
+
+    private void Rebuild()
+    {
+        items.Clear(); shapes.Clear(); tips.Clear(); clicks.Clear(); builtWidth = Size.X;
+        if (Scene is { HasBrain: true } scene && Size.X >= 200)
+        {
+            BuildCount++; float height = Build(scene, Size.X);
+            CustomMinimumSize = new Vector2(CustomMinimumSize.X, MathF.Ceiling(height));
+        }
+        QueueRedraw();
+    }
+
+    /// <summary>Lays out everything for this width and returns the height it needs.</summary>
+    protected abstract float Build(BrainScene scene, float width);
+
+    public override void _Draw()
+    {
+        DrawCount++;
+        foreach (Action shape in shapes) shape();
+        Font font = GetThemeDefaultFont();
+        foreach (Item item in items)
+        {
+            float baseline = item.Area.Position.Y + (item.Area.Size.Y + font.GetAscent(item.Size) - font.GetDescent(item.Size)) / 2;
+            DrawString(font, new Vector2(item.Area.Position.X, baseline), item.Text, item.Align, item.Area.Size.X, item.Size, item.Color);
+        }
+    }
+
+    public override string _GetTooltip(Vector2 atPosition)
+    {
+        for (int i = tips.Count - 1; i >= 0; i--) if (tips[i].Area.HasPoint(atPosition)) return tips[i].Text;
+        return "";
+    }
+
+    public override void _GuiInput(InputEvent input)
+    {
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } button) return;
+        for (int i = clicks.Count - 1; i >= 0; i--) if (clicks[i].Area.HasPoint(button.Position)) { AcceptEvent(); clicks[i].Act(); return; }
+    }
+
+    // ---- What Build uses ----
+
+    protected float TextWidth(string text, int size) => GetThemeDefaultFont().GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    protected void Shape(Action draw) => shapes.Add(draw);
+    protected void Tip(Rect2 area, string text) => tips.Add((area, text));
+    protected void ClickSlot(Rect2 area, int slot) => clicks.Add((area, () => SlotClicked?.Invoke(slot)));
+    protected void Text(float x, float y, float width, float height, string text, int size, Color color, HorizontalAlignment align = HorizontalAlignment.Left) =>
+        items.Add(new Item(new Rect2(x, y, width, height), text, size, color, align));
+
+    protected float Heading(float y, float width, string text, string? tip = null)
+    {
+        Text(0, y, width, 20, text, 12, Main.Accent); if (tip != null) Tip(new Rect2(0, y, width, 20), tip);
+        return y + 22;
+    }
+
+    /// <summary>Text over as many lines as it needs; returns where it ends.</summary>
+    protected float Wrapped(float x, float y, float width, string text, int size, Color color)
+    {
+        float line = size + 5; string current = "";
+        foreach (string word in text.Split(' '))
+        {
+            string longer = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && TextWidth(longer, size) > width) { Text(x, y, width, line, current, size, color); y += line; current = word; }
+            else current = longer;
+        }
+        Text(x, y, width, line, current, size, color); return y + line;
+    }
+
+    /// <summary>A light by letter, colour and filling: filled is on, a ring is off.</summary>
+    protected void Badge(Vector2 middle, float radius, bool second, bool on, bool faded = false)
+    {
+        Color color = second ? LightB : LightA; if (faded) color = new Color(color, .45f);
+        Shape(() => { if (on) DrawCircle(middle, radius, color); else DrawArc(middle, radius - .5f, 0, Mathf.Tau, 20, new Color(Faint, .8f), 1, true); });
+        Text(middle.X - radius, middle.Y - radius, radius * 2, radius * 2, second ? "B" : "A", (int)MathF.Round(radius * 1.35f), on ? Main.Background : Faint, HorizontalAlignment.Center);
+    }
+
+    /// <summary>A connection: colour is the sign, thickness the size of the contribution.</summary>
+    protected void Wire(Vector2 from, Vector2 to, float value, float largest)
+    {
+        if (value == 0 || largest <= 0) return;
+        var points = new Vector2[17]; float reach = (to.X - from.X) * .5f;
+        for (int i = 0; i < points.Length; i++) points[i] = from.BezierInterpolate(from + new Vector2(reach, 0), to - new Vector2(reach, 0), to, i / 16f);
+        Color color = new(value > 0 ? Plus : Minus, .85f); float thickness = 1 + 4 * MathF.Abs(value) / largest;
+        Shape(() => DrawPolyline(points, color, thickness, true));
+    }
+
+    protected static Color SignColor(float value) => value > 0 ? Plus : value < 0 ? Minus : Faint;
+    protected static Color Dim(Color color, bool dim) => dim ? new Color(color, .5f) : color;
+}

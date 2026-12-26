@@ -1,0 +1,214 @@
+using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
+using Godot;
+using static Fistnet.Genepool.GodotViewer.BrainScene;
+
+namespace Fistnet.Genepool.GodotViewer;
+
+/// <summary>The eight neurons, one per DNA slot: activation, possible or not, chosen, next in line; and what the focused one remembers from the others.</summary>
+public sealed partial class BrainSlots : BrainCanvas
+{
+    /// <summary>Only the strongest connections, or 0 for all.</summary>
+    public int Strongest { get; init; }
+
+    protected override float Build(BrainScene scene, float width)
+    {
+        const float row = 32, nodeX = 40, textX = 58, barWidth = 46;
+        // In a narrow place the bar stands under its number instead of beside it.
+        bool tight = width < 290; float barX = width - (tight ? 48 : 100);
+        ViewBrainTurn? turn = scene.Turn; bool now = turn == null, decided = turn?.Kind == ViewTurnKind.Decision;
+        float y = Heading(0, width, now ? "EIGHT NEURONS · NUMBERS OF NOW" : $"EIGHT NEURONS · SEASON {turn!.Season:N0}",
+            "One neuron for each DNA slot. The highest activation among the possible actions acts.");
+        Text(textX, y, 120, 14, "slot · action and target", 10, Main.Muted);
+        Text(width - 100, y, 100, 14, now ? "activation now" : decided ? "activation" : "kept activation", 10, Main.Muted, HorizontalAlignment.Right); y += 16;
+        float top = y; Vector2 Node(int slot) => new(nodeX, top + row * slot + row / 2);
+
+        for (int i = 0; i < 8; i++)
+        {
+            int slot = i; float rowY = top + row * i; var area = new Rect2(0, rowY, width, row); Vector2 node = Node(i);
+            float activation = now ? scene.Brain!.Activations[i] : turn!.After[i]; bool possible = now || turn!.Genes[i].Eligible, chosen = turn?.Slot == i, focused = scene.Focus == i;
+            Shape(() =>
+            {
+                if (focused) { DrawRect(new Rect2(24, area.Position.Y + 1, width - 24, row - 2), new Color("1d2f49")); DrawRect(new Rect2(24.5f, area.Position.Y + 1.5f, width - 25, row - 3), Focused, false, 1); }
+                Color sign = SignColor(activation);
+                DrawCircle(node, 11, Cell); DrawCircle(node, 11, new Color(sign, Dim(sign, !possible).A * (.08f + .92f * MathF.Abs(activation))));
+                DrawArc(node, chosen ? 13 : 11.5f, 0, Mathf.Tau, 28, chosen ? Gold : possible ? Main.Muted : Line, chosen ? 2.5f : 1, true);
+                float middle = barX + barWidth / 2, y0 = tight ? rowY + 21 : node.Y - 4, high = tight ? 6 : 8;
+                DrawRect(new Rect2(barX, y0, barWidth, high), Cell); DrawLine(new Vector2(middle, y0 - 2), new Vector2(middle, y0 + high + 2), Main.Muted, 1);
+                DrawRect(new Rect2(Math.Min(middle, middle + activation * barWidth / 2), y0, MathF.Abs(activation) * barWidth / 2, high), Dim(sign, !possible));
+            });
+            Text(node.X - 11, node.Y - 11, 22, 22, (i + 1).ToString(), 12, MathF.Abs(activation) > .55f && possible ? Main.Background : Dim(Main.Ink, !possible), HorizontalAlignment.Center);
+            string mark = now ? "" : chosen ? "★ chosen" : !possible ? scene.Ranking.Count > 0 && scene.Ranking[0] == i ? "highest, but not possible" : "not possible" : scene.NextInLine == i ? "next in line" : "possible";
+            Text(textX, rowY + (now ? 7 : 2), barX - textX - 4, 16, scene.GeneText(i), 12, chosen ? Gold : Dim(Main.Ink, !possible));
+            if (mark.Length > 0) Text(textX, rowY + 17, barX - textX - 4, 13, mark, 10, chosen ? Gold : Dim(Main.Muted, !possible));
+            Text(width - 46, rowY + (tight ? 2 : 0), 44, tight ? 16 : row, Signed(activation), 12, Dim(SignColor(activation), !possible), HorizontalAlignment.Right);
+            Tip(area, $"Slot {i + 1}: {scene.GeneText(i)}\nActivation {(now ? $"now, after season {scene.Brain!.Season:N0}" : decided ? $"made in season {turn!.Season:N0}" : "kept, because nothing was possible")}: {Exact(activation)}" +
+                (now ? "" : possible ? "\nThis action was possible." : "\nThis action was not possible, so it could not be chosen. Its neuron still counts for the lights and is remembered.") +
+                (chosen ? "\nHighest activation among the possible actions: it was chosen." : scene.NextInLine == i ? "\nSecond among the possible actions of this decision. This says nothing about the next season." : "") +
+                (scene.GeneChanged(i) ? $"\nNow this slot holds another gene: {scene.Organism!.Genes[i].Name} {Main.Target(scene.Organism.Genes[i].Target)}" : "") + "\nClick to look at its inputs.");
+            ClickSlot(area, slot);
+        }
+
+        // What the focused neuron added from the eight activations of the decision before.
+        if (decided && scene.Neuron is { } neuron)
+        {
+            float largest = neuron.Memory.Max(term => MathF.Abs(term.Product)); Vector2 end = Node(scene.Focus) - new Vector2(14, 0);
+            foreach (int from in Enumerable.Range(0, 8).Where(j => neuron.Memory[j].Product != 0).OrderByDescending(j => MathF.Abs(neuron.Memory[j].Product)).Take(Strongest > 0 ? Strongest : 8))
+            {
+                float value = neuron.Memory[from].Product, bulge = 8 + 2.2f * Math.Abs(from - scene.Focus); Vector2 start = Node(from) - new Vector2(13, 0);
+                if (from == scene.Focus) start += new Vector2(2, -9);
+                var points = new Vector2[17]; for (int i = 0; i < 17; i++) points[i] = start.BezierInterpolate(start - new Vector2(bulge * 1.3f, 0), end - new Vector2(bulge * 1.3f, 0), end, i / 16f);
+                Color color = new(SignColor(value), .85f); float thickness = 1 + 3 * MathF.Abs(value) / largest;
+                Shape(() => DrawPolyline(points, color, thickness, true));
+            }
+            Shape(() => DrawColoredPolygon(new[] { end + new Vector2(2, 0), end + new Vector2(-5, -4), end + new Vector2(-5, 4) }, Focused));
+            y = Wrapped(0, top + row * 8 + 4, width, $"Curves on the left: what slot {scene.Focus + 1} added from {(Strongest > 0 ? "the strongest " : "")}activations of the decision before. Green adds (+), red takes away (−).", 10, Main.Muted);
+        }
+        else y = top + row * 8 + 4;
+        return y;
+    }
+}
+
+/// <summary>The focused neuron: what came in, what each input contributed, and what came out.</summary>
+public sealed partial class BrainInputs : BrainCanvas
+{
+    /// <summary>Only the strongest inputs, or 0 for all twenty-four.</summary>
+    public int Strongest { get; init; }
+    /// <summary>From this width on the neuron stands in the middle, with sensors on one side and memory on the other.</summary>
+    public const float WideFrom = 600;
+
+    private sealed record Row(string Name, float? Value, float? Weight, float? Product, string Tip, int Slot = -1);
+
+    protected override float Build(BrainScene scene, float width)
+    {
+        ViewBrainTurn? turn = scene.Turn; BrainNeuron? neuron = scene.Neuron; ViewBrain brain = scene.Brain!; int focus = scene.Focus;
+        bool decided = turn?.Kind == ViewTurnKind.Decision, wide = width >= WideFrom && Strongest == 0;
+        float y = Heading(0, width, $"SLOT {focus + 1} · {scene.GeneText(focus)}", scene.Pinned ? "You chose this slot. Click it again to follow the chosen action." : "Follows the chosen action. Click a slot to look at another one.");
+        y = Wrapped(0, y - 2, width, (scene.Pinned ? "Slot picked by you; click it again to follow the choice. " : "Follows the choice; click a slot to change. ") +
+            (decided ? "Contribution = value × inherited weight." : turn != null ? "Nothing was added up in this season." : "Inherited weights of now; values come with the next season."), 10, Main.Muted) + 2;
+
+        // Sixteen sensors and eight old activations, then the two biases, which count as they are.
+        Row Term(int k)
+        {
+            string name = k < 16 ? BrainExplanation.SensorNames[k] : $"Slot {k - 15} before", meaning = k < 16 ? $"{name}: {BrainExplanation.SensorScales[k]}" : $"Activation of slot {k - 15} in the decision before";
+            if (neuron == null) { float weight = brain.Weights[focus * 28 + k]; return new Row(name, null, weight, null, $"{meaning}\nInherited weight now: {Exact(weight)}\nNo value was watched yet.", k < 16 ? -1 : k - 16); }
+            BrainTerm term = k < 16 ? neuron.Sensors[k] : neuron.Memory[k - 16];
+            return new Row(name, term.Value, term.Weight, decided ? term.Product : null, $"{meaning}\nValue in season {turn!.Season:N0}: {Exact(term.Value)}\nInherited weight: {Exact(term.Weight)}\n" +
+                (decided ? $"Contribution, value × weight: {Exact(term.Product)}" : "Nothing was possible, so the brain did not add this up."), k < 16 ? -1 : k - 16);
+        }
+        Row[] terms = Enumerable.Range(0, 24).Select(Term).ToArray();
+        float inherited = neuron?.Bias ?? brain.Weights[focus * 28 + 26], learned = neuron?.Learned ?? brain.Learned[focus], rate = neuron?.Rate ?? brain.Weights[focus * 28 + 27];
+        var biases = new[]
+        {
+            new Row("Inherited bias", null, null, inherited, $"Inherited bias, added in every decision: {Exact(inherited)}"),
+            new Row("Learned bias", null, null, learned, $"Bias learned in this life, {(turn == null ? "now" : $"as used in season {turn.Season:N0}")}: {Exact(learned)}\nLearning rate: {Exact(rate)}")
+        };
+        float largest = decided ? terms.Concat(biases).Max(term => MathF.Abs(term.Product!.Value)) : 0;
+        var strong = terms.Where(term => term.Product is { } p && p != 0).OrderByDescending(term => MathF.Abs(term.Product!.Value)).Take(5).ToHashSet();
+
+        if (wide)
+        {
+            const float line = 19; float side = (width - 110) / 2, right = width - side, top = y; var middle = new Vector2(width / 2, top + 16 + line * 8);
+            Columns(0, y, side, false); Columns(right, y, side, true); y += 16;
+            for (int k = 0; k < 16; k++) Table(terms[k], 0, y + line * k, side, line, false, middle);
+            for (int k = 0; k < 8; k++) Table(terms[16 + k], right, y + line * k, side, line, true, middle);
+            for (int k = 0; k < 2; k++) Table(biases[k], right, y + line * (9 + k), side, line, true, middle);
+            float sums = y + line * 12; Sums(right + 8, sums, side - 8);
+            NodeAt(middle, 24, 15); y += line * 16 + 6;
+        }
+        else if (Strongest == 0)
+        {
+            const float line = 18; float side = Math.Min(width - 56, 300); var middle = new Vector2(width - 15, y + 16 + line * 12);
+            Columns(0, y, side, false); y += 16;
+            foreach (Row term in terms) { Table(term, 0, y, side, line, false, middle); y += line; }
+            y += 4; foreach (Row term in biases) { Table(term, 0, y, side, line, false, middle); y += line; }
+            NodeAt(middle, 12, 12); y = Sums(0, y + 4, width) + 4;
+        }
+        else
+        {
+            const float line = 30; float side = width - 82;
+            Row[] shown = (decided ? strong.OrderByDescending(term => MathF.Abs(term.Product!.Value)) : turn == null ? terms.OrderByDescending(term => MathF.Abs(term.Weight!.Value)) : terms.Take(5)).Take(Strongest).ToArray();
+            Text(0, y, side - 70, 14, decided ? "largest contributions" : turn == null ? "largest inherited weights" : "what it saw", 10, Main.Muted); if (decided) Text(side - 70, y, 70, 14, "contribution", 10, Main.Muted, HorizontalAlignment.Right); y += 16;
+            float bottom = y + shown.Length * line + 44; var middle = new Vector2(width - 18, (y + bottom) / 2);
+            foreach (Row term in shown)
+            {
+                Text(0, y, side - 60, 16, term.Name, 12, Main.Ink); Text(0, y + 15, side - 60, 13, (term.Value is { } value ? Plain(value) + " × " : "") + "weight " + Signed(term.Weight!.Value), 10, Main.Muted);
+                Product(term, side - 58, y, 58, line, middle, side + 6, largest); Mark(term, new Rect2(0, y, side, line)); y += line;
+            }
+            foreach (Row term in biases) { y += 2; Text(0, y, side - 60, 18, term.Name, 12, Main.Muted); Product(term, side - 58, y, 58, 18, middle, side + 6, largest); Mark(term, new Rect2(0, y, side, 18)); y += 20; }
+            NodeAt(middle, 16, 13);
+            int zero = decided ? terms.Count(term => term.Product == 0) : 0;
+            Text(0, y + 2, width, 15, $"+ {24 - shown.Length} more inputs in the larger view" + (zero > 0 ? $" ({zero} added nothing)" : ""), 11, Focused); y = Sums(0, y + 20, width) + 4;
+        }
+        return Results(y, width);
+
+        void Columns(float x, float at, float side, bool mirrored)
+        {
+            string last = decided ? "contribution" : "";
+            if (mirrored) { Text(x, at, 66, 14, last, 10, Main.Muted); Text(x + 62, at, 40, 14, "value", 10, Main.Muted, HorizontalAlignment.Right); Text(x + 104, at, 46, 14, "weight", 10, Main.Muted, HorizontalAlignment.Right); Text(x + 158, at, side - 158, 14, "memory", 10, Main.Muted); return; }
+            Text(0, at, side - 152, 14, wide ? "sensor" : "input", 10, Main.Muted); Text(side - 152, at, 40, 14, "value", 10, Main.Muted, HorizontalAlignment.Right);
+            Text(side - 110, at, 46, 14, "weight", 10, Main.Muted, HorizontalAlignment.Right); Text(side - 62, at, 62, 14, last, 10, Main.Muted, HorizontalAlignment.Right);
+        }
+        void Table(Row term, float x, float at, float side, float line, bool mirrored, Vector2 middle)
+        {
+            bool dim = decided && term.Product == 0, bias = term.Weight == null; Color ink = dim ? Faint : decided && !bias && !strong.Contains(term) ? Main.Muted : Main.Ink;
+            float name = mirrored ? x + 158 : x, value = mirrored ? x + 62 : side - 152, weight = mirrored ? x + 104 : side - 110;
+            Text(name, at, mirrored ? side - 158 : side - 152, line, term.Name, 12, ink);
+            if (!bias) { Text(value, at, 40, line, term.Value is { } v ? Plain(v) : "–", 12, ink, HorizontalAlignment.Right); Text(weight, at, 46, line, Signed(term.Weight!.Value), 12, ink, HorizontalAlignment.Right); }
+            Product(term, mirrored ? x : side - 60, at, 60, line, middle, mirrored ? x - 4 : side + 4, largest, mirrored); Mark(term, new Rect2(x, at, side, line));
+        }
+        void Product(Row term, float x, float at, float wideness, float line, Vector2 middle, float wireX, float most, bool mirrored = false)
+        {
+            if (term.Product is not { } product) return;
+            Text(x, at, wideness, line, Signed(product), 12, SignColor(product), mirrored ? HorizontalAlignment.Left : HorizontalAlignment.Right);
+            if (decided) Wire(new Vector2(wireX, at + line / 2), middle, product, most);
+        }
+        void Mark(Row term, Rect2 area) { Tip(area, term.Tip); if (term.Slot >= 0) ClickSlot(area, term.Slot); }
+        void NodeAt(Vector2 at, float radius, int size)
+        {
+            float? activation = decided ? neuron!.Activation : null; bool chosen = turn?.Slot == focus;
+            Shape(() =>
+            {
+                DrawCircle(at, radius, Cell); if (activation is { } a) DrawCircle(at, radius, new Color(SignColor(a), .08f + .92f * MathF.Abs(a)));
+                DrawArc(at, radius, 0, Mathf.Tau, 32, Focused, 1.5f, true); if (chosen) DrawArc(at, radius + 3, 0, Mathf.Tau, 32, Gold, 2.5f, true);
+            });
+            Text(at.X - radius, at.Y - radius, radius * 2, radius * 2, (focus + 1).ToString(), size, activation is { } b && MathF.Abs(b) > .55f ? Main.Background : Main.Ink, HorizontalAlignment.Center);
+        }
+        float Sums(float x, float at, float room)
+        {
+            if (!decided) return at;
+            float z = neuron!.Sum!.Value, a = neuron.Activation!.Value;
+            Text(x, at, room, 18, $"Sum z  {Signed(z)}   →   activation  {Signed(a)}", 12, Main.Ink);
+            Tip(new Rect2(x, at, room, 18), $"Sum z of all 24 contributions and both biases, worked out from the recorded values with unrounded numbers: {Exact(z)}\nActivation as recorded: {Exact(a)}\nactivation = z / (1 + |z|), always between −1 and +1");
+            return at + 19;
+        }
+    }
+
+    private float Results(float y, float width)
+    {
+        BrainScene scene = Scene!; ViewBrainTurn? turn = scene.Turn; ViewBrain brain = scene.Brain!; int focus = scene.Focus;
+        if (scene.Neuron is { Activation: { } activation } neuron)
+        {
+            y = Wrapped(0, y, width, $"Out: {Signed(neuron.LightA!.Value)} towards light A and {Signed(neuron.LightB!.Value)} towards light B.", 11, Main.Ink);
+            Tip(new Rect2(0, y - 16, width, 16), $"Activation × inherited weight for the light, worked out from the recorded values.\nLight A: {Exact(activation)} × {Exact(neuron.WeightA)} = {Exact(neuron.LightA.Value)}\nLight B: {Exact(activation)} × {Exact(neuron.WeightB)} = {Exact(neuron.LightB.Value)}");
+            if (neuron.Chosen && turn!.Outcome is { } outcome)
+            {
+                y = Wrapped(0, y + 2, width, $"★ Chosen: highest activation among the possible actions. It {(outcome.WentThrough ? "went through" : "did not go through")}: {Readable(outcome.Status)}.", 11, Gold);
+                float before = y;
+                y = Wrapped(0, y, width, outcome.StaleCredit ? "This gene was changed during the season, so its result taught nothing and its learned bias starts again at zero." :
+                    outcome.Learned ? $"Learned bias {Signed(outcome.LearnedBefore)} → {Signed(outcome.LearnedAfter)}, learning rate {Plain(neuron.Rate)}." : "It did not survive the season, so it learned nothing.", 11, Main.Ink);
+                Tip(new Rect2(0, before, width, y - before), $"\"Went through\" is the judgement of the learning rule. It does not mean that the action was wise.\nLearned bias before: {Exact(outcome.LearnedBefore)}\nLearned bias after: {Exact(outcome.LearnedAfter)}\nLearning rate: {Exact(neuron.Rate)}");
+            }
+            else
+            {
+                int place = scene.Ranking.Where(slot => turn!.Genes[slot].Eligible).ToList().IndexOf(focus);
+                y = Wrapped(0, y + 2, width, neuron.Eligible ? $"Not chosen. Place {place + 1} among the {turn!.Genes.Count(gene => gene.Eligible)} possible actions of this decision." : "Not possible in this season, so it could not be chosen, however high its activation.", 11, Main.Muted);
+            }
+        }
+        if (scene.GeneChanged(focus)) y = Wrapped(0, y + 2, width, $"Since then this slot has another gene: {scene.Organism!.Genes[focus].Name} {Main.Target(scene.Organism.Genes[focus].Target)}. Its new weights are not the ones above.", 11, Gold);
+        float start = y + 2; y = Wrapped(0, start, width, $"Now, after season {brain.Season:N0}: activation {Signed(brain.Activations[focus])}, learned bias {Signed(brain.Learned[focus])}.", 11, Main.Muted);
+        Tip(new Rect2(0, start, width, y - start), $"Numbers of now, for the next decision.\nActivation: {Exact(brain.Activations[focus])}\nLearned bias: {Exact(brain.Learned[focus])}");
+        return y + 2;
+        static string Readable(string status) => status.Replace('_', ' ').Replace('.', ' ');
+    }
+}

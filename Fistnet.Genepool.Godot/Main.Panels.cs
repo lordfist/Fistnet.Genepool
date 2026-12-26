@@ -96,6 +96,8 @@ public partial class Main
 
     public override void _UnhandledKeyInput(InputEvent input)
     {
+        if (built && BrainLarge.Visible && !Settings.Visible && input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        { ShowBrainLarge(false); GetViewport().SetInputAsHandled(); return; }
         if (!built || input is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.H, CtrlPressed: false, AltPressed: false, MetaPressed: false }) return;
         if (Settings.Visible || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
         // Not in the middle of a drag, whose starting point belongs to the present board.

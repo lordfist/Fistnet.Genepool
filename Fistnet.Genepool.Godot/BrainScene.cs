@@ -1,0 +1,102 @@
+using System.Globalization;
+using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
+using Fistnet.Genepool.Dna;
+
+namespace Fistnet.Genepool.GodotViewer;
+
+/// <summary>Why the brain view shows what it shows.</summary>
+public enum BrainState { NoWorld, NoBrainRule, NothingSelected, EmptyCell, Waiting, Gone, BeforeFirstTurn, Turn }
+
+/// <summary>
+/// Everything the tab and the larger view say about one frame, one selection and one focused slot. Numbers come from the
+/// recorded turn or from <see cref="BrainExplanation"/>; nothing of the brain is calculated here.
+/// </summary>
+public sealed class BrainScene
+{
+    public BrainState State { get; private init; }
+    public string Title { get; private init; } = "";
+    /// <summary>Which season is shown, in one line.</summary>
+    public string Status { get; private init; } = "";
+    /// <summary>What a reader must know before reading the numbers, or empty.</summary>
+    public string Note { get; private init; } = "";
+    public ViewOrganism? Organism { get; private init; }
+    public ViewBrain? Brain => Organism?.Brain;
+    /// <summary>The last turn with inputs: the one whose numbers are shown.</summary>
+    public ViewBrainTurn? Turn { get; private init; }
+    public int Focus { get; private init; }
+    public bool Pinned { get; private init; }
+    public BrainNeuron? Neuron { get; private init; }
+    public IReadOnlyList<int> Ranking { get; private init; } = System.Array.Empty<int>();
+    /// <summary>The possible slot that would have acted if the chosen one had not been there, or -1.</summary>
+    public int NextInLine { get; private init; } = -1;
+    public (float A, float B)? LightSums { get; private init; }
+    public bool HasBrain => State is BrainState.BeforeFirstTurn or BrainState.Turn;
+
+    /// <param name="answered">The frame was made after the selection reached the simulation.</param>
+    /// <param name="pinned">The slot the user chose to look at, or null to follow the chosen action.</param>
+    public static BrainScene From(ViewFrame? frame, long? id, (int X, int Y)? cell, bool answered, int? pinned)
+    {
+        if (frame == null) return new BrainScene { State = BrainState.NoWorld, Title = "NO WORLD YET", Status = "The brain of an organism appears here once a world is ready." };
+        if (frame.Options.Policy.Learning != LearningPolicy.Gp8)
+            return new BrainScene
+            {
+                State = BrainState.NoBrainRule, Title = "NO NEURAL NETWORK HERE",
+                Status = $"This world learns with \"{RuleName(frame.Options.Policy.Learning)}\". " + (frame.Options.Policy.Learning == LearningPolicy.RepairedLegacy
+                    ? "Its organisms choose with a table of past rewards, so there are no neurons, activations or lights to show."
+                    : "Its organisms try what they have not tried yet and otherwise use a table of past rewards, so there are no neurons, activations or lights to show."),
+                Note = "To see brains: New simulation… → Learning → GP8 brains (experimental)."
+            };
+        if (id == null)
+            return cell is { } empty
+                ? new BrainScene { State = BrainState.EmptyCell, Title = $"CELL {empty.X}, {empty.Y}", Status = "No organism was selected here, so there is no brain to show.", Note = "Click an organism to see its brain." }
+                : new BrainScene { State = BrainState.NothingSelected, Title = "SEE AN ORGANISM THINK", Status = "Nothing is selected.", Note = "Click an organism to see its brain: what it saw, how its eight neurons added it up, and which action won." };
+        if (!answered) return Pending(id.Value);
+        if (frame.Selected is not { } organism || organism.Id != id)
+            return new BrainScene { State = BrainState.Gone, Title = $"ORGANISM #{id}", Status = "It was no longer present when your selection reached a completed season.", Note = "Click another organism to follow it." };
+        if (organism.Brain is not { } brain) return Pending(id.Value);
+
+        ViewBrainTurn? turn = brain.LastLook, last = brain.LastTurn;
+        int focus = pinned ?? (turn != null && turn.Slot >= 0 ? turn.Slot : 0);
+        string title = $"ORGANISM #{organism.Id}  ·  {(organism.IsAlive ? "following" : "died")}";
+        if (turn == null)
+            return new BrainScene
+            {
+                State = BrainState.BeforeFirstTurn, Title = title, Organism = organism, Focus = focus, Pinned = pinned.HasValue,
+                Status = $"Numbers of now, after season {brain.Season:N0}",
+                Note = last == null ? "No decision was watched yet. Press Step season to see one."
+                    : Silent(last) + (organism.IsAlive ? " No decision was watched yet. Press Step season to go on." : "")
+            };
+        IReadOnlyList<int> ranking = BrainExplanation.Ranking(turn);
+        string note = ReferenceEquals(turn, last) ? "" : Silent(last!) + $" Below is its last look, in season {turn.Season:N0}.";
+        if (turn.Kind == ViewTurnKind.NoEligibleGene) note = (note + " None of its eight actions was possible, so the brain added nothing up, chose nothing and sent no light.").Trim();
+        else if (!turn.Survived) note = (note + " It died later in this season.").Trim();
+        return new BrainScene
+        {
+            State = BrainState.Turn, Title = title, Organism = organism, Turn = turn, Focus = focus, Pinned = pinned.HasValue, Note = note,
+            Status = turn.Kind == ViewTurnKind.Decision ? $"Decision of season {turn.Season:N0}" : $"Season {turn.Season:N0}: it looked, but nothing was possible",
+            Neuron = BrainExplanation.Neuron(turn, focus), Ranking = ranking, LightSums = BrainExplanation.LightSums(turn),
+            NextInLine = ranking.Where(slot => slot != turn.Slot && turn.Genes[slot].Eligible).DefaultIfEmpty(-1).First()
+        };
+    }
+
+    private static BrainScene Pending(long id) => new() { State = BrainState.Waiting, Title = $"ORGANISM #{id}", Status = "Fetching its brain…" };
+
+    private static string Silent(ViewBrainTurn turn) => turn.Kind == ViewTurnKind.AgeLimit
+        ? $"Season {turn.Season:N0}: it had reached the highest age and died before it looked."
+        : $"Season {turn.Season:N0} was its aging turn: it did not look, chose nothing and sent no light." + (turn.Survived ? "" : " It died in that season.");
+
+    public static string RuleName(LearningPolicy policy) => policy switch
+    { LearningPolicy.RepairedLegacy => "Repaired legacy", LearningPolicy.BoundedExploratory => "Bounded exploration", _ => "GP8 brains (experimental)" };
+
+    /// <summary>Action and target of a slot: of the shown turn, or of now when no turn is shown.</summary>
+    public (string Name, string Target) Gene(int slot) => Turn != null ? (Turn.Genes[slot].Name, Turn.Genes[slot].Target) : (Organism!.Genes[slot].Name, Organism.Genes[slot].Target);
+    public string GeneText(int slot) { var (name, target) = Gene(slot); return $"{name}  {Main.Target(target)}"; }
+    /// <summary>The gene in this slot is another one now than in the shown turn.</summary>
+    public bool GeneChanged(int slot) => Turn != null && Organism!.Genes[slot] is var now && (now.Name != Turn.Genes[slot].Name || now.Target != Turn.Genes[slot].Target);
+
+    // Three digits on the board, all digits of the 32-bit number in the tooltips.
+    public static string Signed(float value) => value.ToString("+0.000;−0.000;0.000", CultureInfo.InvariantCulture);
+    public static string Plain(float value) => value.ToString("0.000;−0.000;0.000", CultureInfo.InvariantCulture);
+    public static string Exact(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+}
