@@ -222,10 +222,11 @@ public partial class VerificationRunner
     }
 
     /// <summary>The vertex shader's movement repeated on the processor. The image checks compare it with real pixels.</summary>
-    private static Vector3 MovedPoint(Full3DShapes.Shape shape, Transform3D place, int vertex, Vector2 toward, float amount)
+    private static Vector3 MovedPoint(Full3DShapes.Shape shape, Transform3D place, int vertex, Vector2 toward, float amount, float cellPixels = 1000)
     {
         var (positions, normals) = shape.Peaks!.Value; int at = vertex * 4;
-        Vector3 point = shape.Vertices[vertex].Lerp(new Vector3(positions[at], positions[at + 1], positions[at + 2]), amount);
+        Vector3 point = shape.Vertices[vertex].Lerp(new Vector3(positions[at], positions[at + 1], positions[at + 2]), amount) *
+            (1 + Full3DView.OrganGrowth * amount * (1 - Mathf.SmoothStep(Full3DView.GrowingPixels * .8f, Full3DView.GrowingPixels, cellPixels)));
         if (toward == Vector2.Zero) return place * point;
         Vector3 aim = (place.Basis.Inverse() * new Vector3(toward.X, 0, toward.Y)).Normalized();
         point = point.Rotated(Vector3.Up.Cross(aim).Normalized(), positions[at + 3] * amount) + aim * normals[at + 3] * amount;
@@ -256,26 +257,43 @@ public partial class VerificationRunner
     /// <summary>Every organ in every place, direction and phase stays inside the bounds that decide what is drawn.</summary>
     private void Full3DMovingBoundsCheck()
     {
-        Full3DShapes shapes = Full3DShapes.Shared; float highest = 0, widest = 0; string high = "", wide = "";
-        // The first slot in the middle, then the farthest place of the others, each on the highest film there.
-        foreach (var (root, scale, film) in new[] { (.03f, 1.18f * 1.06f, .145f), (.24f, .70f * 1.06f, .10f) })
-            for (int type = 0; type < 8; type++)
-                for (int turn = 0; turn < 8; turn++)
-                    for (int direction = 0; direction < 8; direction++)
-                        for (int phase = 1; phase <= 10; phase++)
-                        {
-                            float angle = turn * Mathf.Tau / 8, aim = direction * Mathf.Tau / 8; var outward = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
-                            var place = new Transform3D(new Basis(outward * scale, Vector3.Up * scale, new Vector3(-outward.Z, 0, outward.X) * scale), outward * root + Vector3.Up * film);
-                            for (int i = 0; i < shapes.Organ(type).Vertices.Length; i++)
+        Full3DShapes shapes = Full3DShapes.Shared;
+        // The highest film under any place up to this far from the cell centre.
+        float Film(float reach)
+        {
+            float best = 0;
+            for (int variant = 0; variant < Full3DShapes.Variants; variant++)
+                for (int mask = 0; mask < 16; mask++)
+                    for (int turn = 0; turn < 24; turn++)
+                        for (int ring = 0; ring <= 4; ring++)
+                            best = MathF.Max(best, shapes.MatHeight(variant, mask, MathF.Cos(turn * Mathf.Tau / 24) * reach * ring / 4, MathF.Sin(turn * Mathf.Tau / 24) * reach * ring / 4));
+            return best * 1.06f;
+        }
+        float central = Enumerable.Range(0, Full3DShapes.Variants).Max(variant => shapes.Crown(variant).Length()) + .03f;
+        var places = new[] { (central, Full3DView.CentralOrganScale, Film(central)), (Full3DView.OrganReach, Full3DView.OrganScale, Film(Full3DView.OrganReach)) };
+        // Close by at their own size, and in small cells grown.
+        foreach (var (size, pixels, tallest, farthest) in new[] { ("near", 1000f, Full3DView.MovingHeight, Full3DView.MovingReach), ("small", 32f, Full3DView.GrownHeight, Full3DView.GrownReach) })
+        {
+            float highest = 0, widest = 0; string high = "", wide = "";
+            foreach (var (root, scale, film) in places)
+                for (int type = 0; type < 8; type++)
+                    for (int turn = 0; turn < 8; turn++)
+                        for (int direction = 0; direction < 8; direction++)
+                            for (int phase = 1; phase <= 10; phase++)
                             {
-                                Vector3 point = MovedPoint(shapes.Organ(type), place, i, new Vector2(MathF.Cos(aim), MathF.Sin(aim)), phase / 10f);
-                                float reach = MathF.Max(MathF.Abs(point.X), MathF.Abs(point.Z));
-                                if (point.Y > highest) { highest = point.Y; high = ActionNames[type]; }
-                                if (reach > widest) { widest = reach; wide = ActionNames[type]; }
+                                float angle = turn * Mathf.Tau / 8, aim = direction * Mathf.Tau / 8; var outward = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+                                var place = new Transform3D(new Basis(outward * scale, Vector3.Up * scale, new Vector3(-outward.Z, 0, outward.X) * scale), outward * root + Vector3.Up * film);
+                                for (int i = 0; i < shapes.Organ(type).Vertices.Length; i++)
+                                {
+                                    Vector3 point = MovedPoint(shapes.Organ(type), place, i, new Vector2(MathF.Cos(aim), MathF.Sin(aim)), phase / 10f, pixels);
+                                    float reach = MathF.Max(MathF.Abs(point.X), MathF.Abs(point.Z));
+                                    if (point.Y > highest) { highest = point.Y; high = ActionNames[type]; }
+                                    if (reach > widest) { widest = reach; wide = ActionNames[type]; }
+                                }
                             }
-                        }
-        Check("moving organs stay inside the bounds for movement", highest <= Full3DView.MovingHeight && widest <= Full3DView.MovingReach,
-            $"highest={highest:0.000} ({high})/{Full3DView.MovingHeight}; widest={widest:0.000} ({wide})/{Full3DView.MovingReach}");
+            Check($"moving organs stay inside the bounds for movement: {size} cells", highest <= tallest && widest <= farthest,
+                $"highest={highest:0.000} ({high})/{tallest}; widest={widest:0.000} ({wide})/{farthest}; roots up to {places[0].Item1:0.000} and {places[1].Item1:0.000}, film {places[0].Item3:0.000} and {places[1].Item3:0.000}");
+        }
     }
 
     /// <summary>Whatever reaches into the picture while it moves must be drawn, also when its own cell lies outside.</summary>
@@ -314,7 +332,7 @@ public partial class VerificationRunner
                     bool resting = parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex)));
                     Full3DView.Part organ = parts[1];
                     bool moving = travelling ? parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex + offset))) :
-                        Enumerable.Range(0, organ.Shape.Vertices.Length).Any(i => Seen(MovedPoint(organ.Shape, organ.Transform, i, motion.Toward, motion.Strength)));
+                        Enumerable.Range(0, organ.Shape.Vertices.Length).Any(i => Seen(MovedPoint(organ.Shape, organ.Transform, i, motion.Toward, motion.Strength, view.CellPixelsAt(organ.Transform.Origin))));
                     if (moving && !resting) reaching++;
                     if (moving && view.DrawnTier(cell.X, cell.Y) == 0) missed++;
                 }
@@ -411,17 +429,22 @@ public partial class VerificationRunner
         ViewFrame red = ShowRestingWorld((50, 50, 0xFF0000)); view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50.5f, 50.5f); await Frames(2); using Image restingRed = BoardImage();
         main.DisplayFrame(WithActions(red, 71, (5051, Recorded(7, 0, 51, 50))), true); motionTime += PeakSeconds; await Frames(2); using Image movingRed = BoardImage();
         ShowOnly(null); await Frames(2); using Image ground = BoardImage();
-        (int Pixels, int Foreign) Pure(Image image)
+        (int Pixels, int Foreign, int Lightened) Pure(Image image)
         {
-            var tissue = new Difference(image, ground); byte[] data = image.GetData(); int width = image.GetWidth(), pixels = 0, foreign = 0;
+            var tissue = new Difference(image, ground); byte[] data = image.GetData(); int width = image.GetWidth(), pixels = 0, foreign = 0, lightened = 0;
             for (int i = width; i < tissue.Pixels.Length - width; i++)
                 if (tissue.Pixels[i] && tissue.Pixels[i - 1] && tissue.Pixels[i + 1] && tissue.Pixels[i - width] && tissue.Pixels[i + width])
-                { pixels++; if (data[i * 3 + 1] > 12 || data[i * 3 + 2] > 12) foreign++; }
-            return (pixels, foreign);
+                {
+                    // Up to .06 of neutral light belongs to the raised strands.
+                    pixels++; int green = data[i * 3 + 1], blue = data[i * 3 + 2];
+                    if (Math.Abs(green - blue) > 12 || data[i * 3] < green) foreign++; else if (green > 28) lightened++;
+                }
+            return (pixels, foreign, lightened);
         }
+        // Step 4 lightens the acting organ. White adds as much green as blue; any other light would turn the hue.
         var pureRest = Pure(restingRed); var pureMoving = Pure(movingRed);
-        Check("a moving organ keeps its DNA colour", pureMoving.Pixels > pureRest.Pixels && pureMoving.Foreign <= pureRest.Foreign + pureMoving.Pixels / 200,
-            $"tissue pixels with another hue: resting {pureRest.Foreign}/{pureRest.Pixels}, moving {pureMoving.Foreign}/{pureMoving.Pixels}");
+        Check("an acting organ only mixes white into its DNA colour", pureMoving.Pixels > pureRest.Pixels && pureMoving.Lightened > pureMoving.Pixels / 20 && pureMoving.Foreign <= pureRest.Foreign + pureMoving.Pixels / 200,
+            $"tissue pixels with another hue: resting {pureRest.Foreign}/{pureRest.Pixels}, moving {pureMoving.Foreign}/{pureMoving.Pixels}; lightened {pureRest.Lightened}, {pureMoving.Lightened}");
     }
 
     /// <summary>Real pixels of a glide in every direction and of a growing child, at a distant and a near tier.</summary>

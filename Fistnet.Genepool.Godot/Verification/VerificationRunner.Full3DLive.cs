@@ -203,11 +203,11 @@ public partial class VerificationRunner
             foreach (int level in new[] { 3, 4 })
                 foreach (bool moving in new[] { true, false })
                 {
-                    motionTime = moving ? start + .1 : start + 1; view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(level); view.CenterOn(x + .5f, y + .5f);
+                    motionTime = moving ? start + PeakSeconds : start + 1; view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(level); view.CenterOn(x + .5f, y + .5f);
                     // The text above the board refreshes less often than the board itself.
                     await Delay(.7);
                     using Image image = GetViewport().GetTexture().GetImage();
-                    string path = Path.Combine(folder, $"r04_step3_motion_{world}_level{level}_{(moving ? "moving" : "rest")}.png");
+                    string path = Path.Combine(folder, $"r04_look_motion_{world}_level{level}_{(moving ? "moving" : "rest")}.png");
                     Check($"live world motion capture: {world} level {level} {(moving ? "moving" : "at rest")}", view.IsMoving == moving && image.SavePng(path) == Error.Ok,
                         $"{path}; season={frame.Season}; population={frame.Population}; full movements={lively.Length}; marks={view.ActionCueCount}");
                 }
@@ -240,7 +240,7 @@ public partial class VerificationRunner
                 motionTime = start + moments[i]; await Frames(3); using Image image = BoardImage(); Vector2I middle = image.GetSize() / 2;
                 strip.BlitRect(image, new Rect2I(middle.X - tile / 2, middle.Y - tile / 2, tile, tile), new Vector2I(i * (tile + gap), 0));
             }
-            string path = Path.Combine(Path.GetDirectoryName(output)!, $"r04_step3_motion_strip_{name}.png");
+            string path = Path.Combine(Path.GetDirectoryName(output)!, $"r04_look_motion_strip_{name}.png");
             Check("six pictures of one " + name, strip.SavePng(path) == Error.Ok, $"{path}; season={main.DisplayedFrame!.Season}; organism={found.OrganismId}; slot={action.Slot + 1}; " +
                 $"from ({action.SourceX},{action.SourceY}) to ({toX},{toY}); damage={action.Damage}; seconds={string.Join(", ", moments)}");
         });

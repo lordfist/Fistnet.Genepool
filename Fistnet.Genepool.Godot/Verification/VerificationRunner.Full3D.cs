@@ -35,6 +35,8 @@ public partial class VerificationRunner
         if (gpu)
         {
             await Full3DImageChecks();
+            await Full3DLookChecks();
+            await Full3DLookSheets();
             await Full3DClickCheck();
             await Full3DLateLayoutCheck();
         }
@@ -245,7 +247,7 @@ public partial class VerificationRunner
     /// <summary>Every baked shape at its largest possible size, whether or not a fixture happens to draw it.</summary>
     private void Full3DBakedShapeCheck()
     {
-        Full3DShapes shapes = Full3DShapes.Shared; const float thickest = .92f + .14f, largest = .94f + .12f;
+        Full3DShapes shapes = Full3DShapes.Shared; const float thickest = .92f + .14f;
         float body = 0, near = 0, reach = 0, organ = 0, organReach = 0; int count = 0;
         void Body(Full3DShapes.Shape shape, ref float height)
         {
@@ -261,16 +263,17 @@ public partial class VerificationRunner
             Body(shapes.Low(mask), ref body);
             for (int variant = 0; variant < Full3DShapes.Variants; variant++) { Body(shapes.Middle(variant, mask), ref body); Body(shapes.Near(variant, mask), ref near); }
         }
-        // Slot 1 is the largest and stands .03 from the centre; the others stand up to .24 away. All stand on the film.
+        // Slot 1 is the largest and stands .03 from the crown; the others stand farther out. All stand on the film.
         float Film(float distance) => Enumerable.Range(0, Full3DShapes.Masks * Full3DShapes.Variants * 32).Max(i => shapes.MatHeight(i / 32 / Full3DShapes.Masks,
             i / 32 % Full3DShapes.Masks, distance * MathF.Cos(i % 32 * Mathf.Tau / 32), distance * MathF.Sin(i % 32 * Mathf.Tau / 32))) * thickest;
-        float middle = Film(.03f), around = MathF.Max(Film(.185f), Film(.24f));
+        float crown = Enumerable.Range(0, Full3DShapes.Variants).Max(variant => shapes.Crown(variant).Length()) + .03f;
+        float middle = Enumerable.Range(0, 7).Max(i => Film(crown * i / 6)), around = Enumerable.Range(0, 13).Max(i => Film(Full3DView.OrganReach * i / 12));
         for (int type = 0; type < Full3DShapes.OrganTypes; type++)
             foreach (Vector3 vertex in shapes.Organ(type).Vertices)
             {
-                organ = MathF.Max(organ, MathF.Max(middle + vertex.Y * 1.18f * largest, around + vertex.Y * .70f * largest));
+                organ = MathF.Max(organ, MathF.Max(middle + vertex.Y * Full3DView.CentralOrganScale, around + vertex.Y * Full3DView.OrganScale));
                 float flat = new Vector2(vertex.X, vertex.Z).Length();
-                organReach = MathF.Max(organReach, MathF.Max(.03f + flat * 1.18f * largest, .24f + flat * .70f * largest));
+                organReach = MathF.Max(organReach, MathF.Max(crown + flat * Full3DView.CentralOrganScale, Full3DView.OrganReach + flat * Full3DView.OrganScale));
             }
         Check("every baked shape stays inside the height and reach that visibility and picking assume", count == 16 * 17 && body <= Full3DView.BodyHeight &&
             organ <= Full3DShapes.MaximumHeight && reach <= Full3DShapes.Reach && organReach <= Full3DShapes.Reach,
@@ -321,9 +324,11 @@ public partial class VerificationRunner
         {
             var cells = Enumerable.Range(0, width * height).Select(i => full.Cells[i / width % 100 * 100 + i % width % 100] with { X = i % width, Y = i / width, OrganismId = i + 1 }).ToArray();
             view.SetFrame(full with { RunId = 652 + width, Width = width, Height = height, Cells = System.Array.AsReadOnly(cells), Selected = null! }); await Frames(2);
+            const float over = Full3DView.GrownReach - .5f;
             var bounds = view.BoardViewport.FindChildren("*", nameof(MultiMeshInstance3D), true, false).OfType<MultiMeshInstance3D>().Select(node => node.Multimesh.CustomAabb).ToArray();
             Check($"every batch covers a board of {width} x {height}", bounds.Length > 0 && view.OrganismInstanceCount == cells.Length &&
-                bounds.All(box => box.Encloses(new Aabb(Vector3.Zero, new Vector3(width, .62f, height))) && box.Size.X <= width + 2 && box.Size.Z <= height + 2), "batches=" + bounds.Length);
+                bounds.All(box => box.Encloses(new Aabb(new Vector3(-over, 0, -over), new Vector3(width + 2 * over, Full3DView.GrownHeight, height + 2 * over))) &&
+                    box.Size.X <= width + 4 && box.Size.Z <= height + 4), "batches=" + bounds.Length);
         }
     }
 
@@ -429,7 +434,8 @@ public partial class VerificationRunner
                 view.SetPreset(preset); view.CenterOn(x, y); await Frames(2);
                 var geometry = new ScreenGeometry(view); var random = new Random(41);
                 int samples = 0, wrong = 0, covering = 0, gaps = 0, groundRight = 0; string first = "";
-                for (int i = 0; i < 600; i++)
+                // Few bodies cover another cell on a sparse board, so it takes more samples to meet some.
+                for (int i = 0; i < (population < 10_000 ? 3000 : 600); i++)
                 {
                     var pixel = new Vector2((float)random.NextDouble(), (float)random.NextDouble()) * (Vector2)view.BoardViewport.Size;
                     var expected = geometry.At(pixel);
@@ -641,7 +647,9 @@ public partial class VerificationRunner
             double worst = 0; string detail = "";
             for (int i = 0; i < colors.Length; i++)
             {
-                Vector2 pixel = view.BoardCamera.UnprojectPosition(new Vector3(46.5f + i % 4 * 2, 0, 48.5f + i / 4 * 2) + new Vector3(-.10f, .115f, .06f));
+                // Always the same place on the swelling around the crown, which stands off the cell centre.
+                Vector3 crown = view.DrawnParts(46 + i % 4 * 2, 48 + i / 4 * 2)[1].Transform.Origin;
+                Vector2 pixel = view.BoardCamera.UnprojectPosition(new Vector3(crown.X, 0, crown.Z) + new Vector3(-.10f, .115f, .06f));
                 Color seen = AveragePatch(lit, pixel, 3), source = Color.Color8((byte)(colors[i] >> 16), (byte)(colors[i] >> 8), (byte)colors[i]);
                 double error = Math.Max(Math.Abs(seen.R - source.R), Math.Max(Math.Abs(seen.G - source.G), Math.Abs(seen.B - source.B)));
                 worst = Math.Max(worst, error); detail += $"{colors[i]:X6}->{seen.R8:X2}{seen.G8:X2}{seen.B8:X2} ";
@@ -796,7 +804,7 @@ public partial class VerificationRunner
             if (name == "organisms-layer") view.ZoomBy(2);
             await Frames(5);
             using Image image = GetViewport().GetTexture().GetImage();
-            string path = Path.Combine(Path.GetDirectoryName(output)!, $"r04_step3_full3d_{world}_{name}.png");
+            string path = Path.Combine(Path.GetDirectoryName(output)!, $"r04_look_{world}_{name}.png");
             Check($"live world capture: {world} {name}", image.SavePng(path) == Error.Ok, $"{path}; season={frame.Season}; population={frame.Population}; " +
                 $"drawn={view.OrganismInstanceCount}; triangles={view.SubmittedTriangleCount}");
         }
