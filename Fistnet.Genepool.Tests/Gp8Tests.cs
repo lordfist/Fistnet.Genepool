@@ -48,6 +48,7 @@ internal static class Gp8Tests
         yield return new("gp8: the main random numbers still make the same founders", "gp8", SameFounders);
         yield return new("gp8: a life never changes between this rule and another", "gp8", NoMixing);
         yield return new("gp8: the settings offer the rule and keep it", "gp8", Settings);
+        yield return new("gp8: the worker of the viewers runs, observes and restarts the same world as the engine alone", "gp8", ViewerWorker);
     }
 
     #region Small worlds.
@@ -607,6 +608,29 @@ internal static class Gp8Tests
     }
 
     #endregion Genes.
+
+    private static void ViewerWorker()
+    {
+        var options = new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, InitialPopulationPercent = 20, Policy = new SimulationPolicy { Learning = LearningPolicy.Gp8 } };
+        Board.Reset(options);
+        for (int season = 0; season < 16; season++) Board.ExecuteSingleSeason(false); // the worker's own call
+        string alone = SimulationSnapshot.Capture().Sha256;
+
+        // First from another rule into this one, as in the settings of a running viewer, then a restart from the viewer's own copy.
+        using var runner = new SimulationRunner(new SimulationRunOptions { Seed = 1, InitialPopulationPercent = 5 });
+        runner.Ready.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        foreach (bool again in new[] { false, true })
+        {
+            runner.Reset(again ? runner.LatestFrame.Options : options);
+            runner.Select(1);
+            runner.Step(8); long command = runner.Step(8);
+            Check.True(SpinWait.SpinUntil(() => runner.LatestFrame.AcknowledgedCommand >= command && runner.LatestFrame.Season == 16 && runner.LatestFrame.Status == "Paused", 20000),
+                "The worker did not finish: " + runner.LatestFrame.Status);
+            Check.Equal(LearningPolicy.Gp8, runner.LatestFrame.Options.Policy.Learning);
+            Check.Equal(alone, SimulationSnapshot.Capture().Sha256, "The viewer's world differs from the engine's, run again: " + again);
+        }
+        runner.StopAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+    }
 
     private static void Settings()
     {

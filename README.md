@@ -34,6 +34,7 @@ The main viewer runs in Godot and only watches: looking around never changes the
 - Charts for population, food, births, deaths and actions
 - Run, pause, step a single season, or restart the same world from its seed
 - Your own starting conditions: density, food, regrowth, reserves, and different rules for learning, health and attacks
+- Experimental: small brains that children inherit, with memory and lights that neighbours can see ([how they work](docs/GP8.md))
 
 In Full 3D every organism is a flat, branching mat with eight small organs, one for each DNA slot. When a slot acts, its organ moves.
 
