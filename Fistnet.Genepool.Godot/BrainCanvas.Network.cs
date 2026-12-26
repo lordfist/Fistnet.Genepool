@@ -62,7 +62,7 @@ public sealed partial class BrainSlots : BrainCanvas
                 Shape(() => DrawPolyline(points, color, thickness, true));
             }
             Shape(() => DrawColoredPolygon(new[] { end + new Vector2(2, 0), end + new Vector2(-5, -4), end + new Vector2(-5, 4) }, Focused));
-            y = Wrapped(0, top + row * 8 + 4, width, $"Curves on the left: what slot {scene.Focus + 1} added from {(Strongest > 0 ? "the strongest " : "")}activations of the decision before. Green adds (+), red takes away (−).", 10, Main.Muted);
+            y = Wrapped(0, top + row * 8 + 4, width, $"Curves on the left: what slot {scene.Focus + 1} added from {(Strongest > 0 ? "the strongest" : "its")} remembered activations. Green adds (+), red takes away (−).", 10, Main.Muted);
         }
         else y = top + row * 8 + 4;
         return y;
@@ -92,7 +92,7 @@ public sealed partial class BrainInputs : BrainCanvas
         // Sixteen sensors and eight old activations, then the two biases, which count as they are.
         Row Term(int k)
         {
-            string name = k < 16 ? BrainExplanation.SensorNames[k] : $"Slot {k - 15} before", meaning = k < 16 ? $"{name}: {BrainExplanation.SensorScales[k]}" : $"Activation of slot {k - 15} in the decision before";
+            string name = k < 16 ? BrainExplanation.SensorNames[k] : $"Slot {k - 15} before", meaning = k < 16 ? $"{name}: {BrainExplanation.SensorScales[k]}" : $"Remembered activation of slot {k - 15} from the decision before; 0 if its gene was replaced or turned since";
             if (neuron == null) { float weight = brain.Weights[focus * 28 + k]; return new Row(name, null, weight, null, $"{meaning}\nInherited weight now: {Exact(weight)}\nNo value was watched yet.", k < 16 ? -1 : k - 16); }
             BrainTerm term = k < 16 ? neuron.Sensors[k] : neuron.Memory[k - 16];
             return new Row(name, term.Value, term.Weight, decided ? term.Product : null, $"{meaning}\nValue in season {turn!.Season:N0}: {Exact(term.Value)}\nInherited weight: {Exact(term.Weight)}\n" +

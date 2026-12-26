@@ -136,7 +136,7 @@ public partial class VerificationRunner
                     foreach (var term in terms)
                     {
                         Same(term.Name, InOrder(new[] { Digits(term.Value, false), Digits(term.Weight, true), Digits(term.Product, true) }), InOrder(TableRow(inputs, term.Name)));
-                        Same(term.Name + " unrounded", true, inputs.Tips.Any(tip => tip.Text.Contains(term.Name.StartsWith("Slot") ? $"Activation of slot {term.Name[5]} " : term.Name + ":") && new[] { term.Value, term.Weight, term.Product }.All(number => tip.Text.Contains(AllDigits(number)))));
+                        Same(term.Name + " unrounded", true, inputs.Tips.Any(tip => tip.Text.Contains(term.Name.StartsWith("Slot") ? $"Remembered activation of slot {term.Name[5]} " : term.Name + ":") && new[] { term.Value, term.Weight, term.Product }.All(number => tip.Text.Contains(AllDigits(number)))));
                     }
                     Same("inherited bias", Digits(Weight(focus, 26), true), string.Join(" ", TableRow(inputs, "Inherited bias"))); Same("learned bias", Digits(turn.Learned[focus], true), string.Join(" ", TableRow(inputs, "Learned bias")));
                     for (int light = 0; light < 2; light++) Same("light " + "AB"[light], InOrder(new[] { Digits(turn.After[focus], false), Digits(Weight(focus, 24 + light), true), Digits(turn.After[focus] * Weight(focus, 24 + light), true) }), InOrder(TableRow(inputs, "→ light " + "AB"[light])));
@@ -165,7 +165,7 @@ public partial class VerificationRunner
             Same($"{lights.Name} letters", string.Concat(turn.Around.Where(cell => cell.Place is ViewPlace.Neighbour or ViewPlace.Self).Select(cell => cell.Lights).Append(turn.Lights).Select(bits => ((bits & 1) != 0 ? "A" : "-") + ((bits & 2) != 0 ? "B" : "-"))), lit);
             // Sixteen columns: not watched, aging, nothing possible, or the slot.
             float line = history.Items.Single(item => item.Text == "Slot").Area.Position.Y; string columns = string.Join(" ", history.Items.Where(item => item.Align == HorizontalAlignment.Center && item.Area.Position.Y == line).OrderBy(item => item.Area.Position.X).Select(item => item.Text));
-            Same($"{history.Name} columns", string.Join(" ", Enumerable.Repeat("·", 16 - brain.Turns.Count).Concat(brain.Turns.Select(old => old.Kind switch { ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", _ => old.Slot < 0 ? "×" : (old.Slot + 1).ToString() }))), columns);
+            Same($"{history.Name} columns", string.Join(" ", Enumerable.Repeat("·", 16 - brain.Turns.Count).Concat(brain.Turns.Select(old => old.Kind switch { ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", ViewTurnKind.Unknown => "?", _ => old.Slot < 0 ? "×" : (old.Slot + 1).ToString() }))), columns);
         }
     }
 
@@ -421,6 +421,10 @@ public partial class VerificationRunner
         float[] none = System.Array.Empty<float>(); ViewBrainTurn silent = new(turn.Season + 1, ViewTurnKind.AgeLimit, turn.X, turn.Y, false, System.Array.Empty<ViewBrainGene>(), none, none, none, none, none, -1, 0, System.Array.Empty<ViewLight>(), null!);
         text = await Show(With(turn, silent), false);
         Check("made up, highest age: it died before it looked, and the last look keeps its season", text.Contains("it had reached the highest age and died before it looked") && text.Contains($"in season {turn.Season:N0}") && text.Contains("·  died") && !text.Contains("CUT OFF"), Start(text), false);
+        ViewBrainTurn unknown = silent with { Kind = ViewTurnKind.Unknown, Survived = true }; text = await Show(With(turn, unknown), true, "not_recorded_made_up"); BrainCanvas history = main.BrainTab.Canvases[3];
+        float last = history.Items.Where(item => item.Align == HorizontalAlignment.Center).Max(item => item.Area.Position.X); string[] column = history.Items.Where(item => item.Align == HorizontalAlignment.Center && item.Area.Position.X == last).Select(item => item.Text).ToArray();
+        string about = history.Tips.Single(tip => tip.Text.StartsWith($"Season {unknown.Season:N0}:")).Text;
+        Check("made up, a season that was not recorded: a mark of its own, and no word about aging, death or lights that were off", column.SequenceEqual(new[] { "?" }) && about.EndsWith("not watched. Nobody recorded what it did or whether it sent light.") && main.BrainTab.Note.Text == $"Season {unknown.Season:N0} was not watched: nobody recorded what it did or whether it sent light. Below is its last look, in season {turn.Season:N0}." && main.BrainTab.Status.Text == $"Decision of season {turn.Season:N0}" && !text.Contains("CUT OFF"), $"{string.Join(" ", column)}; {about}; {main.BrainTab.Note.Text}", false);
         text = await Show(With(silent with { Kind = ViewTurnKind.Aging, Survived = true }));
         Check("made up, the first watched season is an aging turn: no numbers of a decision", text.Contains("was its aging turn") && text.Contains("No decision was watched yet") && !text.Contains("Sum z") && !text.Contains("CUT OFF"), Start(text), false);
         text = await Show(With(turn with { Outcome = turn.Outcome with { StaleCredit = true, Learned = false } }));

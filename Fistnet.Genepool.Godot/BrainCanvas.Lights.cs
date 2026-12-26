@@ -74,12 +74,17 @@ public sealed partial class BrainHistory : BrainCanvas
             Shape(() =>
             {
                 DrawRect(area.Grow(-.5f), shown ? new Color("1d2f49") : Cell);
-                if (!turn.Looked) for (float d = 4; d < area.Size.Y + area.Size.X; d += 6) DrawLine(area.Position + new Vector2(Math.Max(0, d - area.Size.Y), Math.Min(d, area.Size.Y)), area.Position + new Vector2(Math.Min(d, area.Size.X), Math.Max(0, d - area.Size.X)), new Color(Line, .7f));
+                if (!turn.Looked && turn.Kind != ViewTurnKind.Unknown) for (float d = 4; d < area.Size.Y + area.Size.X; d += 6) DrawLine(area.Position + new Vector2(Math.Max(0, d - area.Size.Y), Math.Min(d, area.Size.Y)), area.Position + new Vector2(Math.Min(d, area.Size.X), Math.Max(0, d - area.Size.X)), new Color(Line, .7f));
             });
             if (!turn.Looked)
             {
-                Text(x, y, column, line, turn.Kind == ViewTurnKind.Aging ? "~" : "†", 12, Main.Ink, HorizontalAlignment.Center);
-                Tip(area, turn.Kind == ViewTurnKind.Aging ? $"Season {turn.Season:N0}: aging turn. It did not look, chose nothing and sent no light. This is known, not missing." : $"Season {turn.Season:N0}: it had reached the highest age and died before it looked.");
+                Text(x, y, column, line, turn.Kind switch { ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", _ => "?" }, 12, turn.Kind == ViewTurnKind.Unknown ? Main.Muted : Main.Ink, HorizontalAlignment.Center);
+                Tip(area, $"Season {turn.Season:N0}: " + turn.Kind switch
+                {
+                    ViewTurnKind.Aging => "aging turn. It did not look, chose nothing and sent no light. This is known, not missing.",
+                    ViewTurnKind.AgeLimit => "it had reached the highest age and died before it looked.",
+                    _ => "not watched. Nobody recorded what it did or whether it sent light."
+                });
                 continue;
             }
             int sawA = turn.Around.Count(cell => cell.Place == ViewPlace.Neighbour && (cell.Lights & 1) != 0), sawB = turn.Around.Count(cell => cell.Place == ViewPlace.Neighbour && (cell.Lights & 2) != 0);
@@ -96,7 +101,7 @@ public sealed partial class BrainHistory : BrainCanvas
             Text(end - wideLast, y, wideLast, 14, last, 10, Main.Muted, HorizontalAlignment.Right); if (turns.Count > 1 && x + wideFirst + 4 < end - wideLast) Text(x, y, wideFirst, 14, first, 10, Main.Muted);
             Text(0, y, label - 4, 14, "Season", 10, Main.Muted);
         }
-        y = Wrapped(0, y + 16, width, "~ aging: did not look, sent nothing   × nothing possible   † died of age   · not watched. \"Saw\" counts neighbours.", 10, Main.Muted);
+        y = Wrapped(0, y + 16, width, "~ aging: did not look, sent nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours.", 10, Main.Muted);
         return y + 4;
         static string Names(int lights) => BrainLights.Names(lights);
     }

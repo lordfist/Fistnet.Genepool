@@ -82,9 +82,12 @@ public sealed class BrainScene
 
     private static BrainScene Pending(long id) => new() { State = BrainState.Waiting, Title = $"ORGANISM #{id}", Status = "Fetching its brain…" };
 
-    private static string Silent(ViewBrainTurn turn) => turn.Kind == ViewTurnKind.AgeLimit
-        ? $"Season {turn.Season:N0}: it had reached the highest age and died before it looked."
-        : $"Season {turn.Season:N0} was its aging turn: it did not look, chose nothing and sent no light." + (turn.Survived ? "" : " It died in that season.");
+    private static string Silent(ViewBrainTurn turn) => turn.Kind switch
+    {
+        ViewTurnKind.AgeLimit => $"Season {turn.Season:N0}: it had reached the highest age and died before it looked.",
+        ViewTurnKind.Aging => $"Season {turn.Season:N0} was its aging turn: it did not look, chose nothing and sent no light." + (turn.Survived ? "" : " It died in that season."),
+        _ => $"Season {turn.Season:N0} was not watched: nobody recorded what it did or whether it sent light."
+    };
 
     public static string RuleName(LearningPolicy policy) => policy switch
     { LearningPolicy.RepairedLegacy => "Repaired legacy", LearningPolicy.BoundedExploratory => "Bounded exploration", _ => "GP8 brains (experimental)" };
