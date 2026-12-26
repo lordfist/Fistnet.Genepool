@@ -316,27 +316,31 @@ public partial class VerificationRunner
             }
             main.DisplayFrame(world, true); motionTime += 1; view.SetPreset(Full3DPreset.Side); await Frames(2);
             main.DisplayFrame(WithActions(world, 71, actions.ToArray()), true);
-            foreach (float x in new[] { 30f, 50f })
+            // Near cells at their own size and small ones with grown organs, each from many places, because few organs just cross the border of a picture.
+            foreach (int level in new[] { 3, 4 })
             {
-                view.CenterOn(x, 50); await Frames(1);
                 int missed = 0, reaching = 0;
-                foreach (ViewCell cell in world.Cells)
+                foreach (float x in Enumerable.Range(0, 12).Select(i => 30 + i * 3.37f))
                 {
-                    if (!cell.OrganismId.HasValue) continue;
-                    Full3DView.Motion motion = view.MotionAt(cell.X, cell.Y); var offset = new Vector3(motion.Glide.X, 0, motion.Glide.Y);
-                    var place = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
-                    // Only near cells have organs, and only cells close to the border of the picture are in question.
-                    if (view.BoardCamera.IsPositionBehind(place) || view.CellPixelsAt(place) < 34 || InNativeImage(view, place, -150) || !InNativeImage(view, place, 400)) continue;
-                    IReadOnlyList<Full3DView.Part> parts = view.RestingParts(cell.X, cell.Y, 3);
-                    bool Seen(Vector3 point) => point.Y > .001f && InNativeImage(view, point);
-                    bool resting = parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex)));
-                    Full3DView.Part organ = parts[1];
-                    bool moving = travelling ? parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex + offset))) :
-                        Enumerable.Range(0, organ.Shape.Vertices.Length).Any(i => Seen(MovedPoint(organ.Shape, organ.Transform, i, motion.Toward, motion.Strength, view.CellPixelsAt(organ.Transform.Origin))));
-                    if (moving && !resting) reaching++;
-                    if (moving && view.DrawnTier(cell.X, cell.Y) == 0) missed++;
+                    view.SetPreset(level == 3 ? Full3DPreset.Oblique : Full3DPreset.Side); view.CenterOn(x, 50 + x * .13f); await Frames(1);
+                    foreach (ViewCell cell in world.Cells)
+                    {
+                        if (!cell.OrganismId.HasValue) continue;
+                        Full3DView.Motion motion = view.MotionAt(cell.X, cell.Y); var offset = new Vector3(motion.Glide.X, 0, motion.Glide.Y);
+                        var place = new Vector3(cell.X + .5f, 0, cell.Y + .5f);
+                        // Only near cells have organs, and only cells close to the border of the picture are in question.
+                        if (view.BoardCamera.IsPositionBehind(place) || view.CellPixelsAt(place) < 34 || InNativeImage(view, place, -150) || !InNativeImage(view, place, 400)) continue;
+                        IReadOnlyList<Full3DView.Part> parts = view.RestingParts(cell.X, cell.Y, 3);
+                        bool Seen(Vector3 point) => point.Y > .001f && InNativeImage(view, point);
+                        bool resting = parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex)));
+                        Full3DView.Part organ = parts[1];
+                        bool moving = travelling ? parts.Any(part => part.Shape.Vertices.Any(vertex => Seen(part.Transform * vertex + offset))) :
+                            Enumerable.Range(0, organ.Shape.Vertices.Length).Any(i => Seen(MovedPoint(organ.Shape, organ.Transform, i, motion.Toward, motion.Strength, view.CellPixelsAt(organ.Transform.Origin))));
+                        if (moving && !resting) reaching++;
+                        if (moving && view.DrawnTier(cell.X, cell.Y) == 0) missed++;
+                    }
                 }
-                Check($"what moves into the picture is drawn: {(travelling ? "glides" : "organs")} at {x},50", missed == 0 && reaching > 0, $"in the picture only while moving={reaching}; missed={missed}");
+                Check($"what moves into the picture is drawn: {(travelling ? "glides" : "organs")} at level {level}", missed == 0 && reaching > 20, $"in the picture only while moving={reaching}; missed={missed}");
             }
         }
     }
