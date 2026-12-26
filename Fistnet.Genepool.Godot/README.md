@@ -47,6 +47,8 @@ Use the wheel to zoom, right/middle drag to pan, and Fit to return to the whole 
 
 The original 2D board uses two reusable GPU instance batches and detached completed snapshots. Camera and controls keep updating while the worker calculates; this rendering change does not speed up simulation calculations or change the ecosystem rules.
 
+**Panels.** Four small buttons in the top left corner of the board show and hide what is around it: **Top** (title, settings, playback, view and level rows, statistics), **Right** (the three tabs), **Bottom** (history charts and the last line), and **Full view** for all three, so the board fills the window. When all are hidden it reads **Show panels** and brings back those that were visible before. The key **H** does the same, except in a text field or a dialog. Cells keep their size and the place in the middle stays there, so a larger board shows more of the world; a fitted board is fitted again. An untouched camera returns exactly. Original 2D still centres a board that is narrower than the window. Ticking History shows a hidden bottom again, and the top returns when the simulation stops with an error. The choice lasts until the program is closed.
+
 ## Habitat and depth views — R03 Step 4
 
 The default viewer uses a Godot 3D viewport with a centred, shallow perspective view across the board. Its level front edge is wider than its level back edge, forming a trapezoid, and the grid recedes into the distance. Choose **Habitat · top-down** for a direct overhead orthographic view, or **Original 2D** for the earlier renderer. All of these and **Full 3D** (below) observe the same running world; switching views does not restart it. The Windows Forms application remains a separate startup project.
@@ -118,7 +120,7 @@ For R04 Step 1, supply `--build-report r04_step1_builds.json` and `--build-stage
 | `step4` | `r04_step1_godot_step4_verification.json` |
 | `step4-benchmark` | `r04_step1_godot_step4_benchmark.json` |
 
-The Full 3D view has its own modes: `full3d` (report `r04_step3_full3d_headless.json` when run headless, otherwise `r04_step3_full3d_verification.json`) and `full3d-benchmark` (`r04_step3_full3d_benchmark.json`).
+The Full 3D view has its own modes: `full3d` (report `r04_step3_full3d_headless.json` when run headless, otherwise `r04_step3_full3d_verification.json`; it also checks the panels in all four views) and `full3d-benchmark` (`r04_step3_full3d_benchmark.json`).
 
 The build evidence must identify the Debug assembly used by these development checks. Solution Release builds compile the Godot ExportRelease configuration; these Debug runtime checks do not verify an exported Release application. Use an existing Python 3.11+ runtime with `-X utf8 -B` and preserve the runner's bounded process and current-result cleanup behavior.
 

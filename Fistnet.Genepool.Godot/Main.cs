@@ -30,7 +30,7 @@ public partial class Main : Godot.Control
 
     public override void _Ready()
     {
-        BuildLayout(); Resized += AdaptHistory; AdaptHistory();
+        BuildLayout(); Resized += AdaptHistory; ApplyPanels();
         if (PassiveMode) { RefreshControls(); return; }
         hostWindow = GetWindow(); GetTree().AutoAcceptQuit = false;
         hostWindow.CloseRequested += OnCloseRequested;
@@ -139,6 +139,7 @@ public partial class Main : Godot.Control
         RestartButton.Disabled = SettingsButton.Disabled = SpeedBox.Disabled = blocked || pending;
         BoardView.MouseFilter = closing || unavailable || frame?.Fault != null ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
         DepthView.MouseFilter = FullView.MouseFilter = BoardView.MouseFilter;
+        ShowStop(unavailable || frame?.Fault != null);
     }
 
     public void SelectCell(int x, int y)
@@ -150,6 +151,7 @@ public partial class Main : Godot.Control
         selectedCell = (x, y); selectedId = cell.OrganismId; selectionCommand = command;
         ShowSelectionInViews();
         DetailTabs.CurrentTab = 0; InspectorText.GetVScrollBar().Value = 0; UpdateInspector();
+        if (heldScroll is { } held) heldScroll = held with { Inspector = 0 };
     }
 
     private void OpenSettings()

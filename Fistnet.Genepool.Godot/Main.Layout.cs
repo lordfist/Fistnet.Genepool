@@ -39,7 +39,7 @@ public partial class Main
         built = true; Theme = CreateViewerTheme();
         var background = new ColorRect { Color = Background, MouseFilter = MouseFilterEnum.Ignore };
         background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); AddChild(background);
-        var margin = new MarginContainer(); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var margin = outerMargin = new MarginContainer(); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         margin.AddThemeConstantOverride("margin_left", 18); margin.AddThemeConstantOverride("margin_right", 18);
         margin.AddThemeConstantOverride("margin_top", 12); margin.AddThemeConstantOverride("margin_bottom", 10); AddChild(margin);
         var root = new VBoxContainer(); root.AddThemeConstantOverride("separation", 8); margin.AddChild(root);
@@ -87,7 +87,7 @@ public partial class Main
         TrailToggle = new CheckBox { Name = "TrailToggle", Text = "Selected trail" }; TrailToggle.Toggled += value => { BoardView.ShowTrail = value; DepthView.ShowTrail = value; FullView.ShowTrail = value; }; views.AddChild(TrailToggle);
         MarkersToggle = new CheckBox { Name = "MarkersToggle", Text = "Actions", ButtonPressed = true }; MarkersToggle.Toggled += value => { BoardView.ShowMarkers = value; DepthView.ShowMarkers = value; FullView.ShowMarkers = value; }; views.AddChild(MarkersToggle);
         MarkersToggle.TooltipText = ActionsTooltip;
-        HistoryToggle = new CheckBox { Name = "HistoryToggle", Text = "History" }; HistoryToggle.Toggled += value => { historyPreference = value; AdaptHistory(); }; views.AddChild(HistoryToggle);
+        HistoryToggle = new CheckBox { Name = "HistoryToggle", Text = "History" }; HistoryToggle.Toggled += ChooseHistory; views.AddChild(HistoryToggle);
         HistoryToggle.TooltipText = "Recent sampled history. Hidden initially in shorter windows to give the board more space; you can show it explicitly.";
         var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 2); legend.AddChild(MakeLabel("  Food 0 ", 12, Muted));
         for (int i = 0; i <= 10; i++) { var swatch = new ColorRect { Color = BoardView3D.FoodColor(i), CustomMinimumSize = new Vector2(9, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore }; foodSwatches.Add(swatch); legend.AddChild(swatch); }
@@ -103,11 +103,11 @@ public partial class Main
         ViewHint = MakeLabel("Whole world · zoom in to explore", 12, Muted); ViewHint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         ViewHint.AutowrapMode = TextServer.AutowrapMode.WordSmart; detailBar.AddChild(ViewHint);
         var content = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddThemeConstantOverride("separation", 12); root.AddChild(content);
-        var boardPanel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddChild(boardPanel);
+        boardPanel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddChild(boardPanel);
         var boardColumn = new VBoxContainer(); boardColumn.AddThemeConstantOverride("separation", 3); boardPanel.AddChild(boardColumn);
         StatisticsLabel = MakeLabel("A fresh population is being prepared…", 14); StatisticsLabel.Name = "StatisticsLabel"; boardColumn.AddChild(StatisticsLabel);
         BoardView = new BoardView2D { Name = "BoardView", SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-        var boardSurface = new Godot.Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(240,240), ClipContents = true };
+        boardSurface = new Godot.Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(240,240), ClipContents = true };
         boardColumn.AddChild(boardSurface);
         BoardView.CellPicked += SelectCell; boardSurface.AddChild(BoardView); BoardView.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         DepthView = new BoardView3D { Name = "DepthView", ShowMarkers = true };
@@ -118,6 +118,7 @@ public partial class Main
         Minimap.Navigate += (x, y) => { if (CurrentView == ViewMode.Full3D) FullView.CenterOn(x, y); else DepthView.CenterOn(x, y); };
         boardSurface.AddChild(Minimap); Minimap.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         Minimap.OffsetLeft = -142; Minimap.OffsetTop = 12; Minimap.OffsetRight = -12; Minimap.OffsetBottom = 157;
+        BuildPanelButtons(); WatchViews();
         DepthView.ViewChanged += UpdateViewStatus; FullView.ViewChanged += UpdateViewStatus;
         SetViewMode(ViewMode.HabitatAngled);
         DetailTabs = new TabContainer { Name = "DetailTabs", CustomMinimumSize = new Vector2(340, 0), SizeFlagsVertical = SizeFlags.ExpandFill }; content.AddChild(DetailTabs);
@@ -134,16 +135,10 @@ public partial class Main
         var footer = new HBoxContainer(); root.AddChild(footer);
         var hint = MakeLabel("Click to inspect · Wheel to zoom · Right / middle drag to pan · Board 100 × 100", 12, Muted); hint.SizeFlagsHorizontal = SizeFlags.ExpandFill; footer.AddChild(hint);
         footer.AddChild(MakeLabel("GPU board · completed snapshots", 12, Muted));
+        topParts = new Godot.Control[] { heading, ConfigurationLabel, playback, views, detailBar, StatisticsLabel }; bottomParts = new Godot.Control[] { footer };
         Settings = new SettingsDialog { Name = "SettingsDialog", Visible = false }; AddChild(Settings);
         Settings.WorldRequested += options => Send("New world requested · finishing current season", () => simulation!.Reset(options), "New world");
         UpdateInspector(); RefreshControls();
-    }
-
-    private void AdaptHistory()
-    {
-        if (!built) return;
-        bool visible = historyPreference ?? Size.Y >= 850;
-        History.Visible = visible; HistoryToggle.SetPressedNoSignal(visible);
     }
 
     public static Theme CreateViewerTheme()
