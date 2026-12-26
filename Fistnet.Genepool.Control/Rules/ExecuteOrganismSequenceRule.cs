@@ -39,13 +39,21 @@ namespace Fistnet.Genepool.Control.Rules
                 var gene = actor.DnaSequence[index];
                 BoardSquare target = boardSquare.GetNeightbor(gene.Target);
                 Organism affected = gene.Target == TargetTypes.Self ? actor : target?.Occupant;
+                bool eligible = actor.IsActionEligible(gene, affected);
+                if (!ReferenceEquals(gene.Me, actor))
+                {
+                    // Never happens on a board of whole organisms. The candidate describes the
+                    // gene's real owner then, and choosing among such candidates is refused.
+                    candidates[index] = new ActionCandidate(gene, affected, boardSquare.Position.X, boardSquare.Position.Y,
+                        target?.Position.X ?? -1, target?.Position.Y ?? -1, target != null, eligible);
+                    continue;
+                }
                 bool external = affected != null && !ReferenceEquals(affected, actor);
                 candidates[index] = new ActionCandidate(gene, affected, actorBefore,
                     !external ? (affected == null ? null : actorBefore) : season?.Snapshot(target) ?? affected.CreateSnapshot(),
                     !external ? null : season?.Context(target) ?? ActionCandidate.ExternalContext(affected),
                     boardSquare.Position.X, boardSquare.Position.Y,
-                    target?.Position.X ?? -1, target?.Position.Y ?? -1, target != null,
-                    actor.IsActionEligible(gene, affected));
+                    target?.Position.X ?? -1, target?.Position.Y ?? -1, target != null, eligible);
             }
             return candidates;
         }

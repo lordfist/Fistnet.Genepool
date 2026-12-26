@@ -6,7 +6,7 @@ namespace Fistnet.Genepool.Control.Rules
 {
     /// <summary>
     /// The board as all organisms see it while one season's choices are prepared.
-    /// Valid only between Begin and the first change of any organism; Board owns it.
+    /// Valid only from Clear until the first change of any organism; Board owns it.
     /// </summary>
     internal sealed class FrozenSeason
     {

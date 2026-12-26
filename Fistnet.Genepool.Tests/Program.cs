@@ -122,6 +122,7 @@ internal static class Program
         cases.AddRange(SeasonObservationBenchmark.Cases());
         cases.AddRange(PerformanceBenchmarks.Cases());
         cases.AddRange(SeasonReuseTests.Cases());
+        cases.AddRange(ProductionStateTests.Cases());
         cases.AddRange(FounderSetupTests.Cases());
         cases.AddRange(EcologyTests.Cases());
         cases.AddRange(EcologyScenarios.Cases());

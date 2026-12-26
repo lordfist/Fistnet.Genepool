@@ -69,6 +69,14 @@ internal static class LearningPolicyTests
             Check.Equal(4, actor.Brain.LearningContextCount);
             Check.Equal(1, actor.Brain.ExternalLearningContextCount);
         });
+        yield return new("one external context above the limit is already evicted when no other context exists", "learning", () =>
+        {
+            var actor = Actor(); var policy = Bounded(limit: 3, exploration: 0);
+            for (long code = 1; code <= 3; code++) Visit(actor, Target(code), policy);
+            Check.Equal(3, actor.Brain.ExternalLearningContextCount, "The limit itself must be allowed");
+            Visit(actor, Target(4), policy);
+            Check.True(Check.Scores(actor).Keys.Order(StringComparer.Ordinal).SequenceEqual(new[] { "E:2", "E:3", "E:4" }), "The oldest context above the limit stayed");
+        });
         yield return new("one immutable selected gene is completed exactly once", "learning", () =>
         {
             var actor = Actor();

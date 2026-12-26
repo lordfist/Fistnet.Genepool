@@ -91,7 +91,12 @@ namespace Fistnet.Genepool.Dna
         public ActionCandidate Candidate { get; }
         public ActionOutcome Outcome { get; } = new ActionOutcome();
         public bool Completed { get; set; }
-        public ActionDecision(ActionCandidate candidate) { Candidate = candidate; }
+        public ActionDecision(ActionCandidate candidate)
+        {
+            Candidate = candidate;
+            // Made now, so that reading it later never changes a state recorded in between.
+            _ = candidate?.Identity;
+        }
     }
 
     // Persist only values. Decisions retain live references only until the shared turn finishes.

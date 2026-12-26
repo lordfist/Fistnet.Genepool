@@ -23,6 +23,8 @@ internal static class SeasonReuseTests
     {
         yield return new("performance: shared season snapshots equal separately built candidates, season after season", "performance", SharedSnapshots);
         yield return new("performance: a season keeps no organism in its working lists", "performance", NothingKept);
+        yield return new("performance: a gene of another organism is still described by its real owner, and refused", "performance", ForeignGene);
+        yield return new("performance: reading a pending decision does not change the recorded state", "performance", PendingDecision);
         foreach (int seed in ExploratoryReference.Keys)
             yield return new($"exploratory, capped and predation settings, seed {seed}: accepted state and draws over 128 seasons", "scenarios", () =>
             {
@@ -45,18 +47,13 @@ internal static class SeasonReuseTests
             foreach (BoardSquare square in Board.BoardElement)
             {
                 if (!square.IsOccupied) continue;
-                var alone = ExecuteOrganismSequenceRule.BuildCandidates(square);
+                var alone = Separately(square);
                 var shared = ExecuteOrganismSequenceRule.BuildCandidates(square, frozen);
-                Check.Equal(alone.Count, shared.Count);
+                Equal(alone, shared);
+                Equal(alone, ExecuteOrganismSequenceRule.BuildCandidates(square));
                 for (int index = 0; index < alone.Count; index++)
                 {
                     ActionCandidate a = alone[index], b = shared[index];
-                    foreach (PropertyInfo property in typeof(ActionCandidate).GetProperties())
-                    {
-                        object left = property.GetValue(a), right = property.GetValue(b);
-                        if (left is OrganismSnapshot or GeneIdentity) Same(left, right, property.Name);
-                        else Check.True(Equals(left, right), property.Name + " differs");
-                    }
                     Check.True(ReferenceEquals(b.ActorBefore, shared[0].ActorBefore), "One actor has two snapshots in one season");
                     if (a.Context.StartsWith("E:", StringComparison.Ordinal)) external++;
                     else if (a.Context == "Self") self++; else if (a.Context == "Empty") empty++; else outside++;
@@ -65,6 +62,59 @@ internal static class SeasonReuseTests
             Board.ExecuteSingleSeason(true);
         }
         Check.True(external > 0 && self > 0 && empty > 0 && outside > 0, "The world did not offer every kind of target");
+    }
+
+    // One candidate at a time through the public constructor, which takes its own snapshots.
+    private static List<ActionCandidate> Separately(BoardSquare square) => square.Occupant.DnaSequence.Select(gene =>
+    {
+        BoardSquare target = square.GetNeightbor(gene.Target);
+        Organism affected = gene.Target == TargetTypes.Self ? square.Occupant : target?.Occupant;
+        return new ActionCandidate(gene, affected, square.Position.X, square.Position.Y, target?.Position.X ?? -1, target?.Position.Y ?? -1,
+            target != null, square.Occupant.IsActionEligible(gene, affected));
+    }).ToList();
+
+    private static void Equal(IReadOnlyList<ActionCandidate> expected, IReadOnlyList<ActionCandidate> actual)
+    {
+        Check.Equal(expected.Count, actual.Count);
+        for (int index = 0; index < expected.Count; index++)
+            foreach (PropertyInfo property in typeof(ActionCandidate).GetProperties())
+            {
+                object left = property.GetValue(expected[index]), right = property.GetValue(actual[index]);
+                if (left is OrganismSnapshot or GeneIdentity) Same(left, right, property.Name);
+                else Check.True(Equals(left, right), property.Name + " differs");
+            }
+    }
+
+    private static void ForeignGene()
+    {
+        Board.Reset(new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, InitialPopulationPercent = 60 });
+        BoardSquare[] squares = Board.BoardElement.Cast<BoardSquare>().Where(s => s.IsOccupied).Take(40).ToArray();
+        var frozen = new FrozenSeason();
+        int self = 0;
+        for (int index = 1; index < squares.Length; index++)
+        {
+            Organism actor = squares[index].Occupant, owner = squares[index - 1].Occupant;
+            // Every second time one that aims at its bearer: that target is not the gene's owner.
+            var gene = owner.DnaSequence.FirstOrDefault(g => index % 2 == 0 && g.Target == TargetTypes.Self) ?? owner.DnaSequence[index % 8];
+            actor.DnaSequence[gene.DnaSequenceIndex] = gene;
+            if (gene.Target == TargetTypes.Self) self++;
+            var candidates = ExecuteOrganismSequenceRule.BuildCandidates(squares[index], frozen);
+            Equal(Separately(squares[index]), candidates);
+            bool refused = false;
+            try { actor.Brain.Choose(candidates, Common.Policy); } catch (ArgumentException) { refused = true; }
+            Check.True(refused, "A gene of another organism could be chosen");
+        }
+        Check.True(self > 0, "No foreign gene aimed at its bearer");
+    }
+
+    private static void PendingDecision()
+    {
+        Board.Reset(new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, InitialPopulationPercent = 10 });
+        ActionDecision decision = Board.BoardElement.Cast<BoardSquare>().Where(s => s.IsOccupied)
+            .Select(s => s.Occupant.Brain.Choose(ExecuteOrganismSequenceRule.BuildCandidates(s), Common.Policy)).First(d => d != null);
+        string before = SimulationSnapshot.Capture().Sha256;
+        foreach (PropertyInfo property in typeof(ActionCandidate).GetProperties()) property.GetValue(decision.Candidate);
+        Check.Equal(before, SimulationSnapshot.Capture().Sha256, "Reading a pending decision changed the state");
     }
 
     private static void Same(object left, object right, string name)
