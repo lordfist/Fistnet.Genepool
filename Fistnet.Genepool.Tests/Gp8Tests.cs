@@ -17,7 +17,7 @@ namespace Fistnet.Genepool.Tests;
 // contract; the small worlds here isolate one effect each and leave their turns in Examples.
 internal static class Gp8Tests
 {
-    private const int LightA = 12, CrowdA = 14, Recurrent = 16, EmitA = 24, EmitB = 25, Bias = 26, Rate = 27;
+    private const int TargetHealth = 9, LightA = 12, CrowdA = 14, Recurrent = 16, EmitA = 24, EmitB = 25, Bias = 26, Rate = 27;
 
     /// <summary>State before, decision and state after of the small worlds, for a reader or another kernel.</summary>
     public static readonly List<object> Examples = new();
@@ -30,6 +30,7 @@ internal static class Gp8Tests
         yield return new("gp8: every sensor at a corner, with repeated targets and lit neighbours", "gp8", Sensors);
         foreach (bool candidate in new[] { false, true })
             yield return new($"gp8: 48 seasons of a full world follow the contract, {(candidate ? "capped health and predation" : "legacy health and attack")}", "gp8", () => World(candidate));
+        yield return new("gp8: a neighbour that dies of age earlier in the same pass is still seen alive", "gp8", FrozenView);
         yield return new("gp8: only a neighbour's light changes a choice", "gp8", Light);
         yield return new("gp8: a light is seen by all in the next season, moves with its sender and leaves the cell dark", "gp8", MovingLight);
         yield return new("gp8: everyone changes its light at the same moment", "gp8", SameMoment);
@@ -304,6 +305,17 @@ internal static class Gp8Tests
 
     #region Light, memory and learning.
 
+    private static void FrozenView()
+    {
+        // The old one comes first in board order and loses its health in its own part of the pass. (Found by GeneReviewer.)
+        Reset();
+        FixtureOrganism old = Place(10, 10, 0), watcher = Place(11, 10, 0, (DnaTypes.Move, TargetTypes.Self), (DnaTypes.Move, TargetTypes.MiddleLeft));
+        old.SetState(age: Organism.MAX_AGE);
+        Set(watcher, 0, Bias, 1f / 16); Set(watcher, 1, TargetHealth, 1);
+        Check.Equal(1, Season(watcher).Slot, "The neighbour was seen after its death");
+        Check.True(!Gp8Audit.Everyone().Contains(old), "The old organism lives on");
+    }
+
     private static void Light()
     {
         // The receiver leans to slot 0. Slot 1 follows light A of the one it aims at, slot 2 the crowd.
@@ -512,14 +524,15 @@ internal static class Gp8Tests
 
         // Main numbers: an even choice alternates the parents; 500 is the birth defect, here in slot 4.
         Common.ConfigureRandom(new ScriptedRandomSource(0, 0, 0, 0, 0, 500, (int)DnaTypes.Eat, 77, 0, 0, 0), true);
+        int[] fresh = Enumerable.Range(0, 27).Select(i => i * 32 / 26).ToArray(); // from the lowest to the highest of 33 values
         var neural = new ScriptedRandomSource(new[] { 0, 5, 1 /* up */, 0, 9, 0 /* down, cut off */, 0, 4, 1 /* up, cut off */, 0, Rate, 1 /* cut off */ }
-            .Concat(Enumerable.Range(3, 27)).Concat(new[] { 0, Rate, 0 /* cut off at zero */, 1, 7 }).ToArray());
+            .Concat(fresh).Concat(new[] { 0, Rate, 0 /* cut off at zero */, 1, 7 }).ToArray());
         NeuralRandom(neural);
         var child = new Organism(first, second);
         Check.Equal("", neural.State, "Neural draws left over"); Check.Equal(44L, neural.DrawCount);
         float[] expected = Enumerable.Range(0, 224).Select(i => (i / 28 % 2 == 0 ? oneBefore : twoBefore)[i]).ToArray();
         expected[5] += 1f / 16; expected[1 * 28 + 9] = -1; expected[2 * 28 + 4] = 1; expected[3 * 28 + Rate] = 1f / 8; expected[5 * 28 + Rate] = 0;
-        for (int column = 0; column < 27; column++) expected[4 * 28 + column] = (3 + column - 16) / 64f;
+        for (int column = 0; column < 27; column++) expected[4 * 28 + column] = (fresh[column] - 16) / 64f;
         expected[4 * 28 + Rate] = 1f / 16;
         float[] rows = Gp8Audit.Weights(child);
         for (int i = 0; i < 224; i++) Check.Equal(expected[i], rows[i], $"Slot {i / 28}, column {i % 28}");

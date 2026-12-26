@@ -34,7 +34,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             SynchronizeGenes();
             if (Common.Policy.Learning != LearningPolicy.Gp8) return;
             // A parent's rows must belong to its present genes before they are copied.
-            if (sources != null) foreach (Organism parent in sources) parent?.Brain.SynchronizeGenes();
+            if (sources != null) foreach (Organism parent in sources.Distinct()) parent?.Brain.SynchronizeGenes();
             gp8 = new Gp8Brain(me.DnaSequence, sources);
         }
 

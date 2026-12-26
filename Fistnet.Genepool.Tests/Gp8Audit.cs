@@ -34,7 +34,8 @@ internal sealed class Gp8Turn
 /// <summary>
 /// Plays a season and holds every organism on the board to contract GP8-v1. What each brain sees, what it
 /// remembers, learns, shows and hands to its children is worked out here a second time, from the board itself.
-/// Only the kernel is shared; it has its own cases, checked in another language.
+/// Two things are shared with the engine: the kernel, which has its own cases checked in another language, and the
+/// rule that says which action is possible, which is older than the brains and has its own tests.
 /// </summary>
 internal sealed class Gp8Audit
 {
@@ -48,6 +49,7 @@ internal sealed class Gp8Audit
     public List<Gp8Turn> Season()
     {
         // The refresh and setup phases come before the decisions; they only change the food in reach.
+        // It is written here in advance, so that the view can be read now; setup writes the same value again.
         int growth = (Board.Season + 1) % 8 == 0 ? Board.RunOptions.FoodRegrowthPerAge : 0;
         foreach (BoardSquare square in Board.BoardElement) square.Occupant?.SetAvailableFood(square.FoodRemaining + growth);
         List<Gp8Turn> turns = Board.BoardElement.Cast<BoardSquare>().Where(s => s.IsOccupied).Select(Before).ToList();
@@ -137,7 +139,7 @@ internal sealed class Gp8Audit
         for (int i = 0; i < 8; i++)
         {
             bool replaced = !ReferenceEquals(me.DnaSequence[i], turn.Genes[i]), turned = !replaced && me.DnaSequence[i].Target != turn.Targets[i];
-            if (replaced) { Replaced++; Check.True(IsFresh(rows, i), "A replaced gene kept its row"); }
+            if (replaced) { Replaced++; Check.True(IsFresh(rows, i) && !Row(rows, i).SequenceEqual(Row(turn.Weights, i)), "A replaced gene kept its row"); }
             else Check.True(Row(rows, i).SequenceEqual(Row(turn.Weights, i)), "A row changed without another gene");
             if (turned) Turned++;
             float expected = turn.Learned[i];
@@ -171,6 +173,7 @@ internal sealed class Gp8Audit
         {
             // Gene codes are random 31-bit numbers: an equal code in the same slot means the same line.
             // A parent may have got another gene before or after the birth, so both of its states count.
+            // When both parents have the line, the row of either is accepted; the inheritance test holds the exact donor.
             var sources = new[] { first, second }.SelectMany(p => new[] { (p.Genes[i].DnaCode, Row(p.Weights, i)), (p.Me.DnaSequence[i].DnaCode, Row(Weights(p.Me), i)) })
                 .Where(p => p.DnaCode == child.DnaSequence[i].DnaCode).Select(p => p.Item2).ToList();
             if (sources.Count == 0) { FreshAtBirth++; Check.True(IsFresh(rows, i), "A birth defect needs a new row"); continue; }

@@ -445,7 +445,8 @@ requires complete evidence, not just a passing label in a partial report.
 `Gp8Audit.cs` plays whole seasons and works out a second time, from the board itself, what every brain sees,
 decides, remembers, learns, shows and inherits. Two worlds of 60% density and 48 seasons are held to it, one with
 the original health and attack rules and one with capped health and reserve transfer. A world that never showed one of the
-counted events (for instance a birth defect or discarded credit) fails. Only the kernel is shared with the engine.
+counted events (for instance a birth defect or discarded credit) fails. Only the kernel and the older rule for possible
+actions are shared with the engine.
 
 The kernel has its own check: 64 drawn cases against a digest from a separate Python program that rounds every operation
 to 32 bits. The random source is compared with the published SplitMix64 numbers and with a second implementation.
