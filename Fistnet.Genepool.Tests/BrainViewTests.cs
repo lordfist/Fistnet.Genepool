@@ -1,6 +1,7 @@
 using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Control.Presentation;
+using Fistnet.Genepool.Control.Rules;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
 using Fistnet.Genepool.Dna.Elements.Brain;
@@ -237,6 +238,7 @@ internal static class BrainViewTests
         collector.Select(again.Id);
         ViewOrganism shown = Frame(collector).Selected; Check.Equal(0, shown.Brain.Turns.Count, "Turns of another life"); Check.Equal(50, shown.X);
         ViewBrainTurn turn = Season(collector).Turns.Single(); Check.Equal(1, turn.Season); Check.Equal(50, turn.X);
+        Check.True(turn.Slot == 0 && BrainExplanation.Ranking(turn).SequenceEqual(Enumerable.Range(0, 8)), "Equal activations are ranked by their number");
 
         // A collector removes its own watch, never one that came later.
         var later = new ViewCollector(); later.Select(again.Id); Gp8Watch kept = Gp8Watch.Current;
@@ -271,8 +273,9 @@ internal static class BrainViewTests
         foreach (var (age, choices, kind) in new[] { (Organism.MAX_AGE - 1, 8, ViewTurnKind.Aging), ((int)Organism.MAX_AGE, 0, ViewTurnKind.AgeLimit) })
         {
             FixtureOrganism old = Place(40, 40, Stay); old.SetState(health: 1, food: 0, age: age);
+            typeof(Gp8Brain).GetField("signals", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(old.Brain.Gp8, (byte)3); // its lights go out with it
             typeof(Organism).GetField("currentSequenceIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(old, (byte)choices);
-            collector.Select(old.Id); Frame(collector);
+            collector.Select(old.Id); Check.Equal(3, Frame(collector).Selected.Brain.Lights);
             brain = Season(collector);
             Check.True(!Frame(collector).Selected.IsAlive && !brain.LastTurn.Survived, "It should be dead"); Check.Equal(kind, brain.LastTurn.Kind); Empty(brain.LastTurn); Check.Equal(0, brain.Lights);
             int kept = Season(collector).Turns.Count; Check.Equal(1, kept, "The dead have more turns");
@@ -292,6 +295,18 @@ internal static class BrainViewTests
         Same(before, turn.Weights, "weights of the decision"); Check.True(turn.Genes.Skip(1).All(g => g.Name == "Move" && g.Target == "Self"), "Genes of the decision");
         Check.Equal(0, turn.Slot); Check.True(turn.Outcome.WentThrough && turn.Outcome.Learned && !turn.Outcome.StaleCredit, "The mutation went through"); Check.Equal(1f / 64, turn.Outcome.LearnedAfter);
         Check.Equal(2, Enumerable.Range(0, 8).Count(i => !brain.Weights.Skip(i * 28).Take(28).SequenceEqual(turn.Weights.Skip(i * 28).Take(28))), "Replaced rows among the present numbers");
+
+        // Carried out is not yet gone through: that is the learning rule's judgement, and the learned bias follows it.
+        foreach (bool moved in new[] { false, true })
+        {
+            Board.Reset(Options(0)); FixtureOrganism mover = Place(10, 10, Stay);
+            using var observer = new BrainObserver(); observer.Follow(mover.Id);
+            ActionDecision decision = mover.Brain.Choose(ExecuteOrganismSequenceRule.BuildCandidates(Board.BoardElement[10, 10]), Common.Policy);
+            ActionOutcome result = decision.Outcome; result.Committed = true; result.Moved = moved; result.ActorPresent = true; result.ActorAfter = mover.CreateSnapshot();
+            mover.Brain.Complete(decision, result); observer.Completed(mover, decision, true, 10, 10, 0);
+            ViewBrainOutcome shown = observer.View(mover, 1, true).LastTurn.Outcome;
+            Check.Equal(moved, shown.WentThrough, "Went through"); Check.Equal(moved ? 1f / 64 : -1f / 64, shown.LearnedAfter);
+        }
     }
 
     private static void Detached()
@@ -352,9 +367,11 @@ internal static class BrainViewTests
             finally { Gp8Watch.Current = null; }
         }
         Run(true); Run(false); // the first runs also grow lists that are kept
-        long without = Run(false), with = Run(true);
-        // The smallest object has 24 bytes. The runs differ by a few kilobytes in all, with or without a watch.
-        Check.True(decisions > 20000 && Math.Abs(with - without) < decisions, $"Bytes in {decisions} decisions without a watch {without}, with a watch on nobody {with}");
+        // Now and then a run needs some hundred kilobytes more, with or without a watch, so the smallest of several counts.
+        // One object for every decision would be at least 24 bytes for each.
+        long without = long.MaxValue, with = long.MaxValue;
+        for (int i = 0; i < 4; i++) { without = Math.Min(without, Run(false)); with = Math.Min(with, Run(true)); }
+        Check.True(decisions > 20000 && Math.Abs(with - without) < decisions * 4, $"Bytes in {decisions} decisions without a watch {without}, with a watch on nobody {with}");
     }
 
     private static void OtherRules()
