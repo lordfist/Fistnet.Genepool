@@ -293,9 +293,12 @@ internal sealed class Full3DShapes
             Indices = indices.ToArray(), Bounds = new Aabb(low, high - low) };
     }
 
-    /// <summary>How far each organ leans over (radians) and reaches out (cells) when it acts on another cell. Numbered as DnaTypes.</summary>
-    private static readonly (float Tilt, float Reach)[] aims =
-        { (0, 0), (0, .25f), (0, .24f), (1.15f, .28f), (0, 0), (0, 0), (.55f, .06f), (.60f, .08f) };
+    /// <summary>
+    /// How far each organ leans over (radians), how much farther its tip bends, and how far it reaches out (cells) when it acts on
+    /// another cell. Numbered as DnaTypes. The thorn strikes like a sting: it rises over the mat and its tip comes down on the target.
+    /// </summary>
+    private static readonly (float Tilt, float Bend, float Reach)[] aims =
+        { (0, 0, 0), (0, 0, .25f), (0, 0, .24f), (.30f, 1f, .38f), (0, 0, 0), (0, 0, 0), (.55f, 0, .06f), (.60f, 0, .08f) };
 
     /// <summary>Joins an organ to its pose at the height of its movement. Both have the same vertices in the same order.</summary>
     private static Shape WithPeak(Shape rest, Shape peak, int type)
@@ -305,10 +308,11 @@ internal sealed class Full3DShapes
         for (int i = 0; i < rest.Vertices.Length; i++)
         {
             Vector3 position = peak.Vertices[i], normal = peak.Normals[i];
-            positions[i * 4] = position.X; positions[i * 4 + 1] = position.Y; positions[i * 4 + 2] = position.Z; positions[i * 4 + 3] = aims[type].Tilt;
+            positions[i * 4] = position.X; positions[i * 4 + 1] = position.Y; positions[i * 4 + 2] = position.Z;
             normals[i * 4] = normal.X; normals[i * 4 + 1] = normal.Y; normals[i * 4 + 2] = normal.Z;
             // The root stays in the mat and the tip goes all the way.
-            normals[i * 4 + 3] = aims[type].Reach * rest.Vertices[i].Length() / longest;
+            float along = rest.Vertices[i].Length() / longest;
+            positions[i * 4 + 3] = aims[type].Tilt + aims[type].Bend * along * along; normals[i * 4 + 3] = aims[type].Reach * along;
         }
         return new Shape { Vertices = rest.Vertices, Normals = rest.Normals, Shades = rest.Shades, Indices = rest.Indices, Bounds = rest.Bounds, Peaks = (positions, normals) };
     }
@@ -344,8 +348,9 @@ internal sealed class Full3DShapes
                 break;
             case 3: // Attack: a slender barbed thorn.
             {
+                // Swells as it strikes, so that the stretched tip stays visible.
                 float length = Pose(1, 1.3f);
-                build.Tube(6, (0, -.02f, 0, .036f), (.008f, .12f * length, 0, .026f), (.022f, .27f * length, 0, .013f), (.036f, .40f * length, 0, .001f));
+                build.Tube(6, (0, -.02f, 0, .036f), (.008f, .12f * length, 0, Pose(.026f, .034f)), (.022f, .27f * length, 0, Pose(.013f, .027f)), (.036f, .40f * length, 0, Pose(.001f, .003f)));
                 build.Tube(4, (.012f, .15f * length, 0, .014f), (.065f, .215f * length, .02f, .001f));
                 build.Tube(4, (.015f, .21f * length, 0, .012f), (-.030f, .275f * length, -.02f, .001f));
                 break;

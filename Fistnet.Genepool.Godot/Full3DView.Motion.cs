@@ -19,7 +19,7 @@ public partial class Full3DView
     /// <summary>An action without a recorded effect moves its organ this much.</summary>
     internal const float WeakStrength = 1 / 3f;
     /// <summary>Farthest and highest that a moving organ gets, measured from its organism's cell centre and the ground.</summary>
-    internal const float MovingReach = 1.05f, MovingHeight = .75f;
+    internal const float MovingReach = 1.15f, MovingHeight = .75f;
 
     /// <summary>What one organism does in the displayed season. The default value does nothing.</summary>
     internal readonly record struct Motion
@@ -123,7 +123,7 @@ public partial class Full3DView
         BoardPresentation.ContainsCell(x, y, shown.Width, shown.Height) && shown.Cells[y * shown.Width + x].OrganismId == organism ? y * shown.Width + x : null;
 
     /// <summary>The DNA type behind a recorded action name, or -1 for a wait. The names come from the view collector.</summary>
-    internal static int ActionType(string name) => name.Split(' ')[0] switch
+    internal static int ActionType(string name) => (name.IndexOf(' ') is > 0 and var end ? name.AsSpan(0, end) : name.AsSpan()) switch
     {
         "Eat" => 0, "Move" => 1, "Gather" => 2, "Attack" => 3, "Reproduce" => 4, "Mutate" => 5, "Heal" => 6, "Infect" => 7, _ => -1
     };

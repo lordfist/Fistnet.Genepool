@@ -59,6 +59,7 @@ public partial class VerificationRunner
             await Full3DOnceChecks();
             Full3DTimingChecks();
             Full3DMovingBoundsCheck();
+            await Full3DStabCheck();
             await Full3DMovingEdgeCheck();
             await Full3DMovingClickCheck();
             await Full3DMarkChecks();
@@ -82,6 +83,10 @@ public partial class VerificationRunner
     private void Full3DOrganRuleChecks()
     {
         Main main = viewer!; Full3DView view = main.FullView;
+        Full3DView.ActionType(ActionNames[3]); long allocated = System.GC.GetAllocatedBytesForCurrentThread(); int found = 0;
+        for (int i = 0; i < 10_000; i++) found += Full3DView.ActionType(ActionNames[i & 7]);
+        allocated = System.GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Check("recognising ten thousand action names creates no objects", allocated == 0 && found == 35_000, $"bytes={allocated}");
         Check("the collector's eight action names and Wait are recognised", Enumerable.Range(0, 8).All(type => Full3DView.ActionType(ActionNames[type]) == type) &&
             Full3DView.ActionType("Wait") == -1 && Full3DView.ActionType("Teleport") == -1);
         for (int type = 0; type < 8; type++)
@@ -225,6 +230,27 @@ public partial class VerificationRunner
         Vector3 aim = (place.Basis.Inverse() * new Vector3(toward.X, 0, toward.Y)).Normalized();
         point = point.Rotated(Vector3.Up.Cross(aim).Normalized(), positions[at + 3] * amount) + aim * normals[at + 3] * amount;
         return place * point;
+    }
+
+    /// <summary>On the screen a full attack points at the attacked cell in all eight directions, and its tip comes down there.</summary>
+    private async Task Full3DStabCheck()
+    {
+        Full3DView view = viewer!.FullView; ShowRestingWorld((50, 50, Dna(3, 0, 0)));
+        view.SetPreset(Full3DPreset.Oblique); view.SetDetailLevel(4); view.CenterOn(50.5f, 50.5f); await Frames(2);
+        Full3DShapes.Shape thorn = Full3DShapes.Shared.Organ(3); int tip = System.Array.IndexOf(thorn.Vertices, thorn.Vertices.MaxBy(vertex => vertex.Y));
+        var place = new Transform3D(Basis.Identity.Scaled(Vector3.One * 1.18f), new Vector3(50.5f, .10f, 50.5f)); Vector2 root = view.BoardCamera.UnprojectPosition(place.Origin);
+        float worst = 0, shortest = float.MaxValue; bool falls = true; var angles = new List<string>();
+        for (int direction = 0; direction < 8; direction++)
+        {
+            float angle = direction * Mathf.Tau / 8; var step = new Vector2(MathF.Round(MathF.Cos(angle)), MathF.Round(MathF.Sin(angle)));
+            Vector3 end = MovedPoint(thorn, place, tip, step.Normalized(), 1);
+            Vector2 aim = view.BoardCamera.UnprojectPosition(new Vector3(50.5f + step.X, .10f, 50.5f + step.Y)) - root;
+            float off = Mathf.RadToDeg(MathF.Abs(aim.AngleTo(view.BoardCamera.UnprojectPosition(end) - root)));
+            angles.Add($"{off:0}"); worst = MathF.Max(worst, off); shortest = MathF.Min(shortest, new Vector2(end.X - 50.5f, end.Z - 50.5f).Length());
+            falls &= Enumerable.Range(0, thorn.Vertices.Length).Max(i => MovedPoint(thorn, place, i, step.Normalized(), 1).Y) > end.Y + .1f;
+        }
+        Check("an attack points at the attacked cell on the screen and strikes down on it", worst <= 12 && shortest >= .9f && falls,
+            $"degrees off, clockwise from the right={string.Join('/', angles)}; shortest reach={shortest:0.00}; tip below the bend={falls}");
     }
 
     /// <summary>Every organ in every place, direction and phase stays inside the bounds that decide what is drawn.</summary>
