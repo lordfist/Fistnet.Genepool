@@ -329,7 +329,7 @@ public partial class VerificationRunner
         try
         {
             await Frames(4); using Image rest = BoardImage(); int width = rest.GetWidth(); byte[] before = rest.GetData(); Color[] bodies = await BodyMeans(before, width);
-            var results = new Dictionary<bool, float[]>(); bool returned = true; string detail = "";
+            var results = new Dictionary<bool, float[]>(); bool returned = true; float[] brighter = System.Array.Empty<float>(); string detail = "";
             foreach (bool effect in new[] { true, false })
             {
                 int season = effect ? 71 : 72; main.DisplayFrame(WithActions(world, season, world.Cells.Where(cell => cell.OrganismId.HasValue).Select(cell => FirstAction(cell, season, effect)).ToArray()), true);
@@ -346,9 +346,13 @@ public partial class VerificationRunner
                     sums[owner] += new Vector3(color.R, color.G, color.B); counts[owner]++;
                 }
                 results[effect] = Enumerable.Range(0, 8).Select(i => { Vector3 mean = sums[i] / Math.Max(1, counts[i]); return counts[i] < 12 ? 0 : ChannelError(new Color(mean.X, mean.Y, mean.Z), bodies[i]); }).ToArray();
+                if (effect) brighter = Enumerable.Range(0, 8).Select(i => (sums[i] / Math.Max(1, counts[i])).Dot(Weights) - new Vector3(bodies[i].R, bodies[i].G, bodies[i].B).Dot(Weights)).ToArray();
                 detail += $" {(effect ? "full" : "weak")}: {string.Join(' ', results[effect].Select((value, i) => $"{colors[i]:X6} {value:0.00} ({counts[i]}px)"))};";
             }
             Check("an acting organ stands out from its own body at level 3: " + set, results[true].All(value => value >= .2f), detail);
+            // Towards the farther one of white and black.
+            Check("an acting organ is much lighter or darker than its body: " + set, Enumerable.Range(0, 8).All(i => MathF.Abs(brighter[i]) >= .2f && brighter[i] > 0 == new Vector3(Rgb(colors[i]).R, Rgb(colors[i]).G, Rgb(colors[i]).B).Dot(Weights) < .53f),
+                string.Join(" ", brighter.Select((value, i) => $"{colors[i]:X6} {value:+0.00;-0.00}")));
             Check("a weak movement stands out less than a full one: " + set, Enumerable.Range(0, 8).All(i => results[false][i] < results[true][i]));
             Check("after acting, the organs have their exact resting pixels again: " + set, returned);
         }
@@ -367,6 +371,7 @@ public partial class VerificationRunner
         }
     }
 
+    private static readonly Vector3 Weights = new(.299f, .587f, .114f);
     /// <summary>Whether a colour can be the DNA colour with light, shade and a share of white or black, and nothing else.</summary>
     private static bool IsNeutralMix(Color color, Color dna)
     {
