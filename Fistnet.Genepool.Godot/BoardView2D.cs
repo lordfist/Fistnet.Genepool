@@ -151,7 +151,7 @@ public partial class BoardView2D : global::Godot.Control
         long started = Stopwatch.GetTimestamp();
         if (frame == null)
         {
-            FoodInstanceCount = OrganismInstanceCount = 0;
+            FoodInstanceCount = OrganismInstanceCount = SignalCellCount = 0; Links = Array.Empty<SignalLink>();
             foodMesh.VisibleInstanceCount = organismMesh.VisibleInstanceCount = 0;
             LastUploadMilliseconds = 0; overlay?.QueueRedraw(); return;
         }
@@ -169,7 +169,9 @@ public partial class BoardView2D : global::Godot.Control
         }
         int foodCount = 0, organismCount = 0;
         float organismSide = layer == BoardLayer.Combined ? 1f / 3 : 1;
-        foreach (ViewCell cell in frame.Cells)
+        SignalCellCount = 0;
+        if (signal != SignalMode.Off && frame.Gp16 is { } signals) WriteSignals(frame, signals, ref foodCount, ref organismCount);
+        else foreach (ViewCell cell in frame.Cells)
         {
             if (!BoardPresentation.ContainsCell(cell.X, cell.Y, frame.Width, frame.Height)) continue;
             if (foodCount == capacity) break;
@@ -322,6 +324,7 @@ public partial class BoardView2D : global::Godot.Control
                 overlay.DrawLine(new Vector2(action.SourceX + .5f, action.SourceY + .5f),
                     new Vector2(action.DestinationX + .5f, action.DestinationY + .5f),
                     new Color("f9d96faa"), 2 * hairline, true);
+        DrawLinks(frame, hairline);
         if (MarkersVisible)
         {
             int markerCount = 0;

@@ -19,6 +19,8 @@ public abstract partial class BrainCanvas : Godot.Control
     private float builtWidth;
 
     public event Action<int>? SlotClicked;
+    /// <summary>An inference neuron of a GP16 brain, from 0.</summary>
+    public event Action<int>? InferenceClicked;
     public BrainScene? Scene { get; private set; }
     public IReadOnlyList<Item> Items => items;
     public IReadOnlyList<(Rect2 Area, string Text)> Tips => tips;
@@ -37,12 +39,15 @@ public abstract partial class BrainCanvas : Godot.Control
         Resized += () => { if (Scene != null && Size.X != builtWidth) Rebuild(); };
     }
 
-    public void ShowScene(BrainScene scene) { Scene = scene; Visible = scene.HasBrain; Rebuild(); }
+    public void ShowScene(BrainScene scene) { Scene = scene; Visible = Applies(scene); Rebuild(); }
+
+    /// <summary>This part has something to say about the scene.</summary>
+    protected virtual bool Applies(BrainScene scene) => scene.HasBrain;
 
     private void Rebuild()
     {
         items.Clear(); shapes.Clear(); tips.Clear(); clicks.Clear(); builtWidth = Size.X;
-        if (Scene is { HasBrain: true } scene && Size.X >= 200)
+        if (Scene is { } scene && Applies(scene) && Size.X >= 200)
         {
             BuildCount++; float height = Build(scene, Size.X);
             CustomMinimumSize = new Vector2(CustomMinimumSize.X, MathF.Ceiling(height));
@@ -84,13 +89,14 @@ public abstract partial class BrainCanvas : Godot.Control
     protected void Shape(Action draw) => shapes.Add(draw);
     protected void Tip(Rect2 area, string text) => tips.Add((area, text));
     protected void ClickSlot(Rect2 area, int slot) => clicks.Add((area, () => SlotClicked?.Invoke(slot)));
+    protected void ClickInference(Rect2 area, int index) => clicks.Add((area, () => InferenceClicked?.Invoke(index)));
     protected void Text(float x, float y, float width, float height, string text, int size, Color color, HorizontalAlignment align = HorizontalAlignment.Left) =>
         items.Add(new Item(new Rect2(x, y, width, height), text, size, color, align));
 
     /// <summary>A number in its column; one with more digits than usual gets smaller letters instead of losing some.</summary>
-    protected void Number(float x, float y, float width, float height, string text, Color color, HorizontalAlignment align = HorizontalAlignment.Right)
+    protected void Number(float x, float y, float width, float height, string text, Color color, HorizontalAlignment align = HorizontalAlignment.Right, int size = 12)
     {
-        int size = 12; while (size > 8 && TextWidth(text, size) > width) size--;
+        while (size > 8 && TextWidth(text, size) > width) size--;
         Text(x, y, width, height, text, size, color, align);
     }
 
@@ -119,6 +125,12 @@ public abstract partial class BrainCanvas : Godot.Control
         Color color = second ? LightB : LightA; if (faded) color = new Color(color, .45f);
         Shape(() => Round(middle, radius, on ? 0 : 1, on ? color : new Color(Faint, .8f)));
         Text(middle.X - radius, middle.Y - radius, radius * 2, radius * 2, second ? "B" : "A", (int)MathF.Round(radius * 1.35f), on ? Main.Background : Faint, HorizontalAlignment.Center);
+    }
+
+    /// <summary>Slanted lines over a place where nothing can be. Only while drawing.</summary>
+    protected void Hatch(Rect2 area, float step, Color color)
+    {
+        for (float d = step; d < area.Size.X + area.Size.Y; d += step) DrawLine(area.Position + new Vector2(Math.Max(0, d - area.Size.Y), Math.Min(d, area.Size.Y)), area.Position + new Vector2(Math.Min(d, area.Size.X), Math.Max(0, d - area.Size.X)), color);
     }
 
     // Every circle and arc of Godot is a mesh of its own. There are a hundred of them here, so each size is painted once and then only stamped.
