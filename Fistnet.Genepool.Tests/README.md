@@ -456,3 +456,47 @@ learned biases `p` before the decision, row by row, then slot, lights and the st
 
 These checks show that the rule is carried out as described. They do not show that brains help a population or that
 organisms use the lights.
+
+## GP16 signals
+
+`--group gp16` checks the rule described in `docs/GP16.md`: inference genes, signals between organisms and the place
+an organism listens to. The checks were written by the reviewer from the contract, not from the engine's code.
+
+`Gp16Oracle.cs` works the contract out a second time: one inference and decision, what a cell hears from the board
+before anyone acts, the 616 listening places and the random stream. Its numbers are held to a separate Python program
+that rounds every operation to 32 bits; the kernel is held to the same digest of 64 drawn cases, bit for bit.
+`Gp16Audit` in that file plays whole seasons and holds every organism to the oracle: what it hears, infers, chooses,
+remembers and publishes, what a child gets, and the comparison plane. Two worlds of 60% density and 48 seasons are
+held to it, as for GP8; a world that never showed one of the counted events fails. Only `Gp8Brain.Sense` and the older
+rule for possible actions are shared with the engine.
+
+The other cases use small worlds that isolate one effect: the stream and the founders' draws, inheritance with scripted
+random numbers, neighbours and the distant cell at every distance and at the edges, a signal that is heard one season
+later, moves with its sender and ends with it, the aging turn and the age limit, a choice that only a received signal
+changes, and the recorded state. In one case four organisms compute AND over two hops: the far one changes its action
+in the third season only when both senders are on, and not when any one link is cut. Further cases compare equal seeds,
+serial with parallel cell phases, and a watched and compared world with an unobserved one.
+
+`--group gp16-legacy` holds the three older learning rules to worlds recorded at commit 9defc23, before GP16: reference
+worlds for two seeds with their snapshot hashes, production worlds serial and parallel, and the founders under every rule.
+
+`--group gp16-performance` measures whole seasons under GP16 and prints one line that starts with `GP16-PERF`, followed
+by JSON. It runs 10,000 organisms that only stand still, the same with the comparison and a watch on, and a natural
+world of seed 29 at 60%. It checks that everybody chooses in the controlled runs (nobody in the aging seasons), and
+that the observed run ends in the same world, with the same random numbers, as the unobserved one. The default suite
+runs it with few seasons, as a check of the harness and not as a measurement. For a measurement use a Release build:
+
+```powershell
+$env:GP16_PERF_WARMUP = '5'; $env:GP16_PERF_SEASONS = '60'; $env:GP16_PERF_REQUIRE = '5'
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --group gp16-performance
+```
+
+`GP16_PERF_WARMUP` (default 3) and `GP16_PERF_SEASONS` (default 10) are seasons per run; the controlled organisms
+starve in season 135, so the two together must stay below that. `GP16_PERF_REQUIRE` is the lowest accepted number of
+seasons per second of the first run; without it no timing can fail. The time is taken around
+`Board.ExecuteSingleSeason(false)` alone: no statistics refresh, no viewer, no frame, no drawing. Allocated bytes are
+those of the whole process during these calls. The three runs share one process, so the first carries most of the
+start-up cost its warm-up leaves over, and the cost of the observer is a difference between two runs.
+
+These checks show that the rule is carried out as described and that the older rules still give their old worlds.
+They do not show that signals help a population, that evolved organisms use them, or how fast the viewer is.
