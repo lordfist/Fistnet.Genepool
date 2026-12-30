@@ -21,6 +21,7 @@ public partial class VerificationRunner
         await Gp16WithoutSignalsChecks();
         viewer!.QueueFree(); await Frames(2);
         await Gp16LiveChecks();
+        await Gp16SettingsWorld();
     }
 
     private async Task Gp16Capture(string name)
@@ -622,5 +623,55 @@ public partial class VerificationRunner
         await main.StopSimulationAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Check("GP16 world closes", !main.HasSimulation, null, false);
         main.QueueFree(); await Frames(2); viewer = null;
+    }
+
+    /// <summary>
+    /// The way a person gets there: the settings window, one step, a click on a cell, another step. In this world the signals changed
+    /// a choice when it was found, with seed 29, 60 % and cell 38, 43. Production does not promise that on every machine, so what
+    /// happened there is written down as a measurement; that the views show the true numbers of the turn is checked.
+    /// </summary>
+    private async Task Gp16SettingsWorld()
+    {
+        const int x = 38, y = 43; const string rule = "GP16 distributed inference (experimental)";
+        GetTree().Root.Size = BrainWindow; Main main = GD.Load<PackedScene>("res://Scenes/Main.tscn").Instantiate<Main>(); viewer = main; AddChild(main); BrainTabs.CurrentTab = 1;
+        await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" }, "GP16 first world", 20); long run = main.DisplayedFrame!.RunId;
+        Press(main.SettingsButton); await Frames(3); SettingsDialog settings = main.Settings;
+        int choice = Enumerable.Range(0, settings.Learning.ItemCount).FirstOrDefault(index => settings.Learning.GetItemText(index) == rule, -1);
+        Check("GP16 the settings window offers the rule by its name", choice == (int)LearningPolicy.Gp16, $"expected '{rule}' at {(int)LearningPolicy.Gp16}, found it at {choice}", false);
+        settings.RandomSeed.ButtonPressed = false; settings.Density.Value = 60; settings.Learning.Select(choice); await Frames(2);
+        settings.SeedValue.GetLineEdit().Text = "29"; Press(settings.CreateButton);
+        await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" } frame && frame.RunId != run, "GP16 world from the settings", 30); await Frames(2);
+        SimulationRunOptions options = main.DisplayedFrame!.Options;
+        Check("GP16 the settings window makes a GP16 world with these numbers", options is { Mode: SimulationMode.Production, Seed: 29, InitialPopulationPercent: 60, Policy.Learning: LearningPolicy.Gp16 } && main.DisplayedFrame.Gp16 != null,
+            $"found {options.Mode}, seed {options.Seed}, {options.InitialPopulationPercent} %, {options.Policy.Learning}", false);
+
+        await BrainStep(main); main.ShowSignals(SignalMode.Influence); await Frames(3); ViewFrame before = main.DisplayedFrame; ViewCell cell = before.Cells[y * 100 + x];
+        if (!cell.OrganismId.HasValue) { measurements.Add(new { kind = "gp16_settings_world", x, y, found = "no organism in this cell on this machine" }); await Gp16End(main); return; }
+        await BrainPick(main, cell); await BrainStep(main); ViewFrame after = main.DisplayedFrame; var faults = new List<string>(); var influence = new List<string>();
+        ViewBrainTurn turn = after.Selected.Brain.LastLook; ViewGp16Turn? part = turn?.Gp16;
+        if (part != null)
+        {
+            Gp16LiveTurn(before, after, faults); Gp16LiveInfluence(before, after, influence); await Gp16Large(true); Gp16View(main.BrainTab.Canvases, turn!, faults); Gp16View(main.BrainLarge.Canvases, turn!, faults);
+        }
+        Check("GP16 a world from the settings: both brain views show the true numbers of the followed turn", part != null && faults.Count == 0, $"{(part == null ? "no watched turn; " : "")}{faults.Count} faults; {string.Join("; ", faults.Take(6))}", false);
+        Check("GP16 a world from the settings: the influence marks agree with the followed turn", part != null && influence.Count == 0, $"{influence.Count} faults; {string.Join("; ", influence.Take(6))}", false);
+        string clipped = BrainClipped(main); Check("GP16 a world from the settings: nothing of the brain views is cut off", clipped.Length == 0, clipped, false);
+        string? Action(int slot) => slot < 0 ? null : $"A{slot + 1} {turn!.Genes[slot].Name} {turn.Genes[slot].Target}";
+        measurements.Add(new
+        {
+            kind = "gp16_settings_world", x, y, organism = cell.OrganismId, season = turn?.Season, decision = turn?.Kind.ToString(), chosen = part == null ? null : Action(turn!.Slot), withoutSignals = part == null ? null : Action(part.MutedSlot),
+            turn?.Outcome, neighbours = part?.Sources.Take(ViewGp16Turn.Distant).Count(source => source.OrganismId.HasValue), distant = part?.Sources[ViewGp16Turn.Distant], part?.Received,
+            marks = after.Gp16.Influence?.GroupBy(value => value).OrderBy(group => group.Key).Select(group => $"{(ViewInfluence)group.Key} {group.Count()}")
+        });
+        await Gp16Scrolled(main.BrainLarge.Scroll, "real_larger"); await Gp16Large(false);
+        BoardView2D board = main.BoardView; board.Fit(); await Frames(3); await Gp16Capture("real_influence");
+        board.ZoomAt(5, board.CellCenter(x, y)); board.PanBy(board.Size / 2 - board.CellCenter(x, y)); await Frames(3); await Gp16Capture("real_influence_links");
+        main.ShowSignals(SignalMode.Activity); await Frames(3); await Gp16Capture("real_activity_links"); await Gp16Scrolled(main.BrainTab.Scroll, "real_tab");
+        await Gp16End(main);
+    }
+
+    private async Task Gp16End(Main main)
+    {
+        await main.StopSimulationAsync().WaitAsync(TimeSpan.FromSeconds(30)); main.QueueFree(); await Frames(2); viewer = null;
     }
 }
