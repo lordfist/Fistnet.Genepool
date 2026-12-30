@@ -73,26 +73,34 @@ public partial class BoardView2D
         if (Links.Count == 0 || shown.Selected == null || shown.Selected.X == Links[0].X && shown.Selected.Y == Links[0].Y) return;
         // The organism has moved on: a diamond stays where it decided, unlike the square around the selection.
         var origin = new Vector2(Links[0].X + .5f, Links[0].Y + .5f);
-        float radius = Math.Max(6 * hairline, .6f);
+        float radius = Math.Max(5 * hairline, LinkGap);
         var diamond = new[] { origin + new Vector2(0, -radius), origin + new Vector2(radius, 0), origin + new Vector2(0, radius), origin + new Vector2(-radius, 0), origin + new Vector2(0, -radius) };
         overlay!.DrawPolyline(diamond, LinkEdge, 4 * hairline);
         overlay.DrawPolyline(diamond, NeighbourLink, 2 * hairline);
     }
 
+    // How far from the middle of the origin the arrows end, in cells: around the diamond.
+    private const float LinkGap = .3f;
+
     private void DrawArrow(SignalLink link, float hairline)
     {
         Vector2 source = new(link.Source.X + .5f, link.Source.Y + .5f), origin = new(link.X + .5f, link.Y + .5f);
-        float distance = source.DistanceTo(origin), width = link.Width * hairline;
-        if (distance <= 0) return;
-        Vector2 direction = (origin - source) / distance, tip = origin - direction * .25f;
+        // Neighbours are one cell away: their lines must not fill it when the cells are small.
+        float distance = source.DistanceTo(origin), width = link.Distant ? link.Width * hairline : Math.Min(link.Width * hairline, .24f);
+        if (distance <= LinkGap) return;
+        Vector2 direction = (origin - source) / distance, tip = origin - direction * LinkGap;
         // On a small board the head gives way, so that a line stays visible behind it.
-        float head = Math.Min((6 + 1.5f * link.Width) * hairline, (distance - .25f) * .6f);
-        Vector2 neck = tip - direction * head, across = new Vector2(-direction.Y, direction.X) * Math.Max(head * .6f, width * .75f);
+        float head = Math.Min((6 + 1.5f * link.Width) * hairline, (distance - LinkGap) * .45f);
+        Vector2 neck = tip - direction * head, side = new(-direction.Y, direction.X), across = side * Math.Max(head * .55f, width * .9f);
         Color color = link.Distant ? DistantLink : NeighbourLink;
-        overlay!.DrawLine(source, neck, LinkEdge, width + 2 * hairline);
+        // The dark edge first, so that light arrows can be seen on bright cells.
+        float edge = Math.Min(1.5f * hairline, .1f);
+        overlay!.DrawLine(source, neck, LinkEdge, width + 2 * edge);
+        Triangle(tip + direction * edge, neck - direction * edge, across + side * 1.6f * edge, LinkEdge);
         if (link.Distant) overlay.DrawDashedLine(source, neck, color, width, 7 * hairline);
         else overlay.DrawLine(source, neck, color, width);
-        overlay.DrawPrimitive(new[] { tip, neck + across, neck - across }, new[] { color, color, color }, Array.Empty<Vector2>());
+        Triangle(tip, neck, across, color);
+        void Triangle(Vector2 top, Vector2 foot, Vector2 half, Color fill) => overlay!.DrawPrimitive(new[] { top, foot + half, foot - half }, new[] { fill, fill, fill }, Array.Empty<Vector2>());
     }
 
     /// <summary>The distant place without anybody: a ring on an empty cell, a cross at the edge for a place outside the board.</summary>

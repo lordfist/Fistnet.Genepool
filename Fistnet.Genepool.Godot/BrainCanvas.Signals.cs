@@ -105,15 +105,11 @@ public sealed partial class BrainSources : BrainCanvas
         {
             float value = source.Values[c], line = y + 14 + c * 12; bool delivered = source.Delivered(c); var bar = new Rect2(x + 17, line, width - 20, 11);
             Text(x + 2, line, 15, 11, delivered ? (c + 1).ToString() : c + 1 + "×", 9, delivered ? Main.Ink : Faint);
+            // A tile and no bar: in this width a bar would run through the digits.
             Shape(() =>
             {
-                float zero = bar.GetCenter().X;
-                if (delivered)
-                {
-                    DrawRect(bar, Cell); float end = zero + Math.Clamp(value, -1, 1) * bar.Size.X / 2;
-                    DrawRect(new Rect2(Math.Min(zero, end), line, MathF.Abs(end - zero), 11), new Color(ChannelColor.Of(value), .6f)); DrawLine(new Vector2(zero, line), new Vector2(zero, line + 11), Main.Muted, 1);
-                }
-                else DrawLine(new Vector2(bar.Position.X, line + 6), new Vector2(bar.End.X, line + 6), Faint, 1);
+                if (!delivered) { DrawLine(new Vector2(bar.Position.X, line + 6), new Vector2(bar.End.X, line + 6), Faint, 1); return; }
+                DrawRect(bar, Cell); if (value != 0) DrawRect(bar, new Color(ChannelColor.Of(value), .15f + .4f * MathF.Min(MathF.Abs(value), 1)));
             });
             Number(bar.Position.X, line, bar.Size.X - 1, 11, Signed(value), delivered ? Main.Ink : Faint, HorizontalAlignment.Right, 10);
         }

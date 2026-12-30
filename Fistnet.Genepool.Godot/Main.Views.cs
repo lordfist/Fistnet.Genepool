@@ -94,7 +94,7 @@ public partial class Main
         (int X, int Y)? position = selectedCell;
         if (DisplayedFrame?.Selected is { } selected && selected.Id == selectedId) position = (selected.X, selected.Y);
         if (position is not { } cell) return;
-        BoardView.Fit(); BoardView.ZoomAt(12, BoardView.CellCenter(cell.X, cell.Y));
+        BoardView.Fit(); BoardView.ZoomAt(SelectionZoom(cell), BoardView.CellCenter(cell.X, cell.Y));
         BoardView.PanBy(BoardView.Size / 2 - BoardView.CellCenter(cell.X, cell.Y));
     }
 

@@ -200,6 +200,10 @@ public partial class VerificationRunner
             Check($"GP16 links at distant place {reach}: sources, widths, and they end where the organism decided, not where it stands", wanted.SequenceEqual(found) && (frame.Selected.X, frame.Selected.Y) != (x, y),
                 $"expected {string.Join(" | ", wanted)}; found {string.Join(" | ", found)}; it stands at {frame.Selected.X},{frame.Selected.Y}", false);
             board.Fit(); await Frames(2); await Gp16Capture($"links_{reach}_fitted".ToLowerInvariant());
+            Press(Control<Button>("FocusButton")); await Frames(3); ViewSource far = frame.Selected.Brain.LastLook.Gp16.Sources[ViewGp16Turn.Distant]; bool inside = far.Place != ViewPlace.Outside;
+            Vector2 place = board.CellCenter(far.X, far.Y), self = board.CellCenter(frame.Selected.X, frame.Selected.Y); var visible = new Rect2(Vector2.Zero, board.Size);
+            Check($"GP16 zoom to selection shows both ends of the link to distant place {reach}", visible.HasPoint(self) && (inside ? visible.HasPoint(place) && board.Zoom is > 3 and <= 12.001f : Math.Abs(board.Zoom - 12) < .01f), $"distant place {far.X},{far.Y} at {place}, organism at {self}, view {board.Size}, zoom {board.Zoom}", false);
+            await Gp16Capture($"links_{reach}_zoomed".ToLowerInvariant()); board.Fit();
             board.ZoomAt(5, board.CellCenter(x + 2, y)); board.PanBy(board.Size / 2 - board.CellCenter(x + 2, y)); await Frames(3); await Gp16Capture($"links_{reach}_after_motion".ToLowerInvariant()); board.Fit();
         }
         foreach (var (size, window) in Gp16Windows)
@@ -626,7 +630,7 @@ public partial class VerificationRunner
     }
 
     /// <summary>
-    /// The way a person gets there: the settings window, one step, a click on a cell, another step. In this world the signals changed
+    /// The way a person gets there: the settings window, one step, a selected cell, another step. In this world the signals changed
     /// a choice when it was found, with seed 29, 60 % and cell 38, 43. Production does not promise that on every machine, so what
     /// happened there is written down as a measurement; that the views show the true numbers of the turn is checked.
     /// </summary>
@@ -635,11 +639,14 @@ public partial class VerificationRunner
         const int x = 38, y = 43; const string rule = "GP16 distributed inference (experimental)";
         GetTree().Root.Size = BrainWindow; Main main = GD.Load<PackedScene>("res://Scenes/Main.tscn").Instantiate<Main>(); viewer = main; AddChild(main); BrainTabs.CurrentTab = 1;
         await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" }, "GP16 first world", 20); long run = main.DisplayedFrame!.RunId;
-        Press(main.SettingsButton); await Frames(3); SettingsDialog settings = main.Settings;
+        // The settings are a window of their own, which a click made in the main window does not reach: the buttons' own signals.
+        main.SettingsButton.EmitSignal(Button.SignalName.Pressed); await Frames(3); SettingsDialog settings = main.Settings;
         int choice = Enumerable.Range(0, settings.Learning.ItemCount).FirstOrDefault(index => settings.Learning.GetItemText(index) == rule, -1);
         Check("GP16 the settings window offers the rule by its name", choice == (int)LearningPolicy.Gp16, $"expected '{rule}' at {(int)LearningPolicy.Gp16}, found it at {choice}", false);
         settings.RandomSeed.ButtonPressed = false; settings.Density.Value = 60; settings.Learning.Select(choice); await Frames(2);
-        settings.SeedValue.GetLineEdit().Text = "29"; Press(settings.CreateButton);
+        settings.SeedValue.GetLineEdit().Text = "29"; await Frames(2);
+        if (gpu) { await Delay(.6); using Image image = settings.GetTexture().GetImage(); Check("gp16 capture real_settings", image.SavePng(Path.Combine(Path.GetDirectoryName(output)!, "gp16_real_settings.png")) == Error.Ok, "expected a saved PNG", false); }
+        settings.CreateButton.EmitSignal(Button.SignalName.Pressed);
         await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" } frame && frame.RunId != run, "GP16 world from the settings", 30); await Frames(2);
         SimulationRunOptions options = main.DisplayedFrame!.Options;
         Check("GP16 the settings window makes a GP16 world with these numbers", options is { Mode: SimulationMode.Production, Seed: 29, InitialPopulationPercent: 60, Policy.Learning: LearningPolicy.Gp16 } && main.DisplayedFrame.Gp16 != null,
@@ -661,12 +668,17 @@ public partial class VerificationRunner
         {
             kind = "gp16_settings_world", x, y, organism = cell.OrganismId, season = turn?.Season, decision = turn?.Kind.ToString(), chosen = part == null ? null : Action(turn!.Slot), withoutSignals = part == null ? null : Action(part.MutedSlot),
             turn?.Outcome, neighbours = part?.Sources.Take(ViewGp16Turn.Distant).Count(source => source.OrganismId.HasValue), distant = part?.Sources[ViewGp16Turn.Distant], part?.Received,
-            marks = after.Gp16.Influence?.GroupBy(value => value).OrderBy(group => group.Key).Select(group => $"{(ViewInfluence)group.Key} {group.Count()}")
+            marks = after.Gp16?.Influence?.GroupBy(value => value).OrderBy(group => group.Key).Select(group => $"{(ViewInfluence)group.Key} {group.Count()}")
         });
         await Gp16Scrolled(main.BrainLarge.Scroll, "real_larger"); await Gp16Large(false);
         BoardView2D board = main.BoardView; board.Fit(); await Frames(3); await Gp16Capture("real_influence");
-        board.ZoomAt(5, board.CellCenter(x, y)); board.PanBy(board.Size / 2 - board.CellCenter(x, y)); await Frames(3); await Gp16Capture("real_influence_links");
-        main.ShowSignals(SignalMode.Activity); await Frames(3); await Gp16Capture("real_activity_links"); await Gp16Scrolled(main.BrainTab.Scroll, "real_tab");
+        // As with the button "Zoom to selection".
+        foreach (var (size, window) in Gp16Windows)
+        {
+            GetTree().Root.Size = window; await Frames(4); Press(Control<Button>("FocusButton")); await Frames(3);
+            foreach (SignalMode mode in new[] { SignalMode.Influence, SignalMode.Activity, SignalMode.Channel1, SignalMode.Off }) { main.ShowSignals(mode); await Frames(3); await Gp16Capture($"real_links_{mode}_{size}".ToLowerInvariant()); }
+        }
+        GetTree().Root.Size = BrainWindow; await Frames(4); await Gp16Scrolled(main.BrainTab.Scroll, "real_tab");
         await Gp16End(main);
     }
 
