@@ -1,4 +1,5 @@
 using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
 using Godot;
 
 namespace Fistnet.Genepool.GodotViewer;
@@ -51,6 +52,7 @@ public partial class Main
             UpdateInspector();
             MarkersToggle.TooltipText = mode == ViewMode.Full3D ? FullActionsTooltip : ActionsTooltip;
         }
+        UpdateSignals();
         UpdateViewStatus();
     }
 
@@ -105,7 +107,7 @@ public partial class Main
         for (int i = 0; i < detailButtons.Count; i++) detailButtons[i].SetPressedNoSignal(detail == i + 1);
         if (CurrentView == ViewMode.Original2D)
         {
-            ViewHint.Text = "Original 2D · wheel to zoom · right / middle drag to pan";
+            ViewHint.Text = SignalPresentation.Status(ChosenSignal, DisplayedFrame?.Gp16) ?? "Original 2D · wheel to zoom · right / middle drag to pan";
             return;
         }
         if (full)

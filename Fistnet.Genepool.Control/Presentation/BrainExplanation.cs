@@ -17,7 +17,11 @@ namespace Fistnet.Genepool.Control.Presentation
     /// <param name="Activation">The recorded new activation, or null for the same reason.</param>
     /// <param name="LightA">New activation times the weight for light A, or null for the same reason.</param>
     public sealed record BrainNeuron(int Slot, IReadOnlyList<BrainTerm> Sensors, IReadOnlyList<BrainTerm> Memory, float Bias, float Learned, float Rate,
-        float? Sum, float? Activation, float WeightA, float WeightB, float? LightA, float? LightB, bool Eligible, bool Chosen);
+        float? Sum, float? Activation, float WeightA, float WeightB, float? LightA, float? LightB, bool Eligible, bool Chosen)
+    {
+        /// <summary>What the eight new inference values N1 to N8 contributed; <see cref="Sum"/> includes them. Empty in a GP8 world.</summary>
+        public IReadOnlyList<BrainTerm> Inference { get; init; } = Array.Empty<BrainTerm>();
+    }
 
     /// <summary>Turns a recorded decision into the numbers a viewer shows. It never asks the simulation or the kernel again.</summary>
     public static class BrainExplanation
@@ -57,12 +61,18 @@ namespace Fistnet.Genepool.Control.Presentation
                 memory[j] = new BrainTerm("Slot " + (j + 1) + " before", value, Weight(Gp8Kernel.Recurrent + j), product);
                 sum = (float)(sum + product);
             }
+            BrainTerm[] inference = turn.Gp16 == null ? Array.Empty<BrainTerm>() : new BrainTerm[Gp16Explanation.Rows];
+            for (int i = 0; i < inference.Length; i++)
+            {
+                inference[i] = Gp16Explanation.Part(turn.Gp16, i, Gp16Explanation.Actions + slot, Gp16Explanation.NeuronNames[i]);
+                sum = (float)(sum + inference[i].Product);
+            }
             bool made = turn.Kind == ViewTurnKind.Decision;
             float first = Weight(Gp8Kernel.Emit), second = Weight(Gp8Kernel.Emit + 1), activation = turn.After[slot];
             return new BrainNeuron(slot, Array.AsReadOnly(sensors), Array.AsReadOnly(memory), bias, turn.Learned[slot], Weight(Gp8Kernel.Rate),
                 made ? sum : null, made ? activation : null, first, second,
                 made ? (float)(activation * first) : null, made ? (float)(activation * second) : null,
-                turn.Genes[slot].Eligible, turn.Slot == slot);
+                turn.Genes[slot].Eligible, turn.Slot == slot) { Inference = Array.AsReadOnly(inference) };
         }
 
         /// <summary>What the eight activations give together for each light; above zero it is on. Null when the brain calculated nothing.</summary>

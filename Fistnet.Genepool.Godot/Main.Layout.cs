@@ -70,6 +70,7 @@ public partial class Main
         CameraBox.ItemSelected += index => SetViewMode((ViewMode)index); views.AddChild(CameraBox);
         LayerBox = MakeOptions("LayerBox", "Combined", "Organisms", "Food"); LayerBox.Select(0); views.AddChild(LayerBox);
         LayerBox.ItemSelected += index => { var layer = index == 0 ? BoardLayer.Combined : index == 1 ? BoardLayer.Organisms : BoardLayer.Food; BoardView.Layer = layer; DepthView.Layer = layer; FullView.Layer = layer; Minimap.Layer = layer; };
+        BuildSignalControls(views);
         DetailBox = MakeOptions("DetailBox", "Detail: Normal", "Detail: Low"); DetailBox.Select(0); DetailBox.Visible = false; views.AddChild(DetailBox);
         DetailBox.ItemSelected += index => { FullView.Detail = (Full3DDetail)index; UpdateViewStatus(); };
         DetailBox.TooltipText = "Low leaves out the grass and the fine patterns of soil and tissue, for a slower graphics card. Organisms, movements and marks stay the same.";
@@ -89,9 +90,9 @@ public partial class Main
         MarkersToggle.TooltipText = ActionsTooltip;
         HistoryToggle = new CheckBox { Name = "HistoryToggle", Text = "History" }; HistoryToggle.Toggled += ChooseHistory; views.AddChild(HistoryToggle);
         HistoryToggle.TooltipText = "Recent sampled history. Hidden initially in shorter windows to give the board more space; you can show it explicitly.";
-        var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 2); legend.AddChild(MakeLabel("  Food 0 ", 12, Muted));
+        var legend = foodLegend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 2); legend.AddChild(MakeLabel("  Food 0 ", 12, Muted));
         for (int i = 0; i <= 10; i++) { var swatch = new ColorRect { Color = BoardView3D.FoodColor(i), CustomMinimumSize = new Vector2(9, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore }; foodSwatches.Add(swatch); legend.AddChild(swatch); }
-        legend.AddChild(MakeLabel(" 10", 12, Muted)); views.AddChild(legend);
+        legend.AddChild(MakeLabel(" 10", 12, Muted)); views.AddChild(legend); BuildSignalLegend(views);
         var detailBar = new HBoxContainer(); detailBar.AddThemeConstantOverride("separation", 7); root.AddChild(detailBar);
         foreach (var (level, label) in new[] { (1, "1 · World"), (2, "2 · Habitat"), (3, "3 · Organism"), (4, "4 · Inspect") })
         {

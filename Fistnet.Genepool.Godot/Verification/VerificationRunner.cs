@@ -38,12 +38,12 @@ public partial class VerificationRunner : Node
                 "r04_step1_godot_verification.json", "r04_step1_godot_headless.json", "r04_step1_godot_benchmark.json",
                 "r04_step1_godot_step4_verification.json", "r04_step1_godot_step4_headless.json", "r04_step1_godot_step4_benchmark.json",
                 "r04_step3_full3d_verification.json", "r04_step3_full3d_headless.json", "r04_step3_full3d_benchmark.json",
-                "brain_verification.json", "brain_headless.json" };
+                "brain_verification.json", "brain_headless.json", "gp16_verification.json", "gp16_headless.json" };
             if (!string.Equals(Path.GetDirectoryName(output), Path.Combine(root, "KnowledgeBase"), StringComparison.OrdinalIgnoreCase) ||
                 !allowedReports.Contains(Path.GetFileName(output), StringComparer.OrdinalIgnoreCase))
                 throw new ArgumentException("Verification output must use an approved report filename directly inside the project KnowledgeBase.");
             outputValidated = true;
-            if (mode is not ("smoke" or "benchmark" or "preview" or "step4" or "step4-benchmark" or "full3d" or "full3d-benchmark" or "brain")) throw new ArgumentException("Unknown verification mode.");
+            if (mode is not ("smoke" or "benchmark" or "preview" or "step4" or "step4-benchmark" or "full3d" or "full3d-benchmark" or "brain" or "gp16")) throw new ArgumentException("Unknown verification mode.");
             Engine.MaxFps = 60;
             gpu = DisplayServer.GetName() != "headless";
             string adapter = RenderingServer.GetVideoAdapterName();
@@ -57,6 +57,7 @@ public partial class VerificationRunner : Node
             else if (mode == "full3d-benchmark") await Full3DBenchmark();
             else if (mode == "full3d") await Full3DChecks();
             else if (mode == "brain") await BrainChecks();
+            else if (mode == "gp16") await Gp16Checks();
             else if (mode == "step4")
             {
                 await DepthPassiveChecks();

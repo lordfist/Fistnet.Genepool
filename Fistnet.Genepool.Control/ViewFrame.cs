@@ -35,5 +35,7 @@ namespace Fistnet.Genepool.Control
         // One complete season's cohort, including failed attempts and waits. The
         // runner may skip displaying seasons; a frame never joins several batches.
         public IReadOnlyList<ViewObservedAction> SeasonActions { get; init; } = Array.Empty<ViewObservedAction>();
+        /// <summary>Null unless this world has GP16 brains.</summary>
+        public ViewGp16Frame Gp16 { get; init; }
     }
 }
