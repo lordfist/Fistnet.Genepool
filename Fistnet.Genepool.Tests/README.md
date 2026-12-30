@@ -1,18 +1,19 @@
 # Gene game automated checks
 
-This project is a small executable test suite that calls the actual Dna, Control,
-Visualization and App projects. It covers specified mechanics, integration,
-selected rendering pixels and geometry, UI control boundaries, deterministic
-reference scenarios and production smoke checks. A passing run establishes these
-contracts; whether the simulation is more enjoyable to watch remains a human check.
+This project is a small executable test suite that calls the actual Dna and Control
+projects. It covers specified mechanics, integration, the frames, board geometry,
+colours and settings that the Godot viewer shows, deterministic reference scenarios
+and production smoke checks. It opens no window and draws nothing. A passing run
+establishes these contracts; whether the simulation is more enjoyable to watch
+remains a human check.
 
 ## Visual Studio 2026 and .NET 11
 
 Open the primary `D:\Posao\Fistnet.Genepool\Fistnet.Genepool.slnx` in Visual
-Studio 2026. All six projects, including the Godot viewer, remain in the solution;
+Studio 2026. It holds the simulation, the Godot viewer and these tests;
 the legacy `.sln` is retained with matching project/configuration mappings.
-The projects target `net11.0-windows7.0`; the App and Tests execute as x64
-processes. The Windows platform suffix retains the existing API targeting intent;
+The projects target `net11.0-windows7.0`; the tests execute as an x64
+process. The Windows platform suffix retains the existing API targeting intent;
 it is not a claim of supported deployment on Windows 7.
 
 The solution's `global.json` requests .NET SDK `11.0.100`, permits
@@ -22,7 +23,7 @@ SDK that satisfies this policy.
 
 Build the solution in Debug or Release. Set **Fistnet.Genepool.Tests** as the startup
 project and press **Ctrl+F5** to run the default checks. Set
-**Fistnet.Genepool.App** back as startup when you want the WinForms simulation.
+**Fistnet.Genepool.Godot** back as startup when you want the viewer.
 
 This suite uses its own named-case runner and failure exit codes. No Test Explorer
 adapter or additional test-framework NuGet package is required. Run the executable
@@ -79,7 +80,7 @@ budget. It is a cost measurement, with no machine-dependent timing pass threshol
 
 Normal suite runs print a PASS/FAIL line per case, followed by one JSON summary on
 the final stdout line. That summary contains case results, errors, timings, runtime
-version, hashes of the five loaded assemblies and any collected scenario results. Exit code **0** means all selected
+version, hashes of the three loaded assemblies (Tests, Dna and Control) and any collected scenario results. Exit code **0** means all selected
 checks passed, **1** means a check failed, and **2** means malformed selection or no cases matched.
 
 To run one bounded scenario and receive its result as JSON on stdout:
@@ -95,8 +96,8 @@ Failure is reported to stderr with exit code 1.
 ## What the scenario comparison means
 
 The `scenarios` group uses the fixed seeds **11, 29, 47 and 83**, each for **128
-seasons**. Each seed runs once without observation and once with population history
-and board rendering. It compares the complete reference-state hash, random-draw
+seasons**. Each seed runs once without observation and once observed as the viewer's
+worker does it, with a selected organism and a frame after every season. It compares the complete reference-state hash, random-draw
 count and trajectory. A further case repeats seed 11 for 128 seasons in two fresh
 processes. These repetitions are intentional checks of reset, process isolation and
 observer independence.
@@ -137,7 +138,7 @@ a pass criterion.
 The ninth-action-tick organism aging clock is retained. Part2 replaces the old
 double birth count and deferred food/birth accounting with actual committed
 transactions; tests assert those repaired outcomes. Historical Part1 results
-retain the earlier characterization. Rendering/history independence is checked
+retain the earlier characterization. Independence from observation is checked
 against the newly built model. Part3 also checks all four accepted Part2 default
 state hashes and random-draw counts, so two equally changed runs cannot hide a
 regression. The exporter deliberately omits the newly added settings only when
@@ -146,13 +147,14 @@ food/regrowth/reserve settings and nondefault cell scheduling are represented.
 
 ## R02 Part 3 viewer and performance checks
 
-The app uses one simulation worker and detached completed-season frames. The
+The viewer uses one simulation worker and detached completed-season frames. The
 `viewer-backend` group verifies observation passivity, immutable cell storage,
 settings validation, following an organism through movement and death, bounded
 traces/history, exact one/eight-season stepping, reset and worker ownership.
-The rendering/UI groups cover the passive viewer, board picking/zoom, food layers,
-representative scaling and input handling while a worker is busy. These checks
-do not replace owner review of readability or claim ecological balance.
+The `godot-board` group covers board picking, zoom and pan, food and organism
+colours and movement trails; the `godot-settings` group covers the draft behind the
+new-simulation dialog. The window itself is checked in the Godot verification scene.
+These checks do not replace owner review of readability or claim ecological balance.
 
 The `performance` group checks choice ordering and random consumption, invalid
 candidates, and equivalent full execution state under serial/bounded cell phases.
@@ -189,11 +191,15 @@ stderr, and must exit **7**. The normal suite launches this as a child and check
 the outcome; a successful negative-control check is separate from simulation
 correctness.
 
-`--render-preview <output-path>` is an explicit request to write a preview image.
-Ordinary runs write reports to the console and do not create result files,
+Runs write reports to the console and do not create result files,
 historical log archives or backup trees. Retain an output only when it serves a
 specific investigation. Build-generated `bin`/`obj` files are ordinary build
 outputs rather than test history.
+
+These went away together with the old WinForms viewer: the option `--render-preview`,
+the argument `render`/`no-render` of `--diagnostic-scenario`, the group `rendering` and
+the JSON fields `uiDiagnostics` and `rendererSeconds`. A script that uses one of them
+has to be changed.
 
 ## Source identity and baseline
 
@@ -210,7 +216,7 @@ used by each build**: current commit plus any uncommitted/new source files, proj
 and solution manifests, `global.json`, relevant build inputs and their exact file
 identities. Rebuild before claiming that an executable represents edited sources;
 record the SDK/runtime and current output identities when comparing retained
-results. The runner hashes its five loaded assemblies, but does not automatically
+results. The runner hashes its three loaded assemblies, but does not automatically
 collect source or compiler-input provenance.
 
 `StateSha256` identifies exported simulation state. It is not a hash of the source
@@ -223,26 +229,21 @@ comparisons clearly attributed to their respective versions.
 `--group diagnostics` runs the new fast observation checks. These compare complete
 reference state and random draws with diagnostics off/on, exercise the actual
 eight-season `ExecuteOneAge` path, verify exact food/movement/birth/death counters,
-and check bounded/reset session behavior. The UI case measures existing offscreen
-WinForms completion/refresh paths; it does not claim sustained interactive input
-latency. These cases are included in the default and `--all` selections. The
-original `--scenario` command and its 1..128 season range remain unchanged.
+and check bounded/reset session behavior.
+These cases are included in the default and `--all` selections. The original `--scenario` command and its 1..128 season range remain unchanged.
 
 Longer diagnostic measurements use a separate explicitly invoked command:
 
 ```powershell
-& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 11 2048 reference on 1 no-render
-& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 29 512 production off 8 render 10
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 11 2048 reference on 1
+& '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --diagnostic-scenario 29 512 production off 8 10
 ```
 
 Arguments are seed, requested seasons (1..2048), mode (`reference`/`production`),
-diagnostics (`on`/`off`), batch (`1`/`8`), rendering (`render`/`no-render`) and an
+diagnostics (`on`/`off`), batch (`1`/`8`) and an
 optional initial population percentage (0..100, default 10). Batch 8 calls the
 actual `ExecuteOneAge`; a final remainder uses single seasons. Statistics are
 therefore refreshed at each completed age, just as in that existing method.
-Rendering refreshes one 800-pixel board image after each batch. This measures
-image generation separately from engine calls; it does not create an interactive
-window or measure its painting/input responsiveness.
 
 Output is **JSON Lines**: one initial line, partial checkpoints at completed
 seasons 128/512/2048 when applicable, and one final line. Only a final line with
@@ -263,7 +264,7 @@ Normal completion, exceptions and timeout compete for one terminal writer before
 final export begins. A final export that stalls after reserving that writer relies
 on the external 120-second backstop; timeout cannot issue a contradictory final.
 
-Reports split engine-call wall time, diagnostic `engine.season` time, renderer,
+Reports split engine-call wall time, diagnostic `engine.season` time,
 validation, export preparation and total elapsed time. Enabled engine calls also
 include diagnostic census/observer/collector work; the phase total excludes the
 external observer and census but still includes instrumentation inside phases.
