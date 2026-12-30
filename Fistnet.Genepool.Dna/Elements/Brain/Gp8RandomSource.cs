@@ -11,13 +11,19 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
     public sealed class Gp8RandomSource : IRandomSource
     {
         private const ulong Step = 0x9E3779B97F4A7C15, Stream = 0x4750382D76310000; // the letters "GP8-v1"
+        private const ulong InferenceStream = 0x4750313600000000; // the letters "GP16"
         private ulong state;
 
         public long DrawCount { get; private set; }
-        public string Algorithm => "splitmix64-gp8-v1";
+        public string Algorithm { get; } = "splitmix64-gp8-v1";
         public string State => state.ToString("X16");
 
         public Gp8RandomSource(int seed) { state = Stream ^ unchecked((uint)seed); }
+
+        private Gp8RandomSource(ulong start, string algorithm) { state = start; Algorithm = algorithm; }
+
+        /// <summary>The same generator on a stream of its own, for the inference genes and offsets of GP16.</summary>
+        internal static Gp8RandomSource ForInference(int seed) => new(InferenceStream ^ unchecked((uint)seed), "splitmix64-gp16-v1");
 
         private uint NextBits()
         {

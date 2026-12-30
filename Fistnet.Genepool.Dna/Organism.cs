@@ -241,9 +241,12 @@ namespace Fistnet.Genepool.Dna
             }
         }
 
-        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd = default)
+        /// <param name="received">What GP16 inference genes hear: four local and four distant values. Empty means silence.</param>
+        /// <param name="influence">Empty, or one byte for the comparison with silence as in Board.Gp16Influence; stays unwritten without an inference.</param>
+        public ActionDecision PrepareSeason(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd = default,
+            ReadOnlySpan<float> received = default, Span<byte> influence = default)
         {
-            Brain.Gp8?.BeginSeason();
+            Brain.Gp8?.BeginSeason(); Brain.Gp16?.BeginSeason();
             if (!_isActive) return null;
             LifetimeSeasons++;
             HasChild = false;
@@ -256,13 +259,14 @@ namespace Fistnet.Genepool.Dna
             if (IsDead) return null;
             if (currentSequenceIndex >= DNA_SEQUENCE_MAXLENGTH)
             {
+                Brain.Infer(candidates, crowd, received, influence);
                 using (SimulationDiagnostics.Current?.BeginSystemEffect(this, "aging-cost"))
                     AddStackedEffect(new ChangeFoodEffect(this, FOOD_REDUCTION_PER_AGE, DNA_SEQUENCE_MAXLENGTH));
                 Age++; SequenceAge++; _reproductionsInAge = 0; currentSequenceIndex = 0;
                 return null;
             }
             currentSequenceIndex++;
-            return Brain.Choose(candidates, Common.Policy, crowd);
+            return Brain.Choose(candidates, Common.Policy, crowd, received, influence);
         }
 
         public void ResolveDecision(ActionDecision decision, Func<Organism, int, int> gather,
