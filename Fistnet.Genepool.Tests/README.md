@@ -9,9 +9,8 @@ remains a human check.
 
 ## Visual Studio 2026 and .NET 11
 
-Open the primary `D:\Posao\Fistnet.Genepool\Fistnet.Genepool.slnx` in Visual
-Studio 2026. It holds the simulation, the Godot viewer and these tests;
-the legacy `.sln` is retained with matching project/configuration mappings.
+Open `Fistnet.Genepool.slnx` in the root folder of the repository in Visual
+Studio 2026. It holds the simulation, the Godot viewer, its start program and these tests.
 The projects target `net11.0-windows7.0`; the tests execute as an x64
 process. The Windows platform suffix retains the existing API targeting intent;
 it is not a claim of supported deployment on Windows 7.
@@ -23,7 +22,7 @@ SDK that satisfies this policy.
 
 Build the solution in Debug or Release. Set **Fistnet.Genepool.Tests** as the startup
 project and press **Ctrl+F5** to run the default checks. Set
-**Fistnet.Genepool.Godot** back as startup when you want the viewer.
+**Fistnet.Genepool.Launcher** back as startup when you want the viewer.
 
 This suite uses its own named-case runner and failure exit codes. No Test Explorer
 adapter or additional test-framework NuGet package is required. Run the executable
@@ -43,11 +42,9 @@ that owns the new result.
 
 ## Running a built test executable
 
-From PowerShell, use the configuration you have just built:
+From PowerShell, in the root folder of the repository, use the configuration you have just built:
 
 ```powershell
-Set-Location -LiteralPath 'D:\Posao\Fistnet.Genepool'
-
 # Default checks, excluding the longer scenarios group.
 & '.\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe'
 $LASTEXITCODE

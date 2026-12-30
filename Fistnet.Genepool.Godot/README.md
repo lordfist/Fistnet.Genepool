@@ -28,9 +28,8 @@ Open `Fistnet.Genepool.slnx`, choose **Debug** and press **F5**. The startup pro
 Only for breakpoints in the viewer you need these steps:
 
 1. Close the Godot editor, so that it cannot overwrite its settings on exit. From the repository root, run `& .\Fistnet.Genepool.Godot\tools\Setup.ps1` in PowerShell. It writes the launch profile with local absolute paths and selects Visual Studio as Godot's C# editor. Run it again after moving the checkout.
-2. Open the primary root `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All projects target .NET 11; `global.json` requests SDK `11.0.100` with `latestPatch` roll-forward and prerelease SDKs disabled. The legacy `.sln` remains available with matching project/configuration mappings.
+2. Open `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All projects target .NET 11; `global.json` requests SDK `11.0.100` with `latestPatch` roll-forward and prerelease SDKs disabled.
 3. Set **Fistnet.Genepool.Godot** as the startup project and select the **Genepool (Godot)** executable launch profile. Build, then press **F5**.
-4. For the original viewer, select **Fistnet.Genepool.App** as the startup project.
 
 Setup enables native debugging as required by the [Godot C# Visual Studio instructions](https://docs.godotengine.org/en/4.8/tutorials/scripting/c_sharp/c_sharp_basics.html#visual-studio-windows-only). The generated `Properties/launchSettings.json` is local configuration. Godot's external-editor setting uses its built-in Visual Studio integration; no custom editor path or global IDE preference is changed.
 
