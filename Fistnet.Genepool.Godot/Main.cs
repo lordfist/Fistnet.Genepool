@@ -82,6 +82,7 @@ public partial class Main : Godot.Control
             ShowFrameInCurrentView(frame);
             Minimap.SetFrame(frame);
             ShowSelectionInViews();
+            UpdateSignals();
         }
         if (newRun) { BoardView.Fit(); DepthView.Fit(); FullView.Fit(); }
         if (pendingCommand != 0 && frame.AcknowledgedCommand >= pendingCommand)

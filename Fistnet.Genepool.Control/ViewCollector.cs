@@ -27,13 +27,16 @@ namespace Fistnet.Genepool.Control
         {
             Board.SeasonActorCompleted += ActorCompleted;
             Board.BirthCompleted += Born;
+            Board.SeasonCompleted += SeasonEnded;
         }
         public void Dispose()
         {
             Board.SeasonActorCompleted -= ActorCompleted;
             Board.BirthCompleted -= Born;
+            Board.SeasonCompleted -= SeasonEnded;
             brain.Dispose();
         }
+        private void SeasonEnded(int season, int population) => brain.SeasonEnded();
         internal void Reset()
         {
             Array.Clear(actions); trace.Clear(); history.Clear(); markers.Clear(); seasonActions.Clear();
@@ -144,6 +147,7 @@ namespace Fistnet.Genepool.Control
             var cells = new ViewCell[Board.BOARD_SIZE * Board.BOARD_SIZE];
             var patterns = new Dictionary<int, (string Key, int Count)>();
             var genes = new long[8];
+            float[] published = Board.RunOptions.Policy.Learning == LearningPolicy.Gp16 ? new float[cells.Length * 4] : null;
             int population = 0;
             long localFood = 0, storedFood = 0;
             for (int y = 0; y < Board.BOARD_SIZE; y++)
@@ -161,6 +165,7 @@ namespace Fistnet.Genepool.Control
                         if (!patterns.TryGetValue(code, out var pattern)) pattern = (PatternKey(code), 0);
                         key = pattern.Key; patterns[code] = (key, pattern.Count + 1);
                         foreach (var gene in actor.DnaSequence) genes[(byte)gene.DnaType]++;
+                        if (published != null) actor.Brain.Gp16?.Published.CopyTo(published.AsSpan((y * Board.BOARD_SIZE + x) * 4, 4));
                         if (actor.Id == selectedId) selected = OrganismView(actor, x, y, true, square.FoodRemaining, Board.Season);
                     }
                     cells[y * Board.BOARD_SIZE + x] = new ViewCell(x, y, square.FoodRemaining, actor?.Id, color, key);
@@ -188,7 +193,10 @@ namespace Fistnet.Genepool.Control
                 // Capture only at a completed boundary. Selection/status captures
                 // retain the batch, while each frame owns a fresh immutable copy.
                 SeasonActions = observedSeason == Board.Season
-                    ? Array.AsReadOnly(seasonActions.ToArray()) : Array.Empty<ViewObservedAction>()
+                    ? Array.AsReadOnly(seasonActions.ToArray()) : Array.Empty<ViewObservedAction>(),
+                // A comparison of any other season is never shown.
+                Gp16 = published == null ? null : new ViewGp16Frame(Board.Season, Array.AsReadOnly(published),
+                    Board.Gp16ComparedSeason == Board.Season && Board.Gp16Influence.Length == cells.Length ? Array.AsReadOnly(Board.Gp16Influence.ToArray()) : null)
             };
         }
     }
