@@ -46,7 +46,8 @@ internal static class Gp16PerformanceTests
         double SeasonsPerSecond, double MeasuredSeconds, double MedianMilliseconds, double P95Milliseconds,
         int InitialPopulation, int FirstPopulation, int LastPopulation, int MinimumPopulation, int MaximumPopulation,
         double AllocatedBytesPerSeason, int Gen0Collections, int Gen1Collections, int Gen2Collections,
-        int? AgingSeasons, ObserverResult ObserverResult, double[] SeasonMilliseconds);
+        int? AgingSeasons, long Chosen, int SeasonsAllChose, int SeasonsNobodyChose, string EndState,
+        ObserverResult ObserverResult, double[] SeasonMilliseconds);
 
     // DistinctComparedSeasons shows that the comparison was renewed each season and not left over from an earlier one.
     private sealed record ObserverResult(int ComparedSeasons, int DistinctComparedSeasons, int LastComparedCells,
@@ -81,6 +82,11 @@ internal static class Gp16PerformanceTests
             runtime = RuntimeInformation.FrameworkDescription,
             requiredSeasonsPerSecond = required,
             requireText,
+            timingScope = "Stopwatch around each measured Board.ExecuteSingleSeason(addStatistics: false) call and nothing else",
+            statistics = "off: the full statistics refresh (addStatistics) is not run in any season of the three runs",
+            allocationScope = "GC.GetTotalAllocatedBytes(false) after minus before each measured ExecuteSingleSeason call, whole process and all its threads, added over the measured seasons and divided by their number; warm-up, setup and the counting between seasons are outside",
+            choiceScope = "after each measured season, outside the timing, the organisms with a committed action (LastAction) are counted; endState is a SHA-256 over food, organisms, GP8 and GP16 numbers and the three random streams after the last measured season",
+            observedEqualsUnobserved = controlled.EndState != null && controlled.EndState == observed.EndState,
             observerMedianMilliseconds = Math.Round(observed.MedianMilliseconds - controlled.MedianMilliseconds, 3),
             observerAllocatedBytesPerSeason = Math.Round(observed.AllocatedBytesPerSeason - controlled.AllocatedBytesPerSeason),
             controlled,
@@ -95,6 +101,15 @@ internal static class Gp16PerformanceTests
             Check.True(run.MinimumPopulation == FullBoard && run.MaximumPopulation == FullBoard,
                 $"The {run.Name} run lost its fixed workload: population {run.MinimumPopulation} to {run.MaximumPopulation}, expected {FullBoard}. "
                 + "Its organisms starve in season 135; warm-up plus measured seasons must stay below that.");
+        if (controlled.Gp16Active)
+        {
+            // The fixed workload really decides: everybody chooses, except in the aging seasons, where nobody may.
+            foreach (RunResult run in new[] { controlled, observed })
+                Check.True(run.SeasonsNobodyChose == run.AgingSeasons && run.SeasonsAllChose == run.MeasuredSeasons - run.AgingSeasons,
+                    $"The {run.Name} run: all chose in {run.SeasonsAllChose} seasons and nobody in {run.SeasonsNobodyChose}, of {run.MeasuredSeasons} with {run.AgingSeasons} aging seasons");
+            Check.Equal(controlled.EndState, observed.EndState, "The observed run ended in another world or with other random numbers than the unobserved one");
+            Check.True(natural.Chosen > 0, "Nobody chose in the natural run");
+        }
         if (required == null) return;
         Check.True(controlled.Gp16Active, "GP16_PERF_REQUIRE is set, but the organisms have no GP16 brain");
         Check.True(controlled.SeasonsPerSecond >= required,
@@ -132,7 +147,8 @@ internal static class Gp16PerformanceTests
         var comparedSeasons = new HashSet<int>(seasons);
         var ticks = new long[seasons]; var population = new int[seasons];
         int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
-        long allocated = 0;
+        long allocated = 0, chosen = 0;
+        int allChose = 0, nobodyChose = 0;
         for (int season = 0; season < seasons; season++)
         {
             long before = GC.GetTotalAllocatedBytes(false), started = Stopwatch.GetTimestamp();
@@ -140,6 +156,10 @@ internal static class Gp16PerformanceTests
             ticks[season] = Stopwatch.GetTimestamp() - started;
             allocated += GC.GetTotalAllocatedBytes(false) - before;
             population[season] = Board.BoardOrganismCount;
+            int acted = 0;
+            foreach (BoardSquare square in Board.BoardElement) if (square.Occupant?.LastAction != null) acted++;
+            chosen += acted;
+            if (acted == 0) nobodyChose++; else if (acted == population[season] && acted == initialPopulation) allChose++;
             if (Board.Gp16ComparedSeason != -1) { compared++; comparedSeasons.Add(Board.Gp16ComparedSeason); }
         }
         gen0 = GC.CollectionCount(0) - gen0; gen1 = GC.CollectionCount(1) - gen1; gen2 = GC.CollectionCount(2) - gen2;
@@ -162,7 +182,7 @@ internal static class Gp16PerformanceTests
             seasons / seconds, Math.Round(seconds, 4), Math.Round(median, 3), Math.Round(p95, 3),
             initialPopulation, population[0], population[^1], population.Min(), population.Max(),
             Math.Round(allocated / (double)seasons), gen0, gen1, gen2,
-            full ? (warmup + seasons) / cycle - warmup / cycle : null, observer,
+            full ? (warmup + seasons) / cycle - warmup / cycle : null, chosen, allChose, nobodyChose, active ? Gp16Tests.Describe() : null, observer,
             milliseconds.Select(value => Math.Round(value, 3)).ToArray());
     }
 
