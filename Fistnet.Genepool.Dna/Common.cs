@@ -51,6 +51,8 @@ namespace Fistnet.Genepool.Dna
         public static long OrganismIdentityCounter => System.Threading.Interlocked.Read(ref organismIdentity);
         /// <summary>Random numbers for GP8 rows only; null while another learning rule is active.</summary>
         public static IRandomSource NeuralRandom { get; private set; }
+        /// <summary>Random numbers for GP16 inference genes and offsets only; null while another learning rule is active.</summary>
+        public static IRandomSource InferenceRandom { get; private set; }
         public static void ConfigurePolicy(SimulationPolicy policy, int seed = 0)
         {
             policy = policy ?? new SimulationPolicy();

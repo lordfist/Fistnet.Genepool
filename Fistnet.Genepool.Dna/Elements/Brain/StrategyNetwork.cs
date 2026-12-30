@@ -20,6 +20,8 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
 
         /// <summary>The GP8 brain that chooses instead of the scores below; null under the other learning rules.</summary>
         public Gp8Brain Gp8 => gp8;
+        /// <summary>The inference genes that join the GP8 brain under GP16; null under the other learning rules.</summary>
+        public Gp16Brain Gp16 => null;
 
         // Read diagnostics at quiescent boundaries. No caller receives mutable history.
         public int LearningContextCount => mesh.Count;

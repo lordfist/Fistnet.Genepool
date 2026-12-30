@@ -3,8 +3,9 @@ using Fistnet.Genepool.Dna.Elements;
 
 namespace Fistnet.Genepool.Dna
 {
-    // Gp8 gives every organism a small brain; it must be chosen before the organisms are created.
-    public enum LearningPolicy { RepairedLegacy, BoundedExploratory, Gp8 }
+    // Gp8 gives every organism a small brain, Gp16 the same brain and eight inference genes that
+    // send and hear signals. Both must be chosen before the organisms are created.
+    public enum LearningPolicy { RepairedLegacy, BoundedExploratory, Gp8, Gp16 }
     public enum HealthPolicy { LegacyOverweight, Capped }
     public enum AttackPolicy { DamageOnly, ReserveTransfer }
 
