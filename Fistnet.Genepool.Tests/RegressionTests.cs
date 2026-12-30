@@ -1,9 +1,8 @@
-using System.Drawing;
 using System.Reflection;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
 using Fistnet.Genepool.Control.Gameboard;
-using Fistnet.Genepool.Visualization;
+using Fistnet.Genepool.Control.Presentation;
 
 namespace Fistnet.Genepool.Tests;
 
@@ -54,9 +53,8 @@ internal static class RegressionTests
         });
         yield return new("origin pixel selects origin cell", "regression", () =>
         {
-            Check.EmptyCells();
-            using var renderer = new GameboardBitmap(600);
-            Check.True(ReferenceEquals(Board.BoardElement[0, 0], renderer.GetSquareFromLocation(Point.Empty)), "origin mapping wrong");
+            var projection = new BoardProjection(628, 628, Board.BOARD_SIZE, Board.BOARD_SIZE);
+            Check.Equal(((int X, int Y)?)(0, 0), projection.CellAt(projection.Left, projection.Top), "origin mapping wrong");
         });
         yield return new("maximum food increase saturates without byte overflow", "regression", () =>
         {

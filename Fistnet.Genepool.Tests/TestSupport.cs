@@ -2,7 +2,6 @@ using System.Reflection;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
 using Fistnet.Genepool.Dna.Elements.Brain;
-using Fistnet.Genepool.Control.Gameboard;
 
 namespace Fistnet.Genepool.Tests;
 
@@ -26,12 +25,6 @@ internal static class Check
         instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).SetValue(instance, value);
     public static void Invoke(object instance, string name, params object[] args) => instance.GetType()
         .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(instance, args);
-    public static void EmptyCells()
-    {
-        for (int x = 0; x < Board.BOARD_SIZE; x++)
-            for (int y = 0; y < Board.BOARD_SIZE; y++)
-                Board.BoardElement[x, y] = new BoardSquare(x, y, null);
-    }
 }
 
 internal sealed class ScriptedRandomSource : IRandomSource

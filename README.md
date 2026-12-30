@@ -42,32 +42,18 @@ In Full 3D every organism is a flat, branching mat with eight small organs, one 
 | --- | --- |
 | ![A few organisms of different colours on grass](docs/images/close.jpg) | ![A board filled by one red population with a few others in between](docs/images/crowded.jpg) |
 
-There is also the original Windows Forms viewer. It needs no Godot.
-
 ## Getting started
 
-You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Run the commands in PowerShell from the folder of this repository.
-
-**Quick look, Windows Forms viewer:**
-
-```powershell
-dotnet run --project Fistnet.Genepool.App
-```
+You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Run the commands in a terminal, from the folder of this repository.
 
 **Main viewer, Godot:**
 
 1. Download [Godot 4.8 .NET for Windows x64](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip).
 2. Unpack it so that `Godot_v4.8-stable_mono_win64.exe` and the folder `GodotSharp` are directly in `.tools\godot\4.8`.
-3. Set up, build and start:
+3. Build: `dotnet build Fistnet.Genepool.slnx`
+4. Double click `Genepool.exe` in the folder of this repository. The build puts it there.
 
-```powershell
-New-Item .tools\godot\4.8\._sc_ -ItemType File -Force   # keeps Godot's settings in this folder
-.\Fistnet.Genepool.Godot\tools\Setup.ps1
-dotnet build Fistnet.Genepool.slnx
-.\Fistnet.Genepool.Godot\tools\Launch.ps1
-```
-
-If PowerShell refuses to run the two scripts, allow them for this window only with `Set-ExecutionPolicy -Scope Process RemoteSigned`. The note about missing editor settings only matters if you want to edit the scenes in Godot.
+To start it from the desktop, make a shortcut to `Genepool.exe`. A copy in another folder does not work.
 
 You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer guide](Fistnet.Genepool.Godot/README.md) explains that, all controls and the views in detail.
 
@@ -75,10 +61,10 @@ You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer gui
 
 | Project | Content |
 | --- | --- |
+| `Fistnet.Genepool.Launcher` | `Genepool.exe`, which starts the main viewer |
 | `Fistnet.Genepool.Dna` | Organisms, DNA, actions and learning |
 | `Fistnet.Genepool.Control` | The board, the seasons and the simulation worker |
 | `Fistnet.Genepool.Godot` | The main viewer |
-| `Fistnet.Genepool.App`, `Fistnet.Genepool.Visualization` | The Windows Forms viewer and its drawing |
 | `Fistnet.Genepool.Tests` | Tests, comparison runs and measurements |
 
 ## Tests

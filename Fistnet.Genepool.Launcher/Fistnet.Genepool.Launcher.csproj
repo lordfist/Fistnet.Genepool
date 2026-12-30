@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows7.0</TargetFramework>
+    <RootNamespace>Fistnet.Genepool.Launcher</RootNamespace>
+    <AssemblyName>Genepool</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootAppHost>$(MSBuildProjectDirectory)\..\Genepool.exe</RootAppHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Build order only: the viewer is built first, also when Visual Studio starts just this project. -->
+    <ProjectReference Include="..\Fistnet.Genepool.Godot\Fistnet.Genepool.Godot.csproj" ReferenceOutputAssembly="false" Private="false">
+      <SetConfiguration Condition="'$(Configuration)' == 'Release'">Configuration=ExportRelease</SetConfiguration>
+      <SetPlatform>Platform=AnyCPU</SetPlatform>
+    </ProjectReference>
+  </ItemGroup>
+
+  <!-- Genepool.exe in the root folder is a second app host. It holds the relative path to Genepool.dll in the bin folder. -->
+  <Target Name="CreateRootAppHost"
+          DependsOnTargets="_GetAppHostPaths"
+          Inputs="$(TargetPath);$(AppHostSourcePath);$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)apphost_root.exe">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(IntermediateOutputPath)apphost_root.exe"
+                   AppBinaryName="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)\..\', '$(TargetPath)'))"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="true" />
+  </Target>
+
+  <Target Name="CopyRootAppHost" AfterTargets="Build" DependsOnTargets="CreateRootAppHost">
+    <Copy SourceFiles="$(IntermediateOutputPath)apphost_root.exe" DestinationFiles="$(RootAppHost)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="DeleteRootAppHost" AfterTargets="Clean">
+    <Delete Files="$(RootAppHost);$(IntermediateOutputPath)apphost_root.exe" />
+  </Target>
+</Project>

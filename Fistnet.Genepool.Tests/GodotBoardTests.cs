@@ -10,6 +10,7 @@ internal static class GodotBoardTests
         yield return new("Godot board: food palette preserves the existing clamped scale", "godot-board", FoodPalette);
         yield return new("Godot board: black organisms remain visible and pattern dimming is selective", "godot-board", OrganismPalette);
         yield return new("Godot board: viewport projection handles rectangular boards and exclusive borders", "godot-board", PickingBorders);
+        yield return new("Godot board: picking covers boundaries, corners and outside pixels at several sizes", "godot-board", PickingSizes);
         yield return new("Godot board: zoomed and panned picking rejects clipped cells", "godot-board", PickingAfterNavigation);
         yield return new("Godot board: camera pan stays bounded and Fit removes it", "godot-board", PanBounds);
         yield return new("Godot board: native instance layout keeps independent positions and colors", "godot-board", InstanceLayout);
@@ -19,15 +20,11 @@ internal static class GodotBoardTests
 
     private static void FoodPalette()
     {
-        Check.Equal(unchecked((int)0xff111c25), BoardPresentation.FoodArgb(0));
-        Check.Equal(unchecked((int)0xff2e4c42), BoardPresentation.FoodArgb(3));
-        Check.Equal(unchecked((int)0xff426c56), BoardPresentation.FoodArgb(5));
-        Check.Equal(unchecked((int)0xff74bc88), BoardPresentation.FoodArgb(10));
+        int[] scale = { 0x111c25, 0x1a2c2e, 0x243c38, 0x2e4c42, 0x385c4c, 0x426c56, 0x4c7c60, 0x568c6a, 0x609c74, 0x6aac7e, 0x74bc88 };
+        for (int food = 0; food < scale.Length; food++)
+            Check.Equal(unchecked((int)0xff000000) | scale[food], BoardPresentation.FoodArgb(food), "Color of food " + food + " changed");
         Check.Equal(BoardPresentation.FoodArgb(0), BoardPresentation.FoodArgb(-20));
         Check.Equal(BoardPresentation.FoodArgb(10), BoardPresentation.FoodArgb(20));
-        for (int food = 0; food <= 10; food++)
-            Check.Equal(Fistnet.Genepool.Visualization.BoardView.FoodColor(food).ToArgb(),
-                BoardPresentation.FoodArgb(food), "Godot food scale diverged from the established viewer");
     }
 
     private static void OrganismPalette()
@@ -55,6 +52,21 @@ internal static class GodotBoardTests
         var center = rectangle.CellCenter(10, 5);
         Near(101.15f, center.X); Near(92.65f, center.Y);
         Check.Equal(((int X, int Y)?)(10, 5), rectangle.CellAt(center.X, center.Y));
+    }
+
+    private static void PickingSizes()
+    {
+        foreach (int size in new[] { 100, 600, 637 })
+        {
+            // The board keeps 14 pixels free on each side; points lie a little inside their pixel.
+            var projection = new BoardProjection(size + 28, size + 28, 100, 100);
+            (int X, int Y)? At(int x, int y) => projection.CellAt(14.25f + x, 14.25f + y);
+            foreach (int x in new[] { 0, 1, size / 2 - 1, size / 2, size - 1 })
+                foreach (int y in new[] { 0, 1, size / 2, size - 1 })
+                    Check.Equal((x * 100 / size, y * 100 / size), At(x, y), $"Wrong cell at pixel ({x},{y}) of {size}");
+            foreach (var (x, y) in new[] { (-1, 0), (0, -1), (size, 0), (0, size) })
+                Check.True(At(x, y) == null, "Outside pixel accepted");
+        }
     }
 
     private static void PickingAfterNavigation()

@@ -2,24 +2,15 @@
 # This .gitignore file was automatically created by Microsoft(R) Visual Studio.
 ################################################################################
 
-/.vs/Fistnet.Genepool
-/Fistnet.Genepool.App/.vs
-/Fistnet.Genepool.App/bin/Debug
-/Fistnet.Genepool.App/obj/x86/Debug
-/Fistnet.Genepool.Control/bin/Debug
-/Fistnet.Genepool.Control/.vs
-/Fistnet.Genepool.Control/obj/Debug
-/Fistnet.Genepool.Dna/.vs
-/Fistnet.Genepool.Dna/bin/Debug
-/Fistnet.Genepool.Dna/obj/Debug
-/Fistnet.Genepool.Visualization/.vs
-/Fistnet.Genepool.Visualization/bin/Debug
-/Fistnet.Genepool.Visualization/obj/Debug
+# Build output of every project.
+bin/
+obj/
 /Libraries
 *.suo
-obj
-net9.0-windows7.0
 ProjectEvaluation
+
+# The program that starts the viewer; every build writes it.
+/Genepool.exe
 
 # Local Godot editor, package caches and generated engine data.
 /.tools/
@@ -31,4 +22,3 @@ ProjectEvaluation
 .SeedAnalyzer/
 KnowledgeBase/
 AGENTS.md
-net11.0-windows7.0
