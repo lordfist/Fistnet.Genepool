@@ -49,7 +49,7 @@ namespace Fistnet.Genepool.Dna
         public static SimulationPolicy Policy { get; private set; } = new SimulationPolicy();
         private static long organismIdentity;
         public static long OrganismIdentityCounter => System.Threading.Interlocked.Read(ref organismIdentity);
-        /// <summary>Random numbers for GP8 rows only; null while another learning rule is active.</summary>
+        /// <summary>Random numbers for GP8 rows only, also under GP16; null under the learning rules without a brain.</summary>
         public static IRandomSource NeuralRandom { get; private set; }
         /// <summary>Random numbers for GP16 inference genes and offsets only; null while another learning rule is active.</summary>
         public static IRandomSource InferenceRandom { get; private set; }
@@ -58,7 +58,8 @@ namespace Fistnet.Genepool.Dna
             policy = policy ?? new SimulationPolicy();
             policy.Validate();
             Policy = policy;
-            NeuralRandom = policy.Learning == LearningPolicy.Gp8 ? new Elements.Brain.Gp8RandomSource(seed) : null;
+            NeuralRandom = policy.Learning is LearningPolicy.Gp8 or LearningPolicy.Gp16 ? new Elements.Brain.Gp8RandomSource(seed) : null;
+            InferenceRandom = policy.Learning == LearningPolicy.Gp16 ? Elements.Brain.Gp8RandomSource.ForInference(seed) : null;
             organismIdentity = 0;
         }
         internal static long NextOrganismId() => System.Threading.Interlocked.Increment(ref organismIdentity);

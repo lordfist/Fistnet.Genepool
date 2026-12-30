@@ -28,12 +28,13 @@ namespace Fistnet.Genepool.Control.Gameboard
         /// <summary>Asks for the comparison with silence for every GP16 organism. Changed only between seasons.</summary>
         internal static bool CompareGp16 { get; set; }
         /// <summary>The completed season that <see cref="Gp16Influence"/> belongs to, or -1 without one.</summary>
-        internal static int Gp16ComparedSeason => -1;
+        internal static int Gp16ComparedSeason { get; private set; } = -1;
         /// <summary>
         /// One byte per cell where an organism began the season, y * width + x: 0 nobody or no inference,
-        /// 1 no choice, 2 the same choice without the received signals, 3 another one.
+        /// 1 no choice, 2 the same choice without the received signals, 3 another one. Empty without a compared season.
         /// </summary>
-        internal static ReadOnlySpan<byte> Gp16Influence => default;
+        internal static ReadOnlySpan<byte> Gp16Influence => Gp16ComparedSeason < 0 ? default : influence;
+        private static readonly byte[] influence = new byte[BOARD_SIZE * BOARD_SIZE];
 
         #endregion Properties.
 
@@ -85,6 +86,7 @@ namespace Fistnet.Genepool.Control.Gameboard
             Common.ConfigurePolicy(options.Policy, options.Seed);
             isInitialized = false;
             Season = 0;
+            Gp16ComparedSeason = -1;
             RuleManager.Reset();
             ResetStatistics();
             BoardElement = new BoardSquare[BOARD_SIZE, BOARD_SIZE];
@@ -181,9 +183,10 @@ namespace Fistnet.Genepool.Control.Gameboard
         private static readonly Dictionary<Organism, BoardSquare> locations = new Dictionary<Organism, BoardSquare>(BOARD_SIZE * BOARD_SIZE);
         private static readonly HashSet<Organism> present = new HashSet<Organism>(BOARD_SIZE * BOARD_SIZE);
         private static readonly FrozenSeason frozen = new FrozenSeason();
+        private static readonly SignalPlane signals = new SignalPlane();
 
         private static void ClearSeasonLists()
-        { cohort.Clear(); locations.Clear(); present.Clear(); frozen.Clear(); }
+        { cohort.Clear(); locations.Clear(); present.Clear(); frozen.Clear(); signals.Clear(); }
 
         private static void ExecuteCellPhase()
         {
@@ -229,6 +232,9 @@ namespace Fistnet.Genepool.Control.Gameboard
             }
             bool seasonDone = false;
             ClearSeasonLists(); // an earlier season may have ended with an exception
+            bool compare = CompareGp16 && RunOptions.Policy.Learning == LearningPolicy.Gp16;
+            Gp16ComparedSeason = -1; // until this season is complete
+            if (compare) Array.Clear(influence);
             Func<Organism, int, int> gather = Gather;
             Func<Organism, Organism, bool> birth = Birth;
 
@@ -259,10 +265,12 @@ namespace Fistnet.Genepool.Control.Gameboard
                                 cohort.Add(actor);
                                 locations.Add(actor.Organism, square);
                                 actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(square, frozen);
+                                signals.Take(square);
                             }
                         foreach (SeasonActor actor in cohort)
                         {
-                            actor.Decision = actor.Organism.PrepareSeason(actor.Candidates, ExecuteOrganismSequenceRule.Crowd(actor.Origin));
+                            actor.Decision = ExecuteOrganismSequenceRule.Prepare(actor.Origin, actor.Candidates, signals,
+                                compare ? influence.AsSpan(actor.Origin.Position.Y * BOARD_SIZE + actor.Origin.Position.X, 1) : default);
                             actor.Organism.Deactivate();
                             actor.Candidates = null;
                         }
@@ -308,11 +316,16 @@ namespace Fistnet.Genepool.Control.Gameboard
                     actor.Origin.Position.X, actor.Origin.Position.Y);
             }
             // Everyone shows the new signals at the same moment, wherever it stands now.
-            foreach (SeasonActor actor in cohort) actor.Organism.Brain.Gp8?.Publish(present.Contains(actor.Organism));
+            foreach (SeasonActor actor in cohort)
+            {
+                bool survived = present.Contains(actor.Organism);
+                actor.Organism.Brain.Gp8?.Publish(survived); actor.Organism.Brain.Gp16?.Publish(survived);
+            }
             ClearSeasonLists();
             diagnostics?.Timing("phase.evaluation", Stopwatch.GetTimestamp() - evaluationStarted);
 
             Board.Season++;
+            if (compare) Gp16ComparedSeason = Season;
             // Read final occupancy after movement completes, never midway through that pass.
             long statisticsStarted = diagnostics != null ? Stopwatch.GetTimestamp() : 0;
             if (addStatistics) RefreshStatistics();

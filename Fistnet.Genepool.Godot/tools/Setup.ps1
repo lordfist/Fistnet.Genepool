@@ -1,3 +1,5 @@
+# Optional: writes the Visual Studio launch profile for breakpoints in the viewer.
+# Building and starting do not need it; Genepool.exe in the repository root starts the viewer.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
@@ -74,7 +76,7 @@ if ([IO.File]::Exists($settingsPath)) {
     Write-IfChanged $settingsPath $settings
     Write-Output 'Portable Godot C# external editor: Visual Studio.'
 } else {
-    Write-Output 'Portable editor settings do not exist yet. Close Godot and rerun Setup after its first editor launch.'
+    Write-Output 'Portable editor settings do not exist yet. Run Genepool.exe --editor once, close the editor and run Setup again.'
 }
 
-Write-Output 'Local Visual Studio profile ready. Select Debug, the Godot startup project, and Genepool (Godot).'
+Write-Output 'Visual Studio profile for breakpoints ready. Select Debug, the startup project Fistnet.Genepool.Godot and the profile Genepool (Godot).'

@@ -90,6 +90,39 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             return slot;
         }
 
+        /// <summary>
+        /// The same decision with the inference genes of GP16 beside it. They work on every turn, also when
+        /// <paramref name="mayAct"/> is false or no action is possible; then the result is -1 and this brain keeps its activations.
+        /// </summary>
+        /// <param name="influence">Empty, or one byte that receives the comparison with silence as in Board.Gp16Influence.</param>
+        internal int Decide(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd, Gp16Brain inference, ReadOnlySpan<float> received,
+            bool mayAct, Gp16Decided decided, Span<byte> influence)
+        {
+            Span<float> sensors = stackalloc float[Gp8Kernel.Inputs], next = stackalloc float[Gp8Kernel.Slots];
+            Span<float> nextInference = stackalloc float[Gp16Kernel.Rows], sent = stackalloc float[Gp16Kernel.Channels];
+            Span<float> silence = stackalloc float[Gp16Kernel.Received];
+            silence.Clear();
+            scoped ReadOnlySpan<float> heard = received.IsEmpty ? silence : received; // empty: a direct caller without a board
+            Sense(candidates, crowd, sensors);
+            int slot = Gp16Kernel.Decide(weights, sensors, activations, learned, inference.Weights, inference.Activations, heard, mayAct,
+                next, nextInference, sent, out int shown);
+            int muted = -1;
+            if (slot >= 0 && (decided != null || !influence.IsEmpty))
+            {
+                // Only the received signals differ; all results but the choice are thrown away.
+                Span<float> unused = stackalloc float[Gp8Kernel.Slots], unusedInference = stackalloc float[Gp16Kernel.Rows], unsent = stackalloc float[Gp16Kernel.Channels];
+                muted = Gp16Kernel.Decide(weights, sensors, activations, learned, inference.Weights, inference.Activations, silence, mayAct,
+                    unused, unusedInference, unsent, out _);
+            }
+            if (!influence.IsEmpty) influence[0] = (byte)(slot < 0 ? 1 : slot == muted ? 2 : 3);
+            decided?.Invoke(candidates, weights, sensors, activations, learned, inference.Weights, inference.Activations, heard, mayAct,
+                next, nextInference, sent, slot, shown, muted);
+            next.CopyTo(activations);
+            nextSignals = (byte)shown;
+            inference.Commit(nextInference, sent);
+            return slot;
+        }
+
         /// <summary>What the eight rows see, from the frozen snapshots of the season. Also used by the checks.</summary>
         public static void Sense(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd, Span<float> sensors)
         {

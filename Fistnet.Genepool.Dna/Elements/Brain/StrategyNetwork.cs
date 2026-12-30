@@ -17,11 +17,12 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         private long pendingVersion;
         private SimulationPolicy policy;
         private readonly Gp8Brain gp8;
+        private readonly Gp16Brain gp16;
 
         /// <summary>The GP8 brain that chooses instead of the scores below; null under the other learning rules.</summary>
         public Gp8Brain Gp8 => gp8;
         /// <summary>The inference genes that join the GP8 brain under GP16; null under the other learning rules.</summary>
-        public Gp16Brain Gp16 => null;
+        public Gp16Brain Gp16 => gp16;
 
         // Read diagnostics at quiescent boundaries. No caller receives mutable history.
         public int LearningContextCount => mesh.Count;
@@ -34,10 +35,11 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         {
             me = organism ?? throw new ArgumentNullException(nameof(organism));
             SynchronizeGenes();
-            if (Common.Policy.Learning != LearningPolicy.Gp8) return;
+            if (Common.Policy.Learning is not (LearningPolicy.Gp8 or LearningPolicy.Gp16)) return;
             // A parent's rows must belong to its present genes before they are copied.
             if (sources != null) foreach (Organism parent in sources.Distinct()) parent?.Brain.SynchronizeGenes();
             gp8 = new Gp8Brain(me.DnaSequence, sources);
+            if (Common.Policy.Learning == LearningPolicy.Gp16) gp16 = new Gp16Brain(sources);
         }
 
         private static bool IsExternal(string key) => key.StartsWith("E:", StringComparison.Ordinal);
@@ -93,15 +95,17 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             if (!ReferenceEquals(policy, settings))
             {
                 settings.Validate();
-                if (settings.Learning == LearningPolicy.Gp8 != (gp8 != null))
-                    throw new InvalidOperationException("GP8 must be chosen before the organisms are created, and stays for their life.");
+                if ((settings.Learning is LearningPolicy.Gp8 or LearningPolicy.Gp16) != (gp8 != null)
+                    || (settings.Learning == LearningPolicy.Gp16) != (gp16 != null))
+                    throw new InvalidOperationException("GP8 or GP16 must be chosen before the organisms are created, and stays for their life.");
                 policy = settings;
             }
             EnforceLimit();
         }
 
-        // The crowd is only seen by GP8 brains.
-        public ActionDecision Choose(IReadOnlyList<ActionCandidate> candidates, SimulationPolicy settings, Gp8Crowd crowd = default)
+        // The crowd is only seen by GP8 brains, the received signals only by GP16 inference genes.
+        public ActionDecision Choose(IReadOnlyList<ActionCandidate> candidates, SimulationPolicy settings, Gp8Crowd crowd = default,
+            ReadOnlySpan<float> received = default, Span<byte> influence = default)
         {
             if (pending != null) throw new InvalidOperationException("Complete the selected action before choosing again.");
             if (candidates == null) throw new ArgumentNullException(nameof(candidates));
@@ -135,7 +139,7 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                     eligible[position] = index;
                     eligibleCount++;
                 }
-                if (gp8 != null) return ChooseGp8(candidates, crowd);
+                if (gp8 != null) return ChooseGp8(candidates, crowd, received, influence);
                 if (eligibleCount == 0) return null;
                 for (int index = 0; index < eligibleCount; index++)
                 {
@@ -189,17 +193,26 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         }
 
         // The caller has checked the candidates. Without an action that can be done, nothing is remembered or shown.
-        private ActionDecision ChooseGp8(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd)
+        private ActionDecision ChooseGp8(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd, ReadOnlySpan<float> received, Span<byte> influence)
         {
             Gp8Watch watch = Gp8Watch.Current;
-            int slot = gp8.Decide(candidates, crowd, watch != null && watch.OrganismId == me.Id ? watch.Decided : null);
+            int slot = gp16 != null ? gp8.Decide(candidates, crowd, gp16, received, true, WatchedInference, influence)
+                : gp8.Decide(candidates, crowd, watch != null && watch.OrganismId == me.Id ? watch.Decided : null);
             if (slot < 0) return null;
             int index = 0;
             while (candidates[index].Slot != slot) index++;
-            pending = new ActionDecision(candidates[index]) { ChoiceLabel = "GP8" };
+            pending = new ActionDecision(candidates[index]) { ChoiceLabel = gp16 != null ? "GP16" : "GP8" };
             pendingVersion = Version((byte)slot);
-            SimulationDiagnostics.Current?.Count("choices.gp8");
+            SimulationDiagnostics.Current?.Count(gp16 != null ? "choices.gp16" : "choices.gp8");
             return pending;
+        }
+
+        private Gp16Decided WatchedInference => Gp16Watch.Current is { } watch && watch.OrganismId == me.Id ? watch.Decided : null;
+
+        /// <summary>The aging turn: inference genes still hear, remember and send, but nothing is chosen. Other rules do nothing.</summary>
+        internal void Infer(IReadOnlyList<ActionCandidate> candidates, Gp8Crowd crowd, ReadOnlySpan<float> received, Span<byte> influence)
+        {
+            if (gp16 != null) gp8.Decide(candidates, crowd, gp16, received, false, WatchedInference, influence);
         }
 
         private static ActionCandidate RandomChoice(IReadOnlyList<ActionCandidate> candidates, ReadOnlySpan<int> indices, int count) =>
