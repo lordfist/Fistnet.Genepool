@@ -25,6 +25,16 @@ namespace Fistnet.Genepool.Control.Gameboard
         internal static event Action<int, int> BirthCompleted;
         internal static void ObserveBirth(int x, int y) => BirthCompleted?.Invoke(x, y);
 
+        /// <summary>Asks for the comparison with silence for every GP16 organism. Changed only between seasons.</summary>
+        internal static bool CompareGp16 { get; set; }
+        /// <summary>The completed season that <see cref="Gp16Influence"/> belongs to, or -1 without one.</summary>
+        internal static int Gp16ComparedSeason => -1;
+        /// <summary>
+        /// One byte per cell where an organism began the season, y * width + x: 0 nobody or no inference,
+        /// 1 no choice, 2 the same choice without the received signals, 3 another one.
+        /// </summary>
+        internal static ReadOnlySpan<byte> Gp16Influence => default;
+
         #endregion Properties.
 
         #region Is initialized.
