@@ -42,7 +42,7 @@ internal static class Gp16PerformanceTests
         yield return new("gp16 performance: whole seasons at 10,000 occupants, with observer, and in a natural run", "gp16-performance", Measure);
     }
 
-    private sealed record RunResult(string Name, int Seed, bool Observer, bool Gp16Active, int WarmupSeasons, int MeasuredSeasons,
+    private sealed record RunResult(string Name, int Seed, string RandomSource, bool Observer, bool Gp16Active, int WarmupSeasons, int MeasuredSeasons,
         double SeasonsPerSecond, double MeasuredSeconds, double MedianMilliseconds, double P95Milliseconds,
         int InitialPopulation, int FirstPopulation, int LastPopulation, int MinimumPopulation, int MaximumPopulation,
         double AllocatedBytesPerSeason, int Gen0Collections, int Gen1Collections, int Gen2Collections,
@@ -108,6 +108,12 @@ internal static class Gp16PerformanceTests
                 Check.True(run.SeasonsNobodyChose == run.AgingSeasons && run.SeasonsAllChose == run.MeasuredSeasons - run.AgingSeasons,
                     $"The {run.Name} run: all chose in {run.SeasonsAllChose} seasons and nobody in {run.SeasonsNobodyChose}, of {run.MeasuredSeasons} with {run.AgingSeasons} aging seasons");
             Check.Equal(controlled.EndState, observed.EndState, "The observed run ended in another world or with other random numbers than the unobserved one");
+            // The observer really worked in every measured season: a new whole-board comparison and one call of the watch each.
+            ObserverResult seen = observed.ObserverResult;
+            Check.True(seen.ComparedSeasons == seasons && seen.DistinctComparedSeasons == seasons && seen.WatchCallbacks == seasons
+                && seen.WatchCallbacksInWarmup == warmup && seen.LastComparedCells == FullBoard,
+                $"The observer of the {observed.Name} run: {seen.ComparedSeasons} compared seasons, {seen.DistinctComparedSeasons} distinct, {seen.WatchCallbacks} calls of the watch "
+                + $"({seen.WatchCallbacksInWarmup} in the warm-up), {seen.LastComparedCells} marked cells in the last plane; expected {seasons}, {seasons}, {seasons} ({warmup}), {FullBoard}");
             Check.True(natural.Chosen > 0, "Nobody chose in the natural run");
         }
         if (required == null) return;
@@ -122,7 +128,8 @@ internal static class Gp16PerformanceTests
         // The policy is active before the first organism is created, so every organism gets its brain.
         Board.Reset(new SimulationRunOptions
         {
-            Mode = SimulationMode.Production, Seed = seed, RandomSource = new SeededRandomSource(seed),
+            // No random source of the test's own: the worlds are those a viewer starts in production mode with this seed.
+            Mode = SimulationMode.Production, Seed = seed,
             CellExecution = CellExecutionMode.Automatic, InitialPopulationPercent = full ? 100 : 60,
             Policy = new SimulationPolicy { Learning = Policy }
         }, full ? (_, _) => CreateActor() : null);
@@ -130,6 +137,7 @@ internal static class Gp16PerformanceTests
         Organism sample = Board.BoardElement.Cast<BoardSquare>().Where(square => square.IsOccupied)
             .Select(square => square.Occupant).Skip(initialPopulation / 2).FirstOrDefault();
         bool active = sample?.Brain.Gp16 != null;
+        string random = Common.RandomSource.GetType().Name;
 
         CopyingWatch watch = null;
         if (observe)
@@ -178,7 +186,7 @@ internal static class Gp16PerformanceTests
         double p95 = sorted[(seasons * 95 + 99) / 100 - 1];
         const int cycle = Organism.DNA_SEQUENCE_MAXLENGTH + 1;
         // SeasonsPerSecond is not rounded: it is compared with the requirement.
-        return new RunResult(name, seed, observe, active, warmup, seasons,
+        return new RunResult(name, seed, random, observe, active, warmup, seasons,
             seasons / seconds, Math.Round(seconds, 4), Math.Round(median, 3), Math.Round(p95, 3),
             initialPopulation, population[0], population[^1], population.Min(), population.Max(),
             Math.Round(allocated / (double)seasons), gen0, gen1, gen2,
