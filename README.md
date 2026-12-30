@@ -2,14 +2,18 @@
 
 A small artificial-life world for Windows, written in C#. Up to 10,000 organisms share a board of 100 × 100 cells. They gather food, move, fight, heal, reproduce and mutate. Nobody tells them how to live: each one only has its DNA and what it learns along the way.
 
+**[Open the illustrated field guide](docs/index.html)** — first steps, every control and setting, DNA, food, actions, brains, signals, worked decisions, troubleshooting and the code behind them. In a downloaded or cloned copy, double-click `docs/index.html` in a browser. No server, build or internet connection is needed to read it. GitHub’s file view shows the HTML source instead.
+
+**Looking at Organism Brain?** Start with [the season 2,234 walkthrough](docs/index.html#case). For contributors: [documentation must stay in sync with every change](CONTRIBUTING.md).
+
 ![The Genepool window: a green board seen from above at an angle, with coloured organisms, details of the selected one on the right and charts below](docs/images/window.jpg)
 
 ## How the world works
 
 - **DNA.** Every organism has eight DNA slots. Each slot holds one action and a direction: one of the eight neighbouring cells, or the organism itself.
-- **Seasons.** Time passes in seasons. In each season an organism picks one of its eight actions, depending on what is around it and on what worked before. After eight turns it ages, which costs food from its reserves.
+- **Seasons.** Time passes in seasons. Each organism has eight turns to try actions and then an aging turn, which costs food from its reserves. A ground cycle is eight seasons, not nine.
 - **Food.** Each cell holds 0 to 10 food and slowly grows more. An organism that has no reserves left when it ages loses health instead.
-- **Children.** A child gets a mix of its parents' DNA and part of what they learned. Now and then a slot changes by chance.
+- **Children.** A child gets a mix of its parents' DNA. What it inherits from their brains depends on the learning rule; GP8 and GP16 pass on weights, not learned biases. Now and then a slot changes by chance.
 
 | Action | What it does |
 | --- | --- |
@@ -19,7 +23,7 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 | Attack | Damages the target |
 | Reproduce | Combines DNA with a partner, or with itself, and places a child on a free cell beside it |
 | Mutate | Replaces up to two other slots of its own DNA |
-| Heal | Gives health to a target with exactly the same genes, for example itself |
+| Heal | Gives health to a target with the same sum of gene codes, for example itself |
 | Infect | Tries to replace up to two DNA slots of the target |
 
 **Colour is DNA.** The eight actions together give the red, green and blue of an organism. The same colour means the same actions in the same order. The directions and the learned behaviour can still differ.

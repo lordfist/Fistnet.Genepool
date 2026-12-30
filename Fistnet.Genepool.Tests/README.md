@@ -1,4 +1,6 @@
-# Gene game automated checks
+# Genepool automated checks
+
+For the [illustrated guide and test command map](../docs/index.html#tests), open `docs/index.html` in the repository. References below to `KnowledgeBase/` wrappers, contracts and reports describe earlier development work; those files are not included in this checkout. Use the test executable for the commands available here.
 
 This project is a small executable test suite that calls the actual Dna and Control
 projects. It covers specified mechanics, integration, the frames, board geometry,

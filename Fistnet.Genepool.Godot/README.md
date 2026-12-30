@@ -2,6 +2,8 @@
 
 This application uses the existing Control/Dna simulation in a Godot window.
 
+Start with the [illustrated viewer guide](../docs/index.html#viewer) and [setup and troubleshooting](../docs/index.html#engineering). References below to `KnowledgeBase/` runners and reports describe development work outside this checkout; they are not required to play. Earlier verification results are historical, not current SDK instructions. See the [current checks](../docs/index.html#tests).
+
 ## Start
 
 Build the solution in **Debug**, then double click `Genepool.exe` in the root folder of the repository. Every build writes this file. Build again after changes in the C# code.

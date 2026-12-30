@@ -1,11 +1,13 @@
 # GP8 brains (experimental)
 
-GP8 is a third learning rule next to "Repaired legacy" and "Bounded exploration". It is off by default.
+See the [illustrated brain chapter](index.html#brain-gp8) for worked examples.
+
+GP8 is a neural learning rule alongside Repaired legacy, Bounded exploration and the [GP16 extension](GP16.md). It is off by default.
 In a new simulation choose **GP8 brains (experimental)** under Learning, or set `SimulationPolicy.Learning`
 to `LearningPolicy.Gp8`. The rule is chosen before the organisms are created and stays for the whole
 simulation; the engine refuses to change a living organism from one rule to another.
 
-With the other rules nothing changes: no brain is made, no additional random number is drawn, and the
+With the two non-neural rules nothing changes: no brain is made, no additional random number is drawn, and the
 recorded states and draws are the ones of before.
 
 The rule follows the contract GP8-v1 of Other (2026-12-26). The numbers below are choices of that contract.
@@ -75,7 +77,7 @@ for comparison, but GP8 does not use it.
 
 ## Random numbers
 
-GP8 has its own source, `Common.NeuralRandom`; it is null with the other rules. The main source of the simulation is not touched,
+GP8 has its own source, `Common.NeuralRandom`; GP16 uses it too, and it is null with the non-neural rules. The main source of the simulation is not touched,
 so the same seed gives the same founders with every rule.
 
 - Algorithm `splitmix64-gp8-v1`: SplitMix64 with the start state `0x4750382D76310000 XOR (uint)seed`, where `seed` is the seed of the board.
@@ -88,7 +90,7 @@ so the same seed gives the same founders with every rule.
 ## Recorded state
 
 The reference snapshot contains all rows, activations, learned biases, lights and waiting lights, and under `neuralRandom` the algorithm,
-state and number of draws. With the other rules neither appears, so their recorded states keep their old form.
+state and number of draws. With the non-neural rules neither appears, so their recorded states keep their old form.
 
 ## Tests
 
