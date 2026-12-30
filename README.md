@@ -26,7 +26,7 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 
 ## The viewer
 
-The main viewer runs in Godot and only watches: looking around never changes the world.
+The viewer runs in Godot and only watches: looking around never changes the world.
 
 - Four views: Habitat, Habitat from the top, Original 2D and **Full 3D**
 - Click an organism to follow its life, its DNA and its last actions
@@ -34,7 +34,8 @@ The main viewer runs in Godot and only watches: looking around never changes the
 - Charts for population, food, births, deaths and actions
 - Run, pause, step a single season, or restart the same world from its seed
 - Your own starting conditions: density, food, regrowth, reserves, and different rules for learning, health and attacks
-- Experimental: small brains that children inherit, with memory and lights that neighbours can see ([how they work](docs/GP8.md))
+- Experimental: small brains that children inherit, with memory and lights that neighbours can see ([GP8](docs/GP8.md))
+- Experimental: the same brains with signals that organisms send, hear and pass on, also from a distance ([GP16](docs/GP16.md))
 
 In Full 3D every organism is a flat, branching mat with eight small organs, one for each DNA slot. When a slot acts, its organ moves.
 
@@ -46,11 +47,9 @@ In Full 3D every organism is a flat, branching mat with eight small organs, one 
 
 You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Run the commands in a terminal, from the folder of this repository.
 
-**Main viewer, Godot:**
-
 1. Download [Godot 4.8 .NET for Windows x64](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip).
 2. Unpack it so that `Godot_v4.8-stable_mono_win64.exe` and the folder `GodotSharp` are directly in `.tools\godot\4.8`.
-3. Build: `dotnet build Fistnet.Genepool.slnx`
+3. Build: `dotnet build Fistnet.Genepool.slnx -c Debug`
 4. Double click `Genepool.exe` in the folder of this repository. The build puts it there.
 
 To start it from the desktop, make a shortcut to `Genepool.exe`. A copy in another folder does not work.
@@ -61,10 +60,10 @@ You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer gui
 
 | Project | Content |
 | --- | --- |
-| `Fistnet.Genepool.Launcher` | `Genepool.exe`, which starts the main viewer |
+| `Fistnet.Genepool.Launcher` | `Genepool.exe`, which starts the viewer |
 | `Fistnet.Genepool.Dna` | Organisms, DNA, actions and learning |
 | `Fistnet.Genepool.Control` | The board, the seasons and the simulation worker |
-| `Fistnet.Genepool.Godot` | The main viewer |
+| `Fistnet.Genepool.Godot` | The viewer |
 | `Fistnet.Genepool.Tests` | Tests, comparison runs and measurements |
 
 ## Tests
@@ -77,4 +76,4 @@ A world can be repeated exactly from its seed. The tests use this to notice any 
 
 ---
 
-The main viewer uses [Godot Engine](https://godotengine.org), available under the [MIT license](https://godotengine.org/license/).
+The viewer uses [Godot Engine](https://godotengine.org), available under the [MIT license](https://godotengine.org/license/).

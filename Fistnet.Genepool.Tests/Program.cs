@@ -123,6 +123,10 @@ internal static class Program
         cases.AddRange(FounderSetupTests.Cases());
         cases.AddRange(EcologyTests.Cases());
         cases.AddRange(EcologyScenarios.Cases());
+        cases.AddRange(Gp16KernelTests.Cases());
+        cases.AddRange(Gp16Tests.Cases());
+        cases.AddRange(Gp16LegacyTests.Cases());
+        cases.AddRange(Gp16PerformanceTests.Cases());
         cases.Add(new("runner malformed selection fails before any tests execute", "runner", () =>
         {
             foreach (string[] arguments in new[] { new[] { "--group" }, new[] { "--scenario", "11" },
