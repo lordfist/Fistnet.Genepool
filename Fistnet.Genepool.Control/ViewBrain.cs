@@ -25,13 +25,17 @@ namespace Fistnet.Genepool.Control
 
     /// <summary>One cell of the 3 × 3 cells around an organism at the moment of its decision.</summary>
     /// <param name="Lights">Bit 0 is light A, bit 1 is light B, as the brain saw them. For itself: what it was showing.</param>
-    public sealed record ViewLight(int X, int Y, ViewPlace Place, long? OrganismId, int Lights);
+    public sealed record ViewLight(int X, int Y, ViewPlace Place, long? OrganismId, int Lights)
+    {
+        /// <summary>A neighbour was present but its lights were filtered out before the decision.</summary>
+        public bool SpeciesBlocked { get; init; }
+    }
 
     /// <summary>One gene as it was at the moment of the decision.</summary>
     /// <param name="Slot">From 0, as everywhere in these numbers.</param>
     /// <param name="Name">The action, in words.</param>
     /// <param name="Target">The direction it aims at, by its name in the engine.</param>
-    /// <param name="Code">The gene's own number. The sum of all eight is the "gene sum" that brains compare.</param>
+    /// <param name="Code">The gene's own number. The default detector compares the sum of all eight; CheckSpecies compares action types in order.</param>
     /// <param name="TargetX">The cell it aims at; -1 outside the board, as is TargetY.</param>
     /// <param name="TargetId">Who stood on that cell when the brain looked: the organism itself for the target Self, null for an empty cell.</param>
     /// <param name="Eligible">The action was possible when the brain looked. It can still fail later in the season.</param>
@@ -62,6 +66,10 @@ namespace Fistnet.Genepool.Control
         IReadOnlyList<float> Weights, IReadOnlyList<float> Sensors, IReadOnlyList<float> Before, IReadOnlyList<float> Learned,
         IReadOnlyList<float> After, int Slot, int Lights, IReadOnlyList<ViewLight> Around, ViewBrainOutcome Outcome)
     {
+        /// <summary>Species settings at the time of this turn, not the current dialog draft.</summary>
+        public bool SameSpeciesOnly { get; init; }
+        public bool CheckSpecies { get; init; }
+
         /// <summary>The inputs below were really seen.</summary>
         public bool Looked => Kind is ViewTurnKind.Decision or ViewTurnKind.NoEligibleGene || Gp16 != null;
 
@@ -79,6 +87,10 @@ namespace Fistnet.Genepool.Control
     public sealed record ViewBrain(int Season, IReadOnlyList<float> Weights, IReadOnlyList<float> Activations, IReadOnlyList<float> Learned,
         int Lights, IReadOnlyList<ViewBrainTurn> Turns)
     {
+        /// <summary>Active world settings, available even before the first watched decision.</summary>
+        public bool SameSpeciesOnly { get; init; }
+        public bool CheckSpecies { get; init; }
+
         /// <summary>The present inference numbers. Null in a GP8 world.</summary>
         public ViewGp16State Gp16 { get; init; }
 

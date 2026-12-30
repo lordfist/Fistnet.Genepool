@@ -10,8 +10,8 @@ public sealed partial class BrainLights : BrainCanvas
 {
     protected override float Build(BrainScene scene, float width)
     {
-        ViewBrainTurn? turn = scene.Turn; ViewBrain brain = scene.Brain!; const float cell = 42, grid = cell * 3;
-        float y = Heading(0, width, "LIGHTS A AND B", "Every organism can show two lights. Neighbours see them one season later. Nothing here claims that they mean anything.");
+        ViewBrainTurn? turn = scene.Turn; ViewBrain brain = scene.Brain!; const float cell = 42, grid = cell * 3; string same = brain.SameSpeciesOnly ? " of the same species" : "";
+        float y = Heading(0, width, "LIGHTS A AND B", $"Every organism can show two lights. Neighbours{same} see them one season later. Nothing here claims that they mean anything.");
         float textX = turn == null ? 0 : grid + 14, room = width - textX, textY = y;
         if (turn != null)
         {
@@ -30,9 +30,11 @@ public sealed partial class BrainLights : BrainCanvas
                 else
                 {
                     Text(area.Position.X, area.Position.Y + 2, area.Size.X, 13, seen.Place == ViewPlace.Self ? "itself" : $"#{seen.OrganismId}", 9, Main.Muted, HorizontalAlignment.Center);
-                    Badge(area.Position + new Vector2(11, 26), 8, false, a); Badge(area.Position + new Vector2(29, 26), 8, true, b);
+                    if (seen.SpeciesBlocked) Text(area.Position.X, area.Position.Y + 18, area.Size.X, 16, "blocked", 9, Main.Muted, HorizontalAlignment.Center);
+                    else { Badge(area.Position + new Vector2(11, 26), 8, false, a); Badge(area.Position + new Vector2(29, 26), 8, true, b); }
                 }
                 Tip(area, seen.Place switch { ViewPlace.Outside => "Outside the board", ViewPlace.Empty => $"Cell {seen.X}, {seen.Y}: empty", ViewPlace.Self => $"The organism itself at {seen.X}, {seen.Y}. It was showing: {Names(seen.Lights)}. It does not count its own lights.",
+                    _ when seen.SpeciesBlocked => $"Organism #{seen.OrganismId} at {seen.X}, {seen.Y} is of another species: its lights were blocked",
                     _ => $"Organism #{seen.OrganismId} at {seen.X}, {seen.Y} was showing: {Names(seen.Lights)}" } + (target ? $"\n{scene.SlotName(scene.Focus)} aims at this cell." : ""));
             }
             string aimed = aim.InBounds ? $"blue frame: target of {scene.SlotWord(scene.Focus)}" : $"{scene.SlotWord(scene.Focus)} aims off the board";
@@ -42,13 +44,13 @@ public sealed partial class BrainLights : BrainCanvas
             if (room - 46 >= TextWidth(Names(turn.Lights), 12)) Text(textX + 46, textY, room - 46, 18, Names(turn.Lights), 12, Main.Ink); textY += 21;
             if (scene.LightSums is { } sums)
                 Tip(new Rect2(textX, textY - 42, room, 42), $"Each light is on when the parts of all eight neurons add up to more than zero.\nWorked out again from the recorded values, with unrounded numbers:\nlight A {Exact(sums.A)}\nlight B {Exact(sums.B)}");
-            textY = Wrapped(textX, textY, room, scene.Aging ? "aging turn: no light" : turn.Kind == ViewTurnKind.NoEligibleGene ? "nothing was possible: no light" : turn.Survived ? $"neighbours could see it in season {turn.Season + 1:N0}" : "it died: nobody could see it", 10, Main.Muted);
+            textY = Wrapped(textX, textY, room, scene.Aging ? "aging turn: no light" : turn.Kind == ViewTurnKind.NoEligibleGene ? "nothing was possible: no light" : turn.Survived ? $"neighbours{same} could see it in season {turn.Season + 1:N0}" : "it died: nobody could see it", 10, Main.Muted);
             y = Math.Max(y + grid, textY) + 4;
         }
         float before = y;
         y = Wrapped(0, y, width, !scene.Organism!.IsAlive ? "Now: it is dead and shows no light." : $"Showing now, after season {brain.Season:N0}: {Names(brain.Lights)}. " + (turn == null ? "What its neighbours show appears with the next season." : ""), 11, Main.Muted);
-        Tip(new Rect2(0, before, width, y - before), scene.Organism.IsAlive ? "Neighbours see these lights in their next decision." : "The dead show no light.");
-        if (turn != null) y = Wrapped(0, y, width, "Filled letter: on. Ring: off.", 10, Main.Muted);
+        Tip(new Rect2(0, before, width, y - before), scene.Organism.IsAlive ? $"Neighbours{same} see these lights in their next decision." : "The dead show no light.");
+        if (turn != null) y = Wrapped(0, y, width, "Filled letter: on. Ring: off." + (brain.SameSpeciesOnly ? " Blocked: another species, so its lights do not arrive." : ""), 10, Main.Muted);
         return y + 4;
     }
 
@@ -62,7 +64,7 @@ public sealed partial class BrainHistory : BrainCanvas
     {
         const int columns = 16; const float label = 48, line = 18; IReadOnlyList<ViewBrainTurn> turns = scene.Brain!.Turns; float column = Math.Min(30, (width - label) / columns);
         float y = Heading(0, width, "LAST SEASONS SINCE YOU SELECTED IT", "At most sixteen completed seasons, also those that were too fast to be displayed.");
-        bool gp16 = scene.IsGp16; string[] names = gp16 ? new[] { "Action", "Effect", "C1", "C2", "C3", "C4", "Sent A", "Sent B", "Saw A", "Saw B" } : new[] { "Slot", "Sent A", "Sent B", "Saw A", "Saw B" };
+        string same = scene.Brain!.SameSpeciesOnly ? " of the same species" : ""; bool gp16 = scene.IsGp16; string[] names = gp16 ? new[] { "Action", "Effect", "C1", "C2", "C3", "C4", "Sent A", "Sent B", "Saw A", "Saw B" } : new[] { "Slot", "Sent A", "Sent B", "Saw A", "Saw B" };
         int lit = gp16 ? 6 : 1;
         for (int row = 0; row < names.Length; row++) Text(0, y + row * line, label - 4, line, names[row], 11, Main.Muted);
         for (int i = 0; i < columns; i++)
@@ -98,7 +100,7 @@ public sealed partial class BrainHistory : BrainCanvas
             Text(x, y + (lit + 2) * line, column, line, sawA.ToString(), 11, sawA > 0 ? LightA : Faint, HorizontalAlignment.Center); Text(x, y + (lit + 3) * line, column, line, sawB.ToString(), 11, sawB > 0 ? LightB : Faint, HorizontalAlignment.Center);
             Tip(area, $"Season {turn.Season:N0}: " + (aging ? "aging turn. It looked, thought and sent its channels, but could choose nothing" : turn.Slot < 0 ? "nothing was possible" : $"{scene.SlotWord(turn.Slot)}, {turn.Genes[turn.Slot].Name} {Main.Target(turn.Genes[turn.Slot].Target)}{(turn.Outcome == null ? "" : turn.Outcome.WentThrough ? ", went through" : turn.Outcome.Status == "committed" ? ", carried out but brought nothing" : ", did not go through")}") +
                 (turn.Gp16 is { } sent ? "\n" + Gp16Explanation.ComparisonText(turn, slot => $"A{slot + 1}, {turn.Genes[slot].Name} {Main.Target(turn.Genes[slot].Target)}") + $"\nSent: {string.Join(", ", sent.Sent.Select((value, c) => $"C{c + 1} {Exact(value)}"))}" : "") +
-                $"\n{(gp16 ? "Lights" : "Sent")}: {Names(turn.Lights)}{(turn.Survived ? "" : ", but it died, so nobody could see it")}\nNeighbours showing light A: {sawA}, light B: {sawB}");
+                $"\n{(gp16 ? "Lights" : "Sent")}: {Names(turn.Lights)}{(turn.Survived ? "" : ", but it died, so nobody could see it")}\nNeighbours{same} showing light A: {sawA}, light B: {sawB}");
         }
         y += line * names.Length + 2;
         if (turns.Count > 0)
@@ -107,8 +109,8 @@ public sealed partial class BrainHistory : BrainCanvas
             Text(end - wideLast, y, wideLast, 14, last, 10, Main.Muted, HorizontalAlignment.Right); if (turns.Count > 1 && x + wideFirst + 4 < end - wideLast) Text(x, y, wideFirst, 14, first, 10, Main.Muted);
             Text(0, y, label - 4, 14, "Season", 10, Main.Muted);
         }
-        y = Wrapped(0, y + 16, width, gp16 ? "~ aging: thought and sent, chose nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours."
-            : "~ aging: did not look, sent nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours.", 10, Main.Muted);
+        y = Wrapped(0, y + 16, width, (gp16 ? "~ aging: thought and sent, chose nothing" : "~ aging: did not look, sent nothing") +
+            $"   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours{same}.", 10, Main.Muted);
         if (gp16) y = Wrapped(0, y, width, "Effect: ≠ the received signals changed the choice, = they did not, – no action to compare. C1–C4: what it sent, + orange above zero, − blue below, 0 exactly zero; faded when it died and nobody could read it.", 10, Main.Muted);
         return y + 4;
 

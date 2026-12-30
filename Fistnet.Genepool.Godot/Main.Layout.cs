@@ -128,7 +128,7 @@ public partial class Main
         BuildBrainTab(); NarrowTabs();
         var patterns = new MarginContainer { Name = "Patterns" }; Pad(patterns, 12); DetailTabs.AddChild(patterns);
         var patternsBody = new VBoxContainer(); patternsBody.AddThemeConstantOverride("separation", 12); patterns.AddChild(patternsBody);
-        var note = MakeLabel("Most common action patterns\nOrdered action types only · not fitness.\nDirections and preferences can differ.\nClick a row to highlight; again to clear.", 12, Muted); note.AutowrapMode = TextServer.AutowrapMode.WordSmart; patternsBody.AddChild(note);
+        var note = MakeLabel("Most common patterns, each one species\nSame eight action types in the same order · not fitness.\nDirections and preferences can differ.\nClick a row to highlight; again to clear.", 12, Muted); note.AutowrapMode = TextServer.AutowrapMode.WordSmart; patternsBody.AddChild(note);
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; patternsBody.AddChild(scroll);
         patternList = new VBoxContainer { Name = "PatternList", SizeFlagsHorizontal = SizeFlags.ExpandFill }; patternList.AddThemeConstantOverride("separation", 7); scroll.AddChild(patternList);
         var activity = new MarginContainer { Name = "Activity" }; Pad(activity, 12); DetailTabs.AddChild(activity);

@@ -7,17 +7,20 @@ namespace Fistnet.Genepool.Control
     // The order of all numbers is the one of the kernel: eight inference rows of 33 numbers, four channels.
 
     /// <summary>
-    /// One place that a brain read at the moment of its decision. Three things can all add zero to the sum, and stay apart here:
-    /// nobody was there (<see cref="Place"/> is Empty or Outside), the channel does not reach that far (its bit in
+    /// One place that a brain read at the moment of its decision. Several things can add zero to the sum, and stay apart here:
+    /// nobody was there (<see cref="Place"/> is Empty or Outside), another species was blocked,
+    /// the channel does not reach that far (its bit in
     /// <see cref="Mask"/> is off), or the channel arrived and was zero (the bit is on).
     /// </summary>
     /// <param name="X">Where it read. It can lie outside the board, as can Y.</param>
     /// <param name="Place">Never Self. Neighbour is any other organism, also a distant one.</param>
     /// <param name="OrganismId">Who stood there, or null.</param>
-    /// <param name="Mask">Bit c: channel c + 1 was delivered. 0 when nobody was there.</param>
+    /// <param name="Mask">Bit c: channel c + 1 was delivered. 0 when empty, outside or blocked by species.</param>
     /// <param name="Values">The four channels that organism was showing, also those that did not reach the reader. Zeros when nobody was there.</param>
     public sealed record ViewSource(int X, int Y, ViewPlace Place, long? OrganismId, int Mask, IReadOnlyList<float> Values)
     {
+        /// <summary>Another species occupied this place. Values are what it published, not what the receiver heard.</summary>
+        public bool SpeciesBlocked { get; init; }
         public bool Delivered(int channel) => (Mask >> channel & 1) != 0;
     }
 

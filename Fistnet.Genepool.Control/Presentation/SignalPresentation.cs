@@ -140,7 +140,10 @@ public static class SignalPresentation
 
     // ---- Links ----
 
-    /// <summary>What the followed organism read in its last watched decision. Empty without one, or while another organism is selected.</summary>
+    /// <summary>
+    /// What the followed organism read in its last watched decision. Empty without one, or while another organism is selected.
+    /// A place with another species has no link when only the same species is heard: nothing arrived from there.
+    /// </summary>
     public static IReadOnlyList<SignalLink> Links(ViewFrame? frame, long? selectedId)
     {
         if (frame?.Selected is not { } selected || selected.Id != selectedId ||
@@ -149,6 +152,7 @@ public static class SignalPresentation
         for (int index = 0; index < signals.Sources.Count; index++)
         {
             ViewSource source = signals.Sources[index];
+            if (source.SpeciesBlocked) continue;
             bool occupied = source.Place == ViewPlace.Neighbour, distant = index == ViewGp16Turn.Distant;
             // Where the distant place lies is worth seeing even when nobody was there; empty neighbours would only be clutter.
             if (occupied || distant)

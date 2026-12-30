@@ -61,20 +61,27 @@ namespace Fistnet.Genepool.Control
                     candidate.Identity.Code, candidate.TargetX, candidate.TargetY, candidate.InBounds, candidate.Target?.Id, candidate.Eligible);
             int x = candidates[0].ActorX, y = candidates[0].ActorY;
             return new ViewBrainTurn(Board.Season + 1, kind, x, y, true,
-                Array.AsReadOnly(genes), Copy(weights), Copy(sensors), Copy(before), Copy(learned), Copy(after), slot, signals, Around(x, y), null);
+                Array.AsReadOnly(genes), Copy(weights), Copy(sensors), Copy(before), Copy(learned), Copy(after), slot, signals, Around(x, y), null)
+            {
+                SameSpeciesOnly = Common.Policy.SameSpeciesOnly,
+                CheckSpecies = Common.Policy.CheckSpecies
+            };
         }
 
         // Nobody has moved yet, and lights change only at the end of a season: this is what the brain saw.
         private static IReadOnlyList<ViewLight> Around(int column, int line)
         {
+            Organism receiver = Board.BoardElement[column, line].Occupant;
             var cells = new ViewLight[9];
             for (int index = 0; index < cells.Length; index++)
             {
                 int x = column + index % 3 - 1, y = line + index / 3 - 1;
                 bool inside = x >= 0 && y >= 0 && x < Board.BOARD_SIZE && y < Board.BOARD_SIZE;
                 Organism there = inside ? Board.BoardElement[x, y].Occupant : null;
+                bool blocked = there != null && index != 4 && !receiver.CanHear(there);
                 cells[index] = new ViewLight(x, y, !inside ? ViewPlace.Outside : there == null ? ViewPlace.Empty
-                    : index == 4 ? ViewPlace.Self : ViewPlace.Neighbour, there?.Id, there?.Brain.Gp8?.Signals ?? 0);
+                    : index == 4 ? ViewPlace.Self : ViewPlace.Neighbour, there?.Id, blocked ? 0 : there?.Brain.Gp8?.Signals ?? 0)
+                { SpeciesBlocked = blocked };
             }
             return Array.AsReadOnly(cells);
         }
@@ -82,23 +89,26 @@ namespace Fistnet.Genepool.Control
         // Who stood where the brain listens, and what it was showing: signals too change only at the end of a season.
         private static IReadOnlyList<ViewSource> Sources(int column, int line)
         {
-            Gp16Brain reader = Board.BoardElement[column, line].Occupant.Brain.Gp16;
+            Organism receiver = Board.BoardElement[column, line].Occupant;
+            Gp16Brain reader = receiver.Brain.Gp16;
             var places = new ViewSource[ViewGp16Turn.Distant + 1]; int count = 0;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
-                    if (dx != 0 || dy != 0) places[count++] = Source(column + dx, line + dy, 0b1111);
+                    if (dx != 0 || dy != 0) places[count++] = Source(receiver, column + dx, line + dy, 0b1111);
             // The farther the distant place, the fewer channels arrive.
             int distance = Math.Max(Math.Abs(reader.OffsetX), Math.Abs(reader.OffsetY));
-            places[count] = Source(column + reader.OffsetX, line + reader.OffsetY, distance <= 4 ? 0b0011 : 0b0001);
+            places[count] = Source(receiver, column + reader.OffsetX, line + reader.OffsetY, distance <= 4 ? 0b0011 : 0b0001);
             return Array.AsReadOnly(places);
         }
 
-        private static ViewSource Source(int x, int y, int reach)
+        private static ViewSource Source(Organism receiver, int x, int y, int reach)
         {
             bool inside = x >= 0 && y >= 0 && x < Board.BOARD_SIZE && y < Board.BOARD_SIZE;
             Organism there = inside ? Board.BoardElement[x, y].Occupant : null;
+            bool blocked = there != null && !receiver.CanHear(there);
             return new ViewSource(x, y, !inside ? ViewPlace.Outside : there == null ? ViewPlace.Empty : ViewPlace.Neighbour, there?.Id,
-                there == null ? 0 : reach, there == null ? Silence : Copy(there.Brain.Gp16.Published));
+                there == null || blocked ? 0 : reach, there == null ? Silence : Copy(there.Brain.Gp16.Published))
+            { SpeciesBlocked = blocked };
         }
 
         private static readonly IReadOnlyList<float> Silence = Array.AsReadOnly(new float[4]);
@@ -114,7 +124,11 @@ namespace Fistnet.Genepool.Control
             if (turn == null)
                 turn = new ViewBrainTurn(Board.Season + 1, SilentKind(actor, decision, before), x, y, present,
                     Array.Empty<ViewBrainGene>(), Array.Empty<float>(), Array.Empty<float>(), Array.Empty<float>(), Array.Empty<float>(),
-                    Array.Empty<float>(), -1, 0, Array.Empty<ViewLight>(), null);
+                    Array.Empty<float>(), -1, 0, Array.Empty<ViewLight>(), null)
+                {
+                    SameSpeciesOnly = Common.Policy.SameSpeciesOnly,
+                    CheckSpecies = Common.Policy.CheckSpecies
+                };
             else
                 turn = turn with
                 {
@@ -147,6 +161,8 @@ namespace Fistnet.Genepool.Control
             : new ViewBrain(season, Copy(brain.Weights), Copy(brain.Activations), Copy(brain.Learned), alive ? brain.Signals : 0,
                 Array.AsReadOnly(turns.ToArray()))
             {
+                SameSpeciesOnly = Common.Policy.SameSpeciesOnly,
+                CheckSpecies = Common.Policy.CheckSpecies,
                 Gp16 = actor.Brain.Gp16 is not { } signals ? null
                     : new ViewGp16State(Copy(signals.Weights), Copy(signals.Activations), alive ? Copy(signals.Published) : Silence, signals.OffsetX, signals.OffsetY)
             };

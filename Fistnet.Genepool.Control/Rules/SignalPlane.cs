@@ -1,5 +1,6 @@
 using System;
 using Fistnet.Genepool.Control.Gameboard;
+using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements.Brain;
 
 namespace Fistnet.Genepool.Control.Rules
@@ -35,21 +36,27 @@ namespace Fistnet.Genepool.Control.Rules
 
         private static bool Inside(int x, int y) => x >= 0 && y >= 0 && x < Size && y < Size;
 
-        /// <summary>The mean of the eight adjacent cells, then up to two channels of the one distant cell. The board has no wrap.</summary>
-        public void Receive(int column, int line, int offsetX, int offsetY, Span<float> received)
+        // Nobody has moved or changed its genes since the signals were taken, so the board still shows who sent them.
+        private static bool Blocked(Organism listener, int x, int y) =>
+            Board.BoardElement[x, y].Occupant is { } sender && !listener.CanHear(sender);
+
+        /// <summary>The mean of the eight adjacent cells, then up to two channels of the one distant cell. The board has no wrap.
+        /// A sender that the listener cannot hear counts like an empty cell.</summary>
+        public void Receive(Organism listener, int column, int line, int offsetX, int offsetY, Span<float> received)
         {
             received.Clear();
+            bool filtered = Common.Policy.SameSpeciesOnly;
             Span<float> near = received.Slice(0, Channels);
             for (int y = line - 1; y <= line + 1; y++)
                 for (int x = column - 1; x <= column + 1; x++)
                 {
-                    if (x == column && y == line || !Inside(x, y)) continue;
+                    if (x == column && y == line || !Inside(x, y) || filtered && Blocked(listener, x, y)) continue;
                     ReadOnlySpan<float> cell = Cell(x, y);
                     for (int channel = 0; channel < Channels; channel++) near[channel] = (float)(near[channel] + cell[channel]);
                 }
             for (int channel = 0; channel < Channels; channel++) near[channel] = (float)(near[channel] / 8f);
 
-            if (!Inside(column + offsetX, line + offsetY)) return;
+            if (!Inside(column + offsetX, line + offsetY) || filtered && Blocked(listener, column + offsetX, line + offsetY)) return;
             int width = Math.Max(Math.Abs(offsetX), Math.Abs(offsetY)) <= WideDistance ? 2 : 1;
             Cell(column + offsetX, line + offsetY).Slice(0, width).CopyTo(received.Slice(Channels));
         }

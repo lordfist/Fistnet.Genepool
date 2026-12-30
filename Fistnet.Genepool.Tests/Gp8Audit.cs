@@ -78,15 +78,27 @@ internal sealed class Gp8Audit
         };
     }
 
-    private static float[] See(BoardSquare square)
+    /// <summary>A species is the eight action types in their order. Read from the genes, without the engine's own species code.</summary>
+    public static bool SameSpecies(Organism one, Organism other)
+    {
+        for (int slot = 0; slot < 8; slot++) if (one.DnaSequence[slot].DnaType != other.DnaSequence[slot].DnaType) return false;
+        return true;
+    }
+    /// <summary>Whether lights and signals of the other one arrive, as the options of the world say.</summary>
+    public static bool Hears(Organism me, Organism other) => !Board.RunOptions.Policy.SameSpeciesOnly || SameSpecies(me, other);
+
+    /// <summary>The 8 x 16 sensors at the start of a season.</summary>
+    public static float[] See(BoardSquare square)
     {
         Organism me = square.Occupant;
+        bool species = Board.RunOptions.Policy.CheckSpecies;
         int x = square.Position.X, y = square.Position.Y;
         BoardSquare At(int dx, int dy) => x + dx is >= 0 and < 100 && y + dy is >= 0 and < 100 ? Board.BoardElement[x + dx, y + dy] : null;
         int lightA = 0, lightB = 0;
         foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1) })
         {
-            int shown = At(dx, dy)?.Occupant?.Brain.Gp8.Signals ?? 0;
+            Organism near = At(dx, dy)?.Occupant;
+            int shown = near != null && Hears(me, near) ? near.Brain.Gp8.Signals : 0;
             if (shown is 1 or 3) lightA++;
             if (shown is 2 or 3) lightB++;
         }
@@ -96,11 +108,11 @@ internal sealed class Gp8Audit
             BoardSquare cell = At((int)gene.Target % 3 - 1, (int)gene.Target / 3 - 1);
             Organism other = cell?.Occupant;
             bool self = other == me;
-            int shown = other == null || self ? 0 : other.Brain.Gp8.Signals;
+            int shown = other == null || self || !Hears(me, other) ? 0 : other.Brain.Gp8.Signals;
             seen.AddRange(new[]
             {
                 Share(me.Health, 50), Share(me.FoodBalance, 10), Share(me.AvailableFood, 10), Share(me.Age, 255),
-                Bit(me.IsActionEligible(gene, other)), Bit(cell != null), Bit(other != null), Bit(self), Bit(other != null && !self && other.DnaCode == me.DnaCode),
+                Bit(me.IsActionEligible(gene, other)), Bit(cell != null), Bit(other != null), Bit(self), Bit(other != null && !self && (species ? SameSpecies(me, other) : other.DnaCode == me.DnaCode)),
                 Share(other?.Health ?? 0, 50), Share(other?.FoodBalance ?? 0, 10), Share(other?.AvailableFood ?? 0, 10),
                 Bit(shown is 1 or 3), Bit(shown is 2 or 3), lightA / 8f, lightB / 8f
             });

@@ -7,6 +7,8 @@ namespace Fistnet.Genepool.GodotViewer;
 /// <summary>The controls for signals on the Original 2D board.</summary>
 public partial class Main
 {
+    private const string LinksTooltip = "Where the selected organism read signals for its last watched decision. The arrows end where it decided; a diamond marks that place when it has moved since.\n" +
+        "Line width: four channels from a neighbour, two or one from the distant place (dashed). A ring or cross: nobody was there, or it lies outside the board.";
     private const string LayersReplacedTooltip = "The board shows signals instead of food and DNA colours. Choose \"Signals: off\" to use these layers again.";
     /// <summary>In the order of <see cref="SignalMode"/>. Visible on the Original 2D board of a GP16 world.</summary>
     public OptionButton SignalBox { get; private set; } = null!;
@@ -27,8 +29,6 @@ public partial class Main
         SignalBox.ItemSelected += index => ShowSignals((SignalMode)index);
         LinksToggle = new CheckBox { Name = "LinksToggle", Text = "Signal links", ButtonPressed = true, Visible = false }; row.AddChild(LinksToggle);
         LinksToggle.Toggled += value => BoardView.ShowLinks = value;
-        LinksToggle.TooltipText = "Where the selected organism read signals for its last watched decision. The arrows end where it decided; a diamond marks that place when it has moved since.\n" +
-            "Line width: four channels from a neighbour, two or one from the distant place (dashed). A ring or cross: nobody was there, or it lies outside the board.";
     }
 
     private void BuildSignalLegend(Container row)
@@ -52,6 +52,7 @@ public partial class Main
         BoardView.Signal = mode;
         SignalBox.Visible = LinksToggle.Visible = available;
         SignalBox.TooltipText = SignalPresentation.Explanation(mode);
+        LinksToggle.TooltipText = LinksTooltip + (DisplayedFrame is { Options.Policy.SameSpeciesOnly: true } ? "\nSame species only: a place with another species has no link, because nothing arrives from there." : "");
         LayerBox.Disabled = active; LayerBox.TooltipText = active ? LayersReplacedTooltip : "";
         foodLegend.Visible = !active; signalLegend.Visible = active;
         if (active) ShowSignalLegend(mode, DisplayedFrame!.Gp16.Influence != null);

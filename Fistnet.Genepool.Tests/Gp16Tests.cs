@@ -64,7 +64,7 @@ internal static class Gp16Tests
         return organism;
     }
 
-    private static IDnaElement Gene(Organism me, byte slot, (DnaTypes Type, TargetTypes Target) wanted)
+    internal static IDnaElement Gene(Organism me, byte slot, (DnaTypes Type, TargetTypes Target) wanted)
     {
         IDnaElement gene = wanted.Type switch
         {
@@ -76,13 +76,13 @@ internal static class Gp16Tests
         return gene;
     }
 
-    private static void N(Organism organism, int gene, int column, float value) => Gp16Oracle.Genes(organism)[gene * 33 + column] = value;
-    private static void W(Organism organism, int slot, int column, float value) => Gp8Audit.Weights(organism)[slot * 28 + column] = value;
-    private static void Publish(Organism organism, params float[] channels) => channels.CopyTo(Gp16Oracle.Published(organism), 0);
-    private static float Squash(float z) => (float)(z / (float)(1f + MathF.Abs(z)));
+    internal static void N(Organism organism, int gene, int column, float value) => Gp16Oracle.Genes(organism)[gene * 33 + column] = value;
+    internal static void W(Organism organism, int slot, int column, float value) => Gp8Audit.Weights(organism)[slot * 28 + column] = value;
+    internal static void Publish(Organism organism, params float[] channels) => channels.CopyTo(Gp16Oracle.Published(organism), 0);
+    internal static float Squash(float z) => (float)(z / (float)(1f + MathF.Abs(z)));
 
     /// <summary>One audited season; the turn of the watched organism, with what its watch reported.</summary>
-    private static Gp16Turn Season(Organism watched, bool compare = false) => new Gp16Audit().Season(watched, compare).Single(t => t.Me == watched);
+    internal static Gp16Turn Season(Organism watched, bool compare = false) => new Gp16Audit().Season(watched, compare).Single(t => t.Me == watched);
 
     private static void Refused<T>(Action action, string message) where T : Exception
     {
@@ -96,7 +96,7 @@ internal static class Gp16Tests
 
     private static string Numbers(float[] values) => string.Join(" ", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
 
-    private static void Heard(float[] expected, float[] actual, string message) =>
+    internal static void Heard(float[] expected, float[] actual, string message) =>
         Check.True(Gp16Oracle.Same(expected, actual), $"{message}: expected {Numbers(expected)}, heard {Numbers(actual)}");
 
     #endregion Small worlds.

@@ -165,6 +165,9 @@ namespace Fistnet.Genepool.Control
                         field.Name == "<InitialOrganismFood>k__BackingField" && options.InitialOrganismFood == 5 ||
                         field.Name == "<FounderRepertoire>k__BackingField" && options.FounderRepertoire == FounderRepertoire.UnrestrictedRandom ||
                         field.Name == "<CellExecution>k__BackingField" && options.CellExecution == CellExecutionMode.Automatic)) continue;
+                    if (value is SimulationPolicy policy && (
+                        field.Name == "<SameSpeciesOnly>k__BackingField" && !policy.SameSpeciesOnly ||
+                        field.Name == "<CheckSpecies>k__BackingField" && !policy.CheckSpecies)) continue;
                     if (value is BoardSquare && field.Name == "foodRegrowthPerAge" && (byte)field.GetValue(value) == 1) continue;
                     if (value is ActionDecision && field.Name == "<ChoiceLabel>k__BackingField") continue;
                     if (value is StrategyNetwork network && (field.Name == "gp8" && network.Gp8 == null

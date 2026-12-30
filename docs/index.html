@@ -102,7 +102,7 @@
 <p>Zoom in on the outlined selection. Short white arrows point in from neighbors. The dashed violet line points in from one more cell. These links record <em>inputs to the decision</em>, a season older than the messages now on the board. If the organism moved, look for a diamond where it decided.</p></div>
 </div>
 <h3 id="case-grid">2 · Turn eight neighbors into four numbers</h3>
-<p>Read in season <strong>2,234</strong>, sent in <strong>2,233</strong>. The # labels identify individual lives. In each little box, read top to bottom: C1, C2, C3, C4. Orange means above zero and blue below. There’s no built-in dictionary where C1 means “food” or C2 means “danger.”</p>
+<p>This example predates species filtering. Read in season <strong>2,234</strong>, sent in <strong>2,233</strong>. The # labels identify individual lives. In each little box, read top to bottom: C1, C2, C3, C4. Orange means above zero and blue below. There’s no built-in dictionary where C1 means “food” or C2 means “danger.”</p>
 <figure>
 <div class="neighbors">
 <div><b>NW · #188689</b><span>+0.083</span><span>+0.002</span><span>+0.042</span><span>+0.019</span></div>
@@ -711,6 +711,7 @@
 </figure>
 
 <h3 id="viewer-links">Signal links: whom did it listen to?</h3>
+<p>The screenshots here show the original open communication setting. With <a href="#settings-species">Same species only</a> enabled, a blocked organism can still occupy a cell and publish signals. It contributes no incoming arrow, lights or messages to the selected organism. See <a href="#signals-species">a worked example</a>.</p>
 <p>With <strong>Signal links</strong> ticked, Original 2D draws where the selected organism read its signals for the decision you are looking at. The arrows point <em>to</em> the listener. They stay visible in every signal mode, also in “Signals: off”.</p>
 <figure>
 <svg role="img" viewBox="0 0 720 200" aria-labelledby="viewer-links-title viewer-links-desc">
@@ -956,7 +957,7 @@ Associated reward +0.10 · GP16</pre>
 <p class="note"><strong>Rounded, but honest.</strong> Three decimals are shown, four for very small numbers, and <code>&lt;0.0001</code> below that. Only an exact zero reads <code>0.000</code>. If adding up by hand is off by 0.001, that’s rounding. Point at a number for all its digits.</p>
 
 <h3 id="viewer-patterns">Tab “Patterns”: who has the same list?</h3>
-<p>The twelve most common action lists among the living, with their number and share. The order counts: <em>Eat, Move, …</em> and <em>Move, Eat, …</em> are two patterns.</p>
+<p>Each pattern is one <strong>species</strong>. The tab shows the twelve most common action lists among the living, with their number and share. The order counts: <em>Eat, Move, …</em> and <em>Move, Eat, …</em> are two patterns.</p>
 <ul>
 <li><strong>Click a card</strong> and all others go dim on the board, in every view. Click it again to end it.</li>
 <li>It also dims Activity and Channel colors, but not a finished Influence comparison.</li>
@@ -1045,7 +1046,7 @@ Associated reward +0.10 · GP16</pre>
 <ul>
 <li><strong>The past before your click.</strong> The actions and decisions of an organism are recorded only while it is selected. Charts are kept for the whole world.</li>
 <li><strong>An earlier season.</strong> There is no rewind and no saved world. See <a href="#engineering-files">what is kept</a>.</li>
-<li><strong>Species, intentions or language.</strong> It shows colors, numbers and results. The meaning of a signal isn’t written anywhere.</li>
+<li><strong>Ancestry from color, intentions or language.</strong> A species is a pattern, not a family tree. The meaning of a signal isn’t written anywhere.</li>
 <li><strong>Whether a choice was good.</strong> “Went through” means that it was carried out. Whether it helped shows only in what comes after.</li>
 </ul>
 <p class="sources">Check the implementation: <a href="../Fistnet.Genepool.Godot/Main.Layout.cs">controls</a> · <a href="../Fistnet.Genepool.Godot/Main.Views.cs">views</a> · <a href="../Fistnet.Genepool.Godot/Main.Panels.cs">panels and keys</a> · <a href="../Fistnet.Genepool.Godot/BoardView2D.cs">Original 2D</a> · <a href="../Fistnet.Genepool.Godot/BoardView3D.cs">Habitat</a> · <a href="../Fistnet.Genepool.Godot/Full3DView.cs">Full 3D</a> · <a href="../Fistnet.Genepool.Godot/ActionMarks.cs">action marks</a> · <a href="../Fistnet.Genepool.Control/Presentation/SignalPresentation.cs">signal colors</a> · <a href="../Fistnet.Genepool.Godot/BoardView2D.Signals.cs">signal links</a> · <a href="../Fistnet.Genepool.Godot/Main.Inspector.cs">Organism, Patterns and Activity</a> · <a href="../Fistnet.Genepool.Godot/BrainPanel.cs">Brain tab and Larger view</a> · <a href="../Fistnet.Genepool.Godot/HistoryView.cs">charts</a>.</p>
@@ -1076,6 +1077,22 @@ Associated reward +0.10 · GP16</pre>
 <div><h4>Vitality</h4><p><strong>Legacy overweight rule</strong> (default): at 50 health or higher an organism is dead, just as at zero or below. More health is not always better.</p><p><strong>Capped health</strong> limits gains to 50 instead. At the cap it can still live, age and take damage.</p></div>
 <div><h4>Predation</h4><p><strong>Damage only</strong> (default) doesn’t move reserves to the attacker.</p><p><strong>Actual reserve transfer</strong> requires another target and costs 1 reserve on a committed attack. A direct lethal hit can move up to 5 from the victim, limited by actual stock and free capacity. It doesn’t create five free units.</p></div>
 </div>
+<h3 id="settings-species">Species: recognition and private communication</h3>
+<p>In <strong>New simulation…</strong>, choose <strong>GP8</strong> or <strong>GP16</strong> under Learning. The <strong>Communication</strong> and <strong>Species sensor</strong> boxes are disabled for the two non-neural rules. There are two separate questions: <em>Can I tell whether that neighbor is my species?</em> and <em>Whose messages can I hear?</em> Neither option creates new species, changes the founders or tells a body which action to select.</p>
+<div class="scroll">
+<table>
+<caption>Two independent switches in New simulation · both off by default</caption>
+<thead><tr><th>Same species only</th><th>Check species</th><th>Neural input from other species</th><th>Sensor 9 checks</th></tr></thead>
+<tbody>
+<tr><td>Off</td><td>Off</td><td>Heard as before</td><td>Same gene sum (original rule)</td></tr>
+<tr><td>Off</td><td>On</td><td>Heard</td><td>Same pattern</td></tr>
+<tr><td>On</td><td>Off</td><td>Filtered out</td><td>Same gene sum</td></tr>
+<tr><td>On</td><td>On</td><td>Filtered out</td><td>Same pattern</td></tr>
+</tbody></table>
+</div>
+<p><strong>Current settings</strong> reloads both switches; other presets and Restore defaults clear them. Restart keeps them. A tick may remain visible while disabled, but it does not apply to a non-neural world. In code a caller can set the flags on a non-neural policy; this records the configuration but has no behavioral effect.</p>
+<p>To try both, enable both switches and create the world. Find a common pattern under <a href="#viewer-patterns">Patterns</a>. Select one member, open Organism Brain, step a season, then choose a row with an arrow toward a neighbor in <a href="#viewer-larger">Larger view</a>. Look for <strong>Same species</strong> in its ninth sensor row and compare the value with other slots. Each row looks in its own direction. Use the recorded decision, not a later board: either organism may have moved or changed pattern.</p>
+<p class="note"><strong>Why is it so quiet?</strong> Random founders can have very different eight-action lists. With filtering on, even a crowded board can initially have few matching neighbors. Use Patterns to watch for a cluster as descendants appear. There’s no guarantee that a cluster will form.</p>
 <h3 id="settings-presets">Comparison presets and buttons</h3>
 <div class="scroll">
 <table><thead><tr><th>Comparison preset</th><th>What it loads</th></tr></thead>
@@ -1257,7 +1274,7 @@ Associated reward +0.10 · GP16</pre>
 </table>
 </div>
 <p>Written in one line, 01010000 00010111 01110111 is red 80, green 23, blue 119: a dark purple. The first slots decide the red and the last ones the blue. That is why a change in slot 1 is easy to see and one in slot 8 hardly at all.</p>
-<p class="warn"><strong>Same color does not mean same DNA.</strong> Color knows nothing about directions and codes. Two purple organisms may be unrelated, aim at different cells and behave differently.</p>
+<p class="note"><strong>Same pattern = same species.</strong> Compare the eight ordered action types, not the rendered pixels. Their unshaded DNA color encodes that exact list; lighting, an overlay or pattern highlighting can change the displayed shade. Direction, individual gene codes, neural weights, current choice and experience are not part of species identity. Two members can specialize by choosing different actions. Switching a direction alone does not change species. Replacing an action type does, including through mutation or infection. The next decision uses the new pattern. A child belongs to whichever pattern it actually receives.</p>
 
 <h3 id="world-inheritance">What a child inherits</h3>
 <p>Every slot of the child comes from the same slot of one parent. Parent 1 is the one that acted, parent 2 is the partner it aimed at. One of two patterns is drawn, each with the same chance:</p>
@@ -1577,7 +1594,7 @@ Associated reward +0.10 · GP16</pre>
 <tr><td>Slot</td><td>One of the eight places for a gene, numbered 1 to 8 in the viewer. In a GP16 world the viewer calls the slots A1 to A8.</td></tr>
 <tr><td>Gene</td><td>An action with a direction (one of the eight neighboring cells, or the organism itself) and a number of its own, the gene code.</td></tr>
 <tr><td>Target</td><td>The cell a gene aims at, and whoever stands there.</td></tr>
-<tr><td>Gene sum</td><td>The eight gene codes of an organism added up. Two organisms with the same gene sum count as "the same kind" for the brain. It is not a species.</td></tr>
+<tr><td>Gene sum</td><td>The eight gene codes of an organism added up. Used by the original detector, some action rules and score-table contexts. It is not the eight-action species key.</td></tr>
 <tr><td>Health, reserves, food in reach, age</td><td>The four numbers of an organism's own state. Reserves are the food it carries (0 to 10). Food in reach is the food on the cell where it stands (0 to 10).</td></tr>
 <tr><td>Weight</td><td>An inherited number that says how strongly one input counts, and in which direction.</td></tr>
 <tr><td>Bias</td><td>A number that is added in every decision, whatever the inputs are.</td></tr>
@@ -1765,7 +1782,7 @@ Associated reward +0.10 · GP16</pre>
 <tr><td>6</td><td>Target on the board</td><td>1 if the target cell exists</td></tr>
 <tr><td>7</td><td>Someone there</td><td>1 if an organism stands on the target cell, also the organism itself</td></tr>
 <tr><td>8</td><td>Target is itself</td><td>1 if the gene aims at the organism itself</td></tr>
-<tr><td>9</td><td>Same gene sum</td><td>1 if the target is another organism with the same gene sum</td></tr>
+<tr><td>9</td><td>Same gene sum / Same species</td><td>1 for another organism with the same sum of gene codes by default. With <a href="#settings-species">Check species</a>, 1 for another organism of the same pattern instead. Otherwise 0.</td></tr>
 <tr><td>10</td><td>Target health</td><td>health of the target / 50</td></tr>
 <tr><td>11</td><td>Target reserves</td><td>reserves of the target / 10</td></tr>
 <tr><td>12</td><td>Target food in reach</td><td>food on the target's cell / 10</td></tr>
@@ -1844,6 +1861,7 @@ Associated reward +0.10 · GP16</pre>
 <p class="note">All eight activations are remembered for the next decision and all eight count for the lights, also those of slots that could not act.</p>
 
 <h4 id="brain-gp8-worked-example-the-lights">Worked example: the lights</h4>
+<p>The lights are produced the same way regardless of the <a href="#settings-species">species switches</a>. With Same species only enabled, foreign lights don’t reach a target sensor or count toward a neighborhood total.</p>
 <p>For each light every neuron multiplies its new activation by its inherited part in that light. The eight products are added. Above zero the light is on.</p>
 <div class="scroll">
 <table>
@@ -1941,6 +1959,7 @@ Associated reward +0.10 · GP16</pre>
 <p>The first 21 are its inputs (the viewer's Larger view lists "all 21 inputs", the bias being the last). The other 12 say what its new value does.</p>
 
 <h4 id="brain-gp16-what-arrives">What arrives</h4>
+<p>With <a href="#settings-species">Same species only</a> enabled, foreign senders contribute zero. A cell marked <strong>blocked</strong> is occupied, not empty. Hover to inspect what was sent. No signal link is drawn for that cell.</p>
 <ul>
 <li><strong>Nearby.</strong> For each channel, what the organisms on the eight neighboring cells sent is added and divided by 8. Always by 8: an empty cell and a cell outside the board count as 0.</li>
 <li><strong>Distant.</strong> Each organism listens to one inherited place, 2 to 12 cells away. It is a place, not a partner: whoever stands there is heard. From 2 to 4 cells away C1 and C2 arrive, from 5 to 12 cells only C1. C3 and C4 never arrive from there.</li>
@@ -2181,7 +2200,19 @@ Associated reward +0.10 · GP16</pre>
 <li><strong>End of t + 1.</strong> If a listener survives, another organism can read its new messages in t + 2. That is the earliest a two-hop relay can arrive. There is no instant wave across the board.</li>
 </ol>
 <p>Even an aging turn or a turn with no possible action updates N memory and prepares messages. The A neurons keep their old activations, no light comes on, and no winner exists to compare. Dying before the calculation is different: nothing is calculated. A message prepared by an organism that dies during the turn isn’t published.</p>
+<h3 id="signals-species">Worked example: a species boundary</h3>
+<figure class="circuit">
+<div class="split"><div>West · same pattern<strong>W → C1 +0.40</strong>Light A on · heard</div><div>East · different pattern<strong>E → C1 +0.80</strong>Light A on · blocked</div></div>
+<div class="down">↓ &nbsp; Other six places empty &nbsp; ↓</div>
+<div class="node"><strong>Receiver · both switches on</strong>Nearby C1 = +0.050<br>Light A around = 0.125</div>
+<div class="split"><div>Slot aimed west<strong>Same species = 1</strong>Target light A = 1</div><div>Slot aimed east<strong>Same species = 0</strong>Target light A = 0</div></div>
+<figcaption>Teaching diagram. West has the receiver’s ordered actions even if its directions differ. East has a different action in one slot. Both send; only one gets through.</figcaption>
+</figure>
+<p>With the filter off, C1 would be (0.40 + 0.80) / 8 = 0.150 and Light A around would be 2 / 8. With it on, the foreign signal contributes zero. The divisor is <em>still eight</em>. The same filter applies to the GP16 distant place before any channels can arrive, even at distance 2. GP8 has only the lights. Movement, reproduction, attack, healing and ordinary observations such as health are not restricted by these switches.</p>
+<p><strong>Check species</strong> is a sensory gene, not a ninth action. Each slot checks its inherited target direction and applies its own sensor weight. A weight of −0.25 contributes −0.25 on a match, zero otherwise. The result can favor or discourage that action, but never changes its eligibility. An empty cell, a place off the board, self or a different species returns 0. Use the separate Someone there and Target is itself inputs to distinguish those cases.</p>
+<p>The board’s Activity and Channel modes show what bodies <em>send</em>, not what every receiver can hear. A bright tile can be blocked for the selected organism. A comparison in silence removes only the channels that reached the receiver; it leaves the species check and filtered lights intact.</p>
 <h3 id="signals-distance">Who can hear what?</h3>
+<p>The ranges below apply to permitted senders. With <a href="#settings-species">Same species only</a> on, a different pattern contributes zero at every distance.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Place relative to receiver</th><th>Channels delivered</th><th>Example</th></tr></thead>
@@ -2490,6 +2521,8 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <tr><td><code>Policy.ExplorationPercent</code></td><td>0–100</td><td>10</td><td>no</td></tr>
 <tr><td><code>Policy.MaximumHealth</code></td><td>1–10,000, for <code>Capped</code></td><td>50</td><td>no</td></tr>
 <tr><td><code>Policy.AttackCost</code></td><td>0–10, for <code>ReserveTransfer</code></td><td>1</td><td>no</td></tr>
+<tr><td><code>Policy.SameSpeciesOnly</code></td><td>Filter incoming neural messages by pattern</td><td>false</td><td>GP8 / GP16</td></tr>
+<tr><td><code>Policy.CheckSpecies</code></td><td>Use the directional pattern detector at input 9</td><td>false</td><td>GP8 / GP16</td></tr>
 <tr><td><code>Policy.AttackFoodLimit</code></td><td>0–10, for <code>ReserveTransfer</code></td><td>5</td><td>no</td></tr>
 <tr><td><code>Mode</code></td><td><code>Production</code>, <code>DeterministicReference</code></td><td>the first</td><td>no</td></tr>
 <tr><td><code>CellExecution</code></td><td><code>Automatic</code>, <code>Serial</code>, <code>BoundedParallel</code> (phases 1 and 2 on up to four threads)</td><td><code>Automatic</code>, at present the same as <code>Serial</code></td><td>no</td></tr>
@@ -2541,7 +2574,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <thead><tr><th scope="col">You change</th><th scope="col">Run at least</th><th scope="col">Update here</th></tr></thead>
 <tbody>
 <tr><td>An action, food, age or health</td><td><code>--all</code>. Recorded worlds will differ; see the warning below.</td><td><a href="#actions">Actions</a>, <a href="#world">Life on the board</a></td></tr>
-<tr><td>A brain or the signals</td><td><code>--group gp8</code>, <code>gp16</code>, <code>gp16-legacy</code>, <code>brain-view</code>, then <code>--all</code></td><td><a href="#brain">Brains</a>, <a href="#signals">Signals</a>, GP8.md or GP16.md</td></tr>
+<tr><td>A brain or the signals</td><td><code>--group gp8</code>, <code>gp16</code>, <code>gp16-legacy</code>, <code>species</code>, <code>brain-view</code>, then <code>--all</code></td><td><a href="#brain">Brains</a>, <a href="#signals">Signals</a>, GP8.md or GP16.md</td></tr>
 <tr><td>A starting setting</td><td><code>--group godot-settings</code>, <code>founder-setup</code>, <code>viewer-backend</code>, and the viewer check <code>smoke</code></td><td><a href="#settings">New simulation</a>, the options table above</td></tr>
 <tr><td>What a frame contains</td><td><code>--group viewer-backend</code>, <code>season-observation</code>, <code>brain-view</code></td><td><a href="#engineering-api">the engine from your own code</a></td></tr>
 <tr><td>A view, a panel or a text on screen</td><td>the matching <a href="#tests-viewer">viewer check</a>, with a window</td><td><a href="#viewer">Viewer &amp; controls</a>, and any picture that shows it</td></tr>
@@ -2561,7 +2594,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <h3 id="tests-first">Your first check</h3>
 <p>From the repository folder:</p>
 <pre><code>dotnet run --project Fistnet.Genepool.Tests -c Release -- --all</code></pre>
-<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. In this edition there are 240 cases. On one desktop computer they took a little over two minutes in Release and a little over three in Debug.</p>
+<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. The species upgrade brings the suite to 259 cases, including 19 in the <code>species</code> group. Before that there were 240 cases. On one desktop computer those took a little over two minutes in Release and a little over three in Debug.</p>
 <p><code>-c Release</code> is safe here. It builds only the simulation and the tests, so <code>Genepool.exe</code> still starts afterwards. The examples below use a short name for the finished program:</p>
 <pre><code>$t = '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe'
 &amp; $t --group gp16
@@ -2646,9 +2679,10 @@ $LASTEXITCODE   # 0 = everything passed</code></pre>
 <tr><td><code>founder-setup</code></td><td>Are the founders made as the settings say?</td></tr>
 <tr><td><code>ecology</code></td><td>Does the long-term observer count correctly?</td></tr>
 <tr><td><code>production</code></td><td>Do production worlds with the older rules still match their recorded results?</td></tr>
-<tr><th scope="rowgroup" rowspan="5">Learning and brains</th><td><code>learning</code></td><td>Do the two older rules learn and forget as described?</td></tr>
+<tr><th scope="rowgroup" rowspan="6">Learning and brains</th><td><code>learning</code></td><td>Do the two older rules learn and forget as described?</td></tr>
 <tr><td><code>gp8</code></td><td>Does every brain see, decide, learn and inherit as GP8.md says? Two worlds are calculated a second time.</td></tr>
 <tr><td><code>gp16</code></td><td>The same for inference, signals and distant places. In one case four organisms together work out “both A and B”, over two hops.</td></tr>
+<tr><td><code>species</code></td><td>Do directional recognition, filtered lights and GP16 channels agree with the recorded decision and settings?</td></tr>
 <tr><td><code>gp16-legacy</code></td><td>Do the three older rules still give the worlds they gave before GP16?</td></tr>
 <tr><td><code>brain-view</code></td><td>Does the brain tab get exactly what the brain saw?</td></tr>
 <tr><th scope="rowgroup" rowspan="4">What the viewer shows</th><td><code>viewer-backend</code></td><td>Are frames true copies? Do pause, step and restart behave?</td></tr>
@@ -2835,6 +2869,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <tr><td><code>full3d</code></td><td>Full 3D and the hiding of panels in all views</td><td><code>r04_step3_full3d_headless.json</code></td><td><code>r04_step3_full3d_verification.json</code></td></tr>
 <tr><td><code>brain</code></td><td>The brain tab and its larger view</td><td><code>brain_headless.json</code></td><td><code>brain_verification.json</code></td></tr>
 <tr><td><code>gp16</code></td><td>Signals on the board, links, influence</td><td><code>gp16_headless.json</code></td><td><code>gp16_verification.json</code></td></tr>
+<tr><td><code>species</code></td><td>Species options, blocked links and lights, sensor 9, live GP8 and GP16 turns</td><td><code>species_headless.json</code></td><td><code>species_verification.json</code></td></tr>
 <tr><td><code>benchmark</code></td><td>Drawing speed of Original 2D, 45 seconds</td><td>needs a window</td><td><code>r04_step1_godot_benchmark.json</code></td></tr>
 <tr><td><code>step4-benchmark</code></td><td>Drawing speed of Habitat, 40 seconds</td><td>needs a window</td><td><code>r04_step1_godot_step4_benchmark.json</code></td></tr>
 <tr><td><code>full3d-benchmark</code></td><td>Drawing speed of Full 3D, about 5 minutes</td><td>needs a window</td><td><code>r04_step3_full3d_benchmark.json</code></td></tr>
@@ -2886,6 +2921,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <dt>#ID · founder · generation</dt><dd>A number identifies one life in this run. Initial bodies are founders. Generation counts descent, not time alive. <a href="#world-life">Life history</a>.</dd>
 <dt>Season · cycle · round</dt><dd>One world update; eight updates for the ground; eight action opportunities plus an aging turn for one organism. <a href="#world-clock">Timeline</a>.</dd>
 <dt>Local · carried · vitality</dt><dd>Ground food; reserves inside a body; the health policy. Health and food have different scales. <a href="#world-food">Resource flows</a>.</dd>
+<dt>Species · Check species</dt><dd>A species is a pattern, not a separate ID. One sensor can recognize the pattern of a neighbor; a separate switch can block messages from other patterns. <a href="#settings-species">Switches</a> · <a href="#signals-species">Worked example</a>.</dd>
 <dt>Slot · target · pattern</dt><dd>One of eight DNA positions; where its instruction points; the ordered list of action types shared by similarly colored bodies. <a href="#world-dna">DNA</a>.</dd>
 <dt>Eligible · chosen · went through</dt><dd>Permitted to compete; selected; judged effective by the learning rule. A fourth question, whether it helped survival, isn’t answered by any of these. <a href="#actions-possible">Action outcomes</a>.</dd>
 <dt>Context · reward</dt><dd>A situation used for looking up earlier experience, and feedback from an outcome. These are central to <a href="#brain-scores">the two non-neural policies</a>.</dd>

@@ -88,17 +88,18 @@ internal static class Gp16Oracle
             typeof(Gp16Brain).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(organism.Brain.Gp16, value);
     }
 
-    private static float Channel(int x, int y, int channel)
+    private static float Channel(Organism listener, int x, int y, int channel)
     {
         if (x < 0 || y < 0 || x >= Board.BOARD_SIZE || y >= Board.BOARD_SIZE) return 0f;
         Organism sender = Board.BoardElement[x, y].Occupant;
-        return sender?.Brain.Gp16 == null ? 0f : Published(sender)[channel];
+        return sender?.Brain.Gp16 == null || !Gp8Audit.Hears(listener, sender) ? 0f : Published(sender)[channel];
     }
 
     /// <summary>
     /// What the organism of this cell hears at the start of a season, read from the board before anyone acts:
     /// the eight adjacent cells added in dy, dx order and divided by eight, then the one distant cell,
-    /// two channels up to a distance of four and one beyond. A missing sender counts as zero.
+    /// two channels up to a distance of four and one beyond. A missing sender counts as zero, and so does
+    /// one of another species when the world lets only the same species be heard.
     /// </summary>
     public static float[] Received(BoardSquare square)
     {
@@ -110,11 +111,11 @@ internal static class Gp16Oracle
             float total = 0f;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
-                    if (dx != 0 || dy != 0) total = (float)(total + Channel(x + dx, y + dy, channel));
+                    if (dx != 0 || dy != 0) total = (float)(total + Channel(square.Occupant, x + dx, y + dy, channel));
             received[channel] = (float)(total / 8f);
         }
         int width = Math.Max(Math.Abs(brain.OffsetX), Math.Abs(brain.OffsetY)) <= 4 ? 2 : 1;
-        for (int channel = 0; channel < width; channel++) received[4 + channel] = Channel(x + brain.OffsetX, y + brain.OffsetY, channel);
+        for (int channel = 0; channel < width; channel++) received[4 + channel] = Channel(square.Occupant, x + brain.OffsetX, y + brain.OffsetY, channel);
         return received;
     }
 
@@ -240,8 +241,8 @@ internal sealed class Gp16Turn
 
 /// <summary>
 /// Plays a season and holds every organism on the board to the GP16 contract: what it hears, infers, chooses,
-/// remembers and publishes, and what a child gets. The sensors come from Gp8Brain.Sense, as the contract says;
-/// everything else is worked out here from the board itself.
+/// remembers and publishes, and what a child gets. The sensors come from Gp8Brain.Sense, as the contract says, and are
+/// held to Gp8Audit when a species option is on; everything else is worked out here from the board itself.
 /// </summary>
 internal sealed class Gp16Audit
 {
@@ -301,6 +302,8 @@ internal sealed class Gp16Audit
         Organism me = square.Occupant;
         var seen = new float[128];
         Gp8Brain.Sense(ExecuteOrganismSequenceRule.BuildCandidates(square), ExecuteOrganismSequenceRule.Crowd(square), seen);
+        if (Board.RunOptions.Policy is { SameSpeciesOnly: true } or { CheckSpecies: true })
+            Check.True(Gp16Oracle.Same(seen, Gp8Audit.See(square)), "A sensor differs from what the board shows");
         float[] w = Gp8Audit.Weights(me).ToArray(), h = Gp8Audit.Activations(me).ToArray(), p = Gp8Audit.Learned(me).ToArray();
         float[] n = Gp16Oracle.Genes(me).ToArray(), u = Gp16Oracle.States(me).ToArray(), received = Gp16Oracle.Received(square);
         bool infers = !me.IsDead && me.Age < Organism.MAX_AGE, mayAct = Check.Field<byte>(me, "currentSequenceIndex") < 8;

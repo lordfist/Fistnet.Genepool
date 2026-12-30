@@ -26,7 +26,9 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 | Heal | Gives health to a target with the same sum of gene codes, for example itself |
 | Infect | Tries to replace up to two DNA slots of the target |
 
-**Colour is DNA.** The eight actions together give the red, green and blue of an organism. The same colour means the same actions in the same order. The directions and the learned behaviour can still differ.
+**A species is a pattern.** The eight action types in order give an organism its base DNA colour. Members of one species can have different directions, brains and behaviour. There is no separate species ID or change to the starting population.
+
+For GP8 and GP16, **New simulation…** has two independent options, off by default. Restrict neural communication to the same species, or give each action a directional **Check species** sensor instead of the original gene-sum check, or use both. See the [switches](docs/index.html#settings-species) and [worked example](docs/index.html#signals-species).
 
 ## The viewer
 

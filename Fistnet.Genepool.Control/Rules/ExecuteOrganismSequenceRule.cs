@@ -35,20 +35,23 @@ namespace Fistnet.Genepool.Control.Rules
             Organism organism = boardSquare.Occupant;
             if (organism.Brain.Gp16 is not { } inference) return organism.PrepareSeason(candidates, Crowd(boardSquare));
             Span<float> received = stackalloc float[Gp16Kernel.Received];
-            signals.Receive(boardSquare.Position.X, boardSquare.Position.Y, inference.OffsetX, inference.OffsetY, received);
+            signals.Receive(organism, boardSquare.Position.X, boardSquare.Position.Y, inference.OffsetX, inference.OffsetY, received);
             return organism.PrepareSeason(candidates, Crowd(boardSquare), received, influence);
         }
 
         // Each adjacent cell once, whatever the genes aim at. Signals change only between seasons.
         internal static Gp8Crowd Crowd(BoardSquare boardSquare)
         {
-            if (boardSquare.Occupant?.Brain.Gp8 == null) return default;
+            Organism observer = boardSquare.Occupant;
+            if (observer?.Brain.Gp8 == null) return default;
             int first = 0, second = 0, column = boardSquare.Position.X, line = boardSquare.Position.Y;
             for (int x = Math.Max(0, column - 1); x <= Math.Min(Board.BOARD_SIZE - 1, column + 1); x++)
                 for (int y = Math.Max(0, line - 1); y <= Math.Min(Board.BOARD_SIZE - 1, line + 1); y++)
                 {
                     if (x == column && y == line) continue;
-                    int shown = Board.BoardElement[x, y].Occupant?.Brain.Gp8?.Signals ?? 0;
+                    Organism neighbour = Board.BoardElement[x, y].Occupant;
+                    int shown = neighbour?.Brain.Gp8?.Signals ?? 0;
+                    if (shown == 0 || !observer.CanHear(neighbour)) continue;
                     first += shown & 1; second += shown >> 1;
                 }
             return new Gp8Crowd(first, second);

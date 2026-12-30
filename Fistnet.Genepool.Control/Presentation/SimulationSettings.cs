@@ -24,6 +24,9 @@ namespace Fistnet.Genepool.Control.Presentation
         public LearningPolicy Learning { get; set; }
         public HealthPolicy Health { get; set; }
         public AttackPolicy Attack { get; set; }
+        // The draft keeps both species options under every learning rule, but only a world with neural brains gets them.
+        public bool SameSpeciesOnly { get; set; }
+        public bool CheckSpecies { get; set; }
         public SimulationPolicy LoadedPolicy => policy;
 
         public SimulationSettings(SimulationRunOptions current)
@@ -31,6 +34,9 @@ namespace Fistnet.Genepool.Control.Presentation
             original = current ?? new SimulationRunOptions();
             ApplyPreset(0);
         }
+
+        /// <summary>The learning rules with neural brains, the only ones that use the species options.</summary>
+        public static bool HasBrains(LearningPolicy learning) => learning is LearningPolicy.Gp8 or LearningPolicy.Gp16;
 
         public void ApplyPreset(int index)
         {
@@ -41,6 +47,7 @@ namespace Fistnet.Genepool.Control.Presentation
             CellFood = options.InitialCellFood; Regrowth = options.FoodRegrowthPerAge;
             Reserves = options.InitialOrganismFood; FounderDna = options.FounderRepertoire;
             Learning = policy.Learning; Health = policy.Health; Attack = policy.Attack;
+            SameSpeciesOnly = policy.SameSpeciesOnly; CheckSpecies = policy.CheckSpecies;
             RandomSeed = true;
             if (index == 2) Learning = LearningPolicy.BoundedExploratory;
             if (index == 3) Health = HealthPolicy.Capped;
@@ -62,6 +69,7 @@ namespace Fistnet.Genepool.Control.Presentation
                 Policy = new SimulationPolicy
                 {
                     Learning = Learning, Health = Health, Attack = Attack,
+                    SameSpeciesOnly = SameSpeciesOnly && HasBrains(Learning), CheckSpecies = CheckSpecies && HasBrains(Learning),
                     ExternalContextLimit = policy.ExternalContextLimit, ExplorationPercent = policy.ExplorationPercent,
                     MaximumHealth = policy.MaximumHealth, AttackCost = policy.AttackCost, AttackFoodLimit = policy.AttackFoodLimit
                 }

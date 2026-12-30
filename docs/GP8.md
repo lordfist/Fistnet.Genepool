@@ -46,10 +46,19 @@ All values are taken before anyone acts. Numbers are limited to 0–1; yes is 1 
 | 5 | the target cell is on the board |
 | 6 | someone is there (also the organism itself) |
 | 7 | the target is the organism itself |
-| 8 | the target is another organism with the same sum of gene codes |
+| 8 | the target is another organism with the same sum of gene codes (default), or the same species when `CheckSpecies` is on |
 | 9–11 | health / 50, reserves / 10 and food in reach / 10 of the target |
 | 12, 13 | light A and light B of the target, if it is another organism |
 | 14, 15 | how many of the eight adjacent cells show light A and light B, divided by 8 |
+
+## Recognition and communication (GP8 and GP16)
+
+A species is exactly the ordered list of eight action types shown by **Patterns**. It is the base DNA colour, not the displayed shading, a lineage, the sum of gene codes, or a match of directions. Compare the patterns at decision time.
+
+- `SimulationPolicy.CheckSpecies`: switch the ninth sensory gene (offset 8) from gene sum to **Check species**. It uses the inherited direction and sensor weight of each slot. Another matching organism gives 1; a different pattern, self, empty or off-board gives 0. This needs neither a turn nor an extra action slot. It does not change the Heal condition or other non-neural rules.
+- `SimulationPolicy.SameSpeciesOnly`: ignore the lights of other species, both on direct targets and in the two surrounding fractions. Still divide by eight. The GP16 channels follow the same filter. Other sensor values, including occupancy, remain available.
+
+The options are independent and both default to false. [Worked example](index.html#signals-species).
 
 ## During a season
 

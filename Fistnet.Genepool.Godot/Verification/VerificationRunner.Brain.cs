@@ -22,10 +22,12 @@ public partial class VerificationRunner
 
     // ---- Tools ----
 
-    private async Task<Main> BrainWorld(LearningPolicy learning, int seasons)
+    private Task<Main> BrainWorld(LearningPolicy learning, int seasons) => BrainWorld(new SimulationPolicy { Learning = learning }, seasons);
+
+    private async Task<Main> BrainWorld(SimulationPolicy policy, int seasons)
     {
         Main main = GD.Load<PackedScene>("res://Scenes/Main.tscn").Instantiate<Main>();
-        main.InitialOptions = new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, Policy = new SimulationPolicy { Learning = learning } };
+        main.InitialOptions = new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, Policy = policy };
         viewer = main; AddChild(main); BrainTabs.CurrentTab = 1;
         await WaitFor(() => main.DisplayedFrame is { Season: 0, Status: "Paused" }, "brain world", 20);
         main.SpeedBox.Select(5); main.SpeedBox.EmitSignal(OptionButton.SignalName.ItemSelected, 5L);

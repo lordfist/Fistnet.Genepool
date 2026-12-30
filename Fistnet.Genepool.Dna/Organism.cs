@@ -56,6 +56,21 @@ namespace Fistnet.Genepool.Dna
 
         public List<IDnaElement> DnaSequence { get; protected set; }
         public StrategyNetwork Brain { get; private set; }
+
+        /// <summary>The species: the action types of all genes in slot order, three bits each, without their directions. Also the DNA colour.</summary>
+        public int SpeciesCode
+        {
+            get
+            {
+                int code = 0;
+                foreach (IDnaElement gene in DnaSequence) code = (code << 3) | (byte)gene.DnaType;
+                return code;
+            }
+        }
+
+        /// <summary>Whether lights and signals of this sender may arrive here. Range and delay are decided elsewhere.</summary>
+        public bool CanHear(Organism other) => other != null && (!Common.Policy.SameSpeciesOnly || SpeciesCode == other.SpeciesCode);
+
         private bool _isActive;
         private byte currentSequenceIndex;
         private byte _reproductionsInAge;

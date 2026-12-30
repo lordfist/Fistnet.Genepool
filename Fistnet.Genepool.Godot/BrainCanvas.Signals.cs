@@ -49,7 +49,8 @@ public sealed partial class BrainSources : BrainCanvas
     protected override float Build(BrainScene scene, float width)
     {
         ViewBrainTurn? turn = scene.Turn;
-        float y = Heading(0, width, "SIGNALS IT RECEIVED", "All four channels of the eight neighbours, and one or two channels of one distant place. Nothing here claims that they mean anything.");
+        bool filtered = scene.Brain!.SameSpeciesOnly;
+        float y = Heading(0, width, "SIGNALS IT RECEIVED", "All four channels of the eight neighbours, and one or two channels of one distant place" + (filtered ? ", only from the same species" : "") + ". Nothing here claims that they mean anything.");
         if (turn == null) return Now(scene, y, width);
 
         ViewGp16Turn part = scene.Signals!;
@@ -65,7 +66,7 @@ public sealed partial class BrainSources : BrainCanvas
         float below = Wrapped(aside, y + high * 2 - 1, cell - 8, $"{Way(dx, dy)}, distance {distance}", 10, Main.Muted);
         Tip(new Rect2(aside, y + high * 2 - 1, cell - 8, below - y - high * 2 + 1), "Every organism listens to one place that keeps the same direction and distance from it. It is a place, not a certain organism.\nUp to distance 4 the channels C1 and C2 arrive from there, farther away only C1. Diagonal steps count as one.");
         y = Math.Max(y + high * 3, below) + 2;
-        y = Wrapped(0, y, width, "Lines 1–4 are C1–C4. Orange: above zero, blue: below. × and struck out: shown there, but does not reach this far.", 10, Main.Muted) + 6;
+        y = Wrapped(0, y, width, "Lines 1–4 are C1–C4. Orange: above zero, blue: below. × and struck out: shown there, but does not reach this far." + (filtered ? " Blocked: another species, so nothing arrives." : ""), 10, Main.Muted) + 6;
 
         // The eight numbers that all inference neurons got.
         float label = 48, column = Math.Min(76, (width - label) / 4);
@@ -78,14 +79,15 @@ public sealed partial class BrainSources : BrainCanvas
                 float value = part.Received[row * 4 + c]; bool arrived = row == 1 ? far.Delivered(c) : part.Sources.Take(ViewGp16Turn.Distant).Any(source => source.Delivered(c)); string name = Gp16Explanation.ChannelNames[c];
                 Number(label + c * column, y, column - 4, 18, Signed(value), arrived ? ChannelColor.Of(value) : Faint);
                 Tip(new Rect2(label + c * column, y, column, 18), (row == 0 ? $"{name} of the neighbours, added up and divided by eight: {Exact(value)}" : $"{name} of the distant place: {Exact(value)}") + (arrived ? ""
-                    : "\nZero because " + (row == 0 ? "no neighbour was there." : far.Place == ViewPlace.Outside ? "the place is beyond the edge." : far.Place == ViewPlace.Empty ? "nobody was there." : name + " does not reach this far.")));
+                    : "\nZero because " + (row == 0 ? part.Sources.Take(ViewGp16Turn.Distant).Any(source => source.SpeciesBlocked) ? "every neighbour was of another species and blocked." : "no neighbour was there."
+                        : far.SpeciesBlocked ? "the organism there was of another species and blocked." : far.Place == ViewPlace.Outside ? "the place is beyond the edge." : far.Place == ViewPlace.Empty ? "nobody was there." : name + " does not reach this far.")));
             }
             y += 19;
         }
         return y + 4;
     }
 
-    /// <summary>Nobody there, no cell there, and a delivered zero are three different pictures: a dark cell, slanted lines, and a cell with numbers.</summary>
+    /// <summary>Nobody there, no cell there, another species that is not heard, and a delivered zero are four different pictures: a dark cell, slanted lines, the word blocked, and a cell with numbers.</summary>
     private void Place(ViewSource source, Rect2 area, bool distant)
     {
         float x = area.Position.X, y = area.Position.Y, width = area.Size.X; string where = distant ? "Distant place" : "Cell";
@@ -101,6 +103,11 @@ public sealed partial class BrainSources : BrainCanvas
             Tip(area, $"{where} {source.X}, {source.Y}: " + (source.Place == ViewPlace.Outside ? "beyond the edge of the board, so nothing arrives" : "empty, so nothing arrives")); return;
         }
         Number(x + 2, y + 1, width - 4, 13, $"#{source.OrganismId}", Main.Muted, HorizontalAlignment.Center, 9);
+        if (source.SpeciesBlocked)
+        {
+            Text(x, y + 23, width, 16, "blocked", 10, Main.Ink, HorizontalAlignment.Center);
+            Tip(area, $"{where} {source.X}, {source.Y}: organism #{source.OrganismId} is of another species, so nothing arrives. It was showing\n" + string.Join("\n", source.Values.Select((value, c) => $"C{c + 1}: {Exact(value)}, blocked"))); return;
+        }
         for (int c = 0; c < 4; c++)
         {
             float value = source.Values[c], line = y + 14 + c * 12; bool delivered = source.Delivered(c); var bar = new Rect2(x + 17, line, width - 20, 11);
@@ -122,7 +129,7 @@ public sealed partial class BrainSources : BrainCanvas
         ViewGp16State now = scene.SignalsNow!; int x = scene.Organism!.X + now.OffsetX, line = scene.Organism.Y + now.OffsetY; bool inside = x >= 0 && line >= 0 && x < scene.Board.Width && line < scene.Board.Height;
         y = Wrapped(0, y, width, $"Its distant place lies {Way(now.OffsetX, now.OffsetY)}, at distance {Gp16Explanation.Distance(now.OffsetX, now.OffsetY)}: " +
             (inside ? $"cell {x}, {line}." : "beyond the edge of the board.") + (Gp16Explanation.DistantReach(now.OffsetX, now.OffsetY) == 2 ? " C1 and C2 reach it from there." : " Only C1 reaches it from there."), 12, Main.Ink);
-        y = Wrapped(0, y + 2, width, scene.Organism.IsAlive ? "It also receives all four channels of its eight neighbours. What arrives appears with the next season." : "It is dead and receives nothing more.", 11, Main.Muted);
+        y = Wrapped(0, y + 2, width, scene.Organism.IsAlive ? $"It also receives all four channels of its eight neighbours. {(scene.Brain!.SameSpeciesOnly ? "Only the same species is heard. " : "")}What arrives appears with the next season." : "It is dead and receives nothing more.", 11, Main.Muted);
         return y + 4;
     }
 
@@ -136,8 +143,9 @@ public sealed partial class BrainSent : BrainCanvas
 
     protected override float Build(BrainScene scene, float width)
     {
+        string same = scene.Brain!.SameSpeciesOnly ? " of the same species" : "";
         ViewBrainTurn? turn = scene.Turn; ViewGp16Turn? part = scene.Signals; bool alive = scene.Organism!.IsAlive; const float label = 26, line = 20; float half = (Math.Min(width, 420) - label) / 2;
-        float y = Heading(0, width, turn == null ? "SIGNALS IT SHOWS NOW" : "SIGNALS IT SENT", "Four numbers between −1 and +1 that others can read one season later. Nothing here claims that they mean anything.");
+        float y = Heading(0, width, turn == null ? "SIGNALS IT SHOWS NOW" : "SIGNALS IT SENT", $"Four numbers between −1 and +1 that others{same} can read one season later. Nothing here claims that they mean anything.");
         Text(label, y, half, 14, turn == null ? "shown now" : "wanted to send", 10, Main.Muted); if (turn != null) Text(label + half, y, half, 14, "shown afterwards", 10, Main.Muted); y += 15;
         for (int c = 0; c < 4; c++)
         {
@@ -152,8 +160,8 @@ public sealed partial class BrainSent : BrainCanvas
             }
             y += line;
         }
-        y = Wrapped(0, y + 2, width, turn == null ? alive ? "Others can read this in their next decision." : "It is dead: nobody can read anything from it."
-            : part!.Published != null ? $"Sent in season {turn.Season:N0}, readable by others in season {turn.Season + 1:N0}." : $"It died in season {turn.Season:N0}: nobody could read what it wanted to send.", 11, turn != null && part!.Published == null ? Gold : Main.Muted);
+        y = Wrapped(0, y + 2, width, turn == null ? alive ? $"Others{same} can read this in their next decision." : "It is dead: nobody can read anything from it."
+            : part!.Published != null ? $"Sent in season {turn.Season:N0}, readable by others{same} in season {turn.Season + 1:N0}." : $"It died in season {turn.Season:N0}: nobody could read what it wanted to send.", 11, turn != null && part!.Published == null ? Gold : Main.Muted);
         return y + 4;
     }
 

@@ -20,6 +20,9 @@ public partial class SettingsDialog : Window
     public OptionButton Learning { get; private set; } = null!;
     public OptionButton Vitality { get; private set; } = null!;
     public OptionButton Predation { get; private set; } = null!;
+    /// <summary>Both species options need neural brains. Under another learning rule they are disabled and left out of the new world.</summary>
+    public CheckBox SameSpeciesOnly { get; private set; } = null!;
+    public CheckBox CheckSpecies { get; private set; } = null!;
     public Button CreateButton { get; private set; } = null!;
     private Label error = null!;
     private bool built;
@@ -30,7 +33,7 @@ public partial class SettingsDialog : Window
     {
         Build(); Draft = new SimulationSettings(current); Preset.Select(0); LoadDraft();
         error.Text = "";
-        PopupCenteredClamped(new Vector2I(630, 710), .92f);
+        PopupCenteredClamped(new Vector2I(630, 820), .92f);
     }
 
     public void ApplyPreset(int index)
@@ -74,6 +77,10 @@ public partial class SettingsDialog : Window
         Vitality = Main.MakeOptions("Vitality", "Legacy overweight rule", "Capped health");
         Predation = Main.MakeOptions("Predation", "Damage only", "Actual reserve transfer");
         PolicyRow("Learning", Learning); PolicyRow("Vitality", Vitality); PolicyRow("Predation", Predation);
+        SameSpeciesOnly = new CheckBox { Name = "SameSpeciesOnly", Text = "Same species only" }; PolicyRow("Communication", SameSpeciesOnly);
+        CheckSpecies = new CheckBox { Name = "CheckSpecies", Text = "Check species" }; PolicyRow("Species sensor", CheckSpecies);
+        Learning.ItemSelected += _ => UpdateSpeciesOptions();
+        body.AddChild(Note("A species is a pattern: the same eight action types in the same order. Both species options need GP8 or GP16 brains."));
         body.AddChild(Note("A cycle is eight seasons. The board stays 100 × 100. The chosen seed and active settings remain visible in the viewer. Restart repeats the same configuration and seed."));
         error = Note("", Main.Error); error.Name = "SettingsError"; body.AddChild(error);
         var actions = new HBoxContainer(); actions.AddThemeConstantOverride("separation", 10); shell.AddChild(actions);
@@ -92,10 +99,20 @@ public partial class SettingsDialog : Window
         FounderDna.Select((int)Draft.FounderDna); Learning.Select((int)Draft.Learning);
         Vitality.Select((int)Draft.Health); Predation.Select((int)Draft.Attack);
         RandomSeed.ButtonPressed = Draft.RandomSeed; SeedValue.Editable = !Draft.RandomSeed;
+        SameSpeciesOnly.ButtonPressed = Draft.SameSpeciesOnly; CheckSpecies.ButtonPressed = Draft.CheckSpecies; UpdateSpeciesOptions();
         var policy = Draft.LoadedPolicy;
         Learning.TooltipText = $"Bounded option: {policy.ExternalContextLimit} external contexts, {policy.ExplorationPercent}% exploration. Unseen contexts are tried first. GP8: every organism has eight neurons that it inherits; it sees its surroundings and the signals of its neighbours. GP16: the same, and eight inference genes that send four signed channels and read those of the neighbours and of one distant place.";
         Vitality.TooltipText = $"Capped option: maximum health {policy.MaximumHealth}. Legacy overweight behavior remains available.";
         Predation.TooltipText = $"Reserve transfer: attack costs {policy.AttackCost}; direct lethal hits transfer up to {policy.AttackFoodLimit} actual victim reserves within carrying capacity.";
+    }
+
+    private void UpdateSpeciesOptions()
+    {
+        bool brains = SimulationSettings.HasBrains((LearningPolicy)Learning.Selected);
+        string unused = brains ? "" : "Not used with this learning rule. Choose GP8 or GP16 brains first.\n";
+        SameSpeciesOnly.Disabled = CheckSpecies.Disabled = !brains;
+        SameSpeciesOnly.TooltipText = unused + "On: lights A and B and the GP16 signals arrive only from organisms of the same species. Off: they arrive from every species. What an organism sees of others and what it can do to them stays the same.";
+        CheckSpecies.TooltipText = unused + "On: each of the eight genes checks whether another organism of the same species is in its target direction. This is a sense with an inherited weight, not an action. It replaces the sensor \"Same gene sum\". Off: that sensor stays.";
     }
 
     public SimulationRunOptions ReadOptions(int generatedSeed)
@@ -105,6 +122,7 @@ public partial class SettingsDialog : Window
         Draft.CellFood = (int)CellFood.Value; Draft.Regrowth = (int)Regrowth.Value; Draft.Reserves = (int)Reserves.Value;
         Draft.FounderDna = (FounderRepertoire)FounderDna.Selected; Draft.Learning = (LearningPolicy)Learning.Selected;
         Draft.Health = (HealthPolicy)Vitality.Selected; Draft.Attack = (AttackPolicy)Predation.Selected;
+        Draft.SameSpeciesOnly = SameSpeciesOnly.ButtonPressed; Draft.CheckSpecies = CheckSpecies.ButtonPressed;
         return Draft.CreateOptions(generatedSeed);
     }
 

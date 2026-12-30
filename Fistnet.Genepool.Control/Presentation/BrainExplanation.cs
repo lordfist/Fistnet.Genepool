@@ -26,7 +26,7 @@ namespace Fistnet.Genepool.Control.Presentation
     /// <summary>Turns a recorded decision into the numbers a viewer shows. It never asks the simulation or the kernel again.</summary>
     public static class BrainExplanation
     {
-        /// <summary>The sixteen sensors in the order of their columns (docs/GP8.md, "What a gene sees").</summary>
+        /// <summary>The sixteen sensors in the order of their columns (docs/GP8.md, "What a gene sees"), without CheckSpecies. See <see cref="SensorName"/>.</summary>
         public static readonly IReadOnlyList<string> SensorNames = Array.AsReadOnly(new[]
         {
             "Own health", "Own reserves", "Own food in reach", "Own age", "Action possible", "Target on the board", "Someone there", "Target is itself",
@@ -40,6 +40,12 @@ namespace Fistnet.Genepool.Control.Presentation
             "another organism, yes = 1", "health / 50", "reserves / 10", "food / 10", "on = 1", "on = 1", "cells with light A / 8", "cells with light B / 8"
         });
 
+        /// <summary>The name of a sensor in a world with or without CheckSpecies, which replaces the comparison of gene sums.</summary>
+        public static string SensorName(int sensor, bool checkSpecies) => checkSpecies && sensor == CheckSpeciesGene.Sensor ? "Same species" : SensorNames[sensor];
+
+        public static string SensorScale(int sensor, bool checkSpecies) =>
+            checkSpecies && sensor == CheckSpeciesGene.Sensor ? "another organism of the same species in the target cell, yes = 1" : SensorScales[sensor];
+
         /// <summary>The same steps in the same order as <see cref="Gp8Kernel.Decide"/>, each rounded to 32 bits, so that the sum is the brain's own.</summary>
         public static BrainNeuron Neuron(ViewBrainTurn turn, int slot)
         {
@@ -52,7 +58,7 @@ namespace Fistnet.Genepool.Control.Presentation
             for (int k = 0; k < sensors.Length; k++)
             {
                 float value = turn.Sensors[slot * Gp8Kernel.Sensors + k], product = (float)(Weight(k) * value);
-                sensors[k] = new BrainTerm(SensorNames[k], value, Weight(k), product);
+                sensors[k] = new BrainTerm(SensorName(k, turn.CheckSpecies), value, Weight(k), product);
                 sum = (float)(sum + product);
             }
             for (int j = 0; j < memory.Length; j++)

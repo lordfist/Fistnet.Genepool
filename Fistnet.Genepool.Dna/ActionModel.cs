@@ -20,6 +20,10 @@ namespace Fistnet.Genepool.Dna
         public int MaximumHealth { get; init; } = 50;
         public int AttackCost { get; init; } = 1;
         public int AttackFoodLimit { get; init; } = 5;
+        /// <summary>GP8 and GP16 only: lights and signals of another species do not arrive. See Organism.CanHear.</summary>
+        public bool SameSpeciesOnly { get; init; }
+        /// <summary>GP8 and GP16 only: every neuron gets a <see cref="Elements.Brain.CheckSpeciesGene"/> in place of the gene sum comparison.</summary>
+        public bool CheckSpecies { get; init; }
         public void Validate()
         {
             if (!Enum.IsDefined(typeof(LearningPolicy), Learning) || !Enum.IsDefined(typeof(HealthPolicy), Health)

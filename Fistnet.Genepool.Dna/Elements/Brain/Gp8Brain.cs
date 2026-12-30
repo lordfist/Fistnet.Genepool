@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Fistnet.Genepool.Dna.Elements.Brain
 {
-    /// <summary>How many organisms on the eight adjacent cells showed each signal after the last season.</summary>
+    /// <summary>How many organisms on the eight adjacent cells showed each signal after the last season, as far as the observer can hear them.</summary>
     public readonly record struct Gp8Crowd(int First, int Second);
 
     /// <summary>
@@ -143,9 +143,11 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                     if (ReferenceEquals(candidate.Target, candidate.Gene.Me)) row[7] = 1f;
                     else
                     {
-                        row[8] = target.DnaCode == actor.DnaCode ? 1f : 0f;
+                        row[CheckSpeciesGene.Sensor] = Common.Policy.CheckSpecies ? new CheckSpeciesGene(candidate.Gene).Sense(candidate.Target)
+                            : target.DnaCode == actor.DnaCode ? 1f : 0f;
                         // Signals change only when the season is over, so this is still the last season's value.
                         int shown = candidate.Target.Brain.Gp8?.Signals ?? 0;
+                        if (shown != 0 && !candidate.Gene.Me.CanHear(candidate.Target)) shown = 0;
                         row[12] = shown & 1; row[13] = shown >> 1;
                     }
                     row[9] = Part(target.Health, 50f); row[10] = Part(target.FoodBalance, 10f); row[11] = Part(target.AvailableFood, 10f);

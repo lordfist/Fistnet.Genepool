@@ -1,4 +1,5 @@
 using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
 using Fistnet.Genepool.Dna;
 using Godot;
 
@@ -73,7 +74,7 @@ public partial class Main
             const string ground = "GROUND\nGrass grows only where there is food: none on bare dirt, most at 10. Ground is darker under and beside an organism; that is its shade, not less food. Detail: Low hides the grass and the fine patterns.\n\n";
             const string organs = "EIGHT ORGANS\nSac · Eat reserves\nRunner · Move\nRoot tuft · Gather local food\nThorn · Attack\nBloom · Reproduce\nFiddlehead · Mutate\nPad · Heal\nSpore pod · Infect\n\n";
             Append(InspectorText, "FOLLOW A LIFE\n\n", Accent, true);
-            Append(InspectorText, "Click an organism to follow its movement, DNA and completed actions. Click an empty cell to inspect its food.\n\nColored mould patches are organisms; dirt to green describes local food, including food underneath them. " + (full ? organShapes : "Shape is decorative.") + " Base color comes from the eight ordered DNA action types, three bits each. Matching colors can still have different directions and learned behavior; they are not species.\n\n" + (full ? organs + ground : "") + "ZOOM TO DISCOVER\n1 World · distribution\n2 Habitat · food and colonies\n3 Organism · " + (full ? "organs and muted visible actions" : "muted visible actions") + "\n4 Inspect · the focused life\n\nWheel to zoom; right or middle drag to pan. Use the minimap to move around the world.\n\nSeason = one opportunity to act\nCycle = eight seasons\nGeneration = parent-to-child depth\nBiological age = the organism's aging clock\nSequence age = DNA clock, which can be inherited", Muted);
+            Append(InspectorText, "Click an organism to follow its movement, DNA and completed actions. Click an empty cell to inspect its food.\n\nColored mould patches are organisms; dirt to green describes local food, including food underneath them. " + (full ? organShapes : "Shape is decorative.") + " Base color comes from the eight ordered DNA action types, three bits each. The same eight types in the same order are one species and have the same base color; directions and learned behavior can still differ.\n\n" + (full ? organs + ground : "") + "ZOOM TO DISCOVER\n1 World · distribution\n2 Habitat · food and colonies\n3 Organism · " + (full ? "organs and muted visible actions" : "muted visible actions") + "\n4 Inspect · the focused life\n\nWheel to zoom; right or middle drag to pan. Use the minimap to move around the world.\n\nSeason = one opportunity to act\nCycle = eight seasons\nGeneration = parent-to-child depth\nBiological age = the organism's aging clock\nSequence age = DNA clock, which can be inherited", Muted);
         }
     }
 
@@ -89,7 +90,7 @@ public partial class Main
             var card = MakeButton("Pattern" + index++, "", () =>
             { patternKey = patternKey == key ? null : key; ShowSelectionInViews(); UpdatePatterns(); }, patternKey == key);
             card.CustomMinimumSize = new Vector2(0, 104);
-            card.TooltipText = pattern.Description + "\nGroups ordered action types only. Directions and learned preferences may differ. This is not a fitness ranking.";
+            card.TooltipText = pattern.Description + "\nOne species: the same eight action types in the same order. Directions and learned preferences may differ. This is not a fitness ranking.";
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; Pad(margin, 9); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); card.AddChild(margin);
             var body = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; margin.AddChild(body);
             var count = MakeLabel($"{pattern.Count:N0} organisms   ·   {(frame.Population == 0 ? 0 : pattern.Count * 100.0 / frame.Population):0.0}%", 14, patternKey == key ? Accent : Ink);
@@ -132,5 +133,6 @@ public partial class Main
         $"  ·  Seed {options.Seed}  ·  Food {options.InitialCellFood}/10  ·  Regrowth {options.FoodRegrowthPerAge}/cycle  ·  Reserves {options.InitialOrganismFood}/10  ·  " +
         (options.Policy.Learning switch { LearningPolicy.RepairedLegacy => "Legacy learning", LearningPolicy.Gp8 => "GP8 brains", LearningPolicy.Gp16 => "GP16 distributed inference", _ => "Exploratory learning" }) + " / " +
         (options.Policy.Health == HealthPolicy.LegacyOverweight ? "overweight rule" : "capped health") + " / " +
-        (options.Policy.Attack == AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks");
+        (options.Policy.Attack == AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks") + (!SimulationSettings.HasBrains(options.Policy.Learning) ? ""
+            : (options.Policy.SameSpeciesOnly ? " / same species only" : "") + (options.Policy.CheckSpecies ? " / check species" : ""));
 }

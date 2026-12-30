@@ -121,16 +121,10 @@ namespace Fistnet.Genepool.Control
         private ViewOrganism OrganismView(Organism actor, int x, int y, bool alive, int localFood, int season) =>
             new(actor.Id, actor.Parent1Id, actor.Parent2Id, actor.Generation, x, y, alive, actor.Health,
                 actor.FoodBalance, localFood, actor.Age, actor.SequenceAge, actor.LifetimeSeasons,
-                childrenObserved, PatternKey(PatternCode(actor)),
+                childrenObserved, PatternKey(actor.SpeciesCode),
                 Array.AsReadOnly(actor.DnaSequence.Select(g => new ViewGene(g.DnaSequenceIndex,
                     ActionName(g.DnaType), g.Target.ToString(), g.DnaCode)).ToArray()),
                 Array.AsReadOnly(trace.ToArray())) { Brain = brain.View(actor, season, alive) };
-        private static int PatternCode(Organism actor)
-        {
-            int code = 0;
-            foreach (var gene in actor.DnaSequence) code = (code << 3) | (byte)gene.DnaType;
-            return code;
-        }
         private static string PatternKey(int code)
         {
             char[] chars = new char[15];
@@ -160,7 +154,7 @@ namespace Fistnet.Genepool.Control
                     if (actor != null)
                     {
                         population++; storedFood += actor.FoodBalance;
-                        int code = PatternCode(actor);
+                        int code = actor.SpeciesCode;
                         color = unchecked((int)0xFF000000) | code;
                         if (!patterns.TryGetValue(code, out var pattern)) pattern = (PatternKey(code), 0);
                         key = pattern.Key; patterns[code] = (key, pattern.Count + 1);

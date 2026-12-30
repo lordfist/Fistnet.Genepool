@@ -150,7 +150,7 @@ internal static class Gp16LegacyTests
     private static int Population() => Squares().Count(s => s.IsOccupied);
 
     // Plain numbers only, in a layout of its own: independent of SimulationSnapshot and of type and field names.
-    private static string PlainState() => Digest(add =>
+    internal static string PlainState() => Digest(add =>
     {
         foreach (BoardSquare square in Squares())
         {

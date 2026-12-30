@@ -1,5 +1,6 @@
 using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Presentation;
+using Fistnet.Genepool.Dna.Elements.Brain;
 using Godot;
 using static Fistnet.Genepool.GodotViewer.BrainScene;
 
@@ -95,11 +96,19 @@ public sealed partial class BrainInputs : BrainCanvas
         Row Term(int k)
         {
             if (k >= 24) return Inferred(k - 24);
-            string name = k < 16 ? BrainExplanation.SensorNames[k] : $"{scene.SlotName(k - 16)} before", meaning = k < 16 ? $"{name}: {BrainExplanation.SensorScales[k]}" : $"Remembered activation of {scene.SlotWord(k - 16)} from the decision before; 0 if its gene was replaced or turned since";
+            string name = k < 16 ? BrainExplanation.SensorName(k, brain.CheckSpecies) : $"{scene.SlotName(k - 16)} before", meaning = k < 16 ? $"{name}: {BrainExplanation.SensorScale(k, brain.CheckSpecies)}{Species(k)}" : $"Remembered activation of {scene.SlotWord(k - 16)} from the decision before; 0 if its gene was replaced or turned since";
             if (neuron == null) { float weight = brain.Weights[focus * 28 + k]; return new Row(name, null, weight, null, $"{meaning}\nInherited weight now: {Exact(weight)}\nNo value was watched yet.", k < 16 ? -1 : k - 16); }
             BrainTerm term = k < 16 ? neuron.Sensors[k] : neuron.Memory[k - 16];
             return new Row(name, term.Value, term.Weight, decided ? term.Product : null, $"{meaning}\nValue in season {turn!.Season:N0}: {Exact(term.Value)}\nInherited weight: {Exact(term.Weight)}\n" +
                 (decided ? $"Contribution, value × weight: {Exact(term.Product)}" : $"{idle}, so the brain did not add this up."), k < 16 ? -1 : k - 16);
+        }
+        // What the two species options change about a sensor. Nothing without them.
+        string Species(int k)
+        {
+            if (k == CheckSpeciesGene.Sensor && brain.CheckSpecies) return $"\nThe check of {scene.SlotWord(focus)} looks {Main.Target(scene.Gene(focus).Target)}. Another species, an empty cell, the edge and the organism itself give 0.";
+            if (k is < 12 or > 15 || !brain.SameSpeciesOnly) return "";
+            bool blocked = k < 14 && turn?.Genes[focus].TargetId is { } id && turn.Around.Any(cell => cell.SpeciesBlocked && cell.OrganismId == id);
+            return blocked ? "\nThe organism there is of another species: its lights were blocked." : "\nOnly lights of the same species count.";
         }
         Row Inferred(int i)
         {
