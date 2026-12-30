@@ -133,6 +133,6 @@ public partial class Main
         $"  ·  Seed {options.Seed}  ·  Food {options.InitialCellFood}/10  ·  Regrowth {options.FoodRegrowthPerAge}/cycle  ·  Reserves {options.InitialOrganismFood}/10  ·  " +
         (options.Policy.Learning switch { LearningPolicy.RepairedLegacy => "Legacy learning", LearningPolicy.Gp8 => "GP8 brains", LearningPolicy.Gp16 => "GP16 distributed inference", _ => "Exploratory learning" }) + " / " +
         (options.Policy.Health == HealthPolicy.LegacyOverweight ? "overweight rule" : "capped health") + " / " +
-        (options.Policy.Attack == AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks") + (!SimulationSettings.HasBrains(options.Policy.Learning) ? ""
+        (options.Policy.Attack == AttackPolicy.DamageOnly ? "damage-only attacks" : "reserve-transfer attacks") + $" / {SurvivalNumber.SetOf(options.Policy)} numbers" + (!SimulationSettings.HasBrains(options.Policy.Learning) ? ""
             : (options.Policy.SameSpeciesOnly ? " / same species only" : "") + (options.Policy.CheckSpecies ? " / check species" : ""));
 }

@@ -44,7 +44,7 @@ namespace Fistnet.Genepool.Dna.Elements
             {
                 organismAffected.AddStackedEffect(new ChangeFoodEffect(organismAffected, Organism.FEED_FOOD_COST, this.DnaSequenceIndex));
                 organismAffected.AddStackedEffect(new ChangeHealthEffect(organismAffected, Organism.FEED_HEAL, this.DnaSequenceIndex));
-                organismAffected.AddStackedEffect(new ChangeAgeEffect(organismAffected, Organism.FEED_AGE_REDUCTION, this.DnaSequenceIndex));
+                organismAffected.AddStackedEffect(new ChangeAgeEffect(organismAffected, (sbyte)-Common.Policy.Survival.EatAgeReduction, this.DnaSequenceIndex));
             }
         }
 

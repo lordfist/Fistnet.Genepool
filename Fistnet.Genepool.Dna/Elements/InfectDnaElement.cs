@@ -45,7 +45,7 @@ namespace Fistnet.Genepool.Dna.Elements
                 && Common.GetRandomIntegerSeed(Organism.INFECTION_CHANCE_SCALE) < Organism.INFECTION_CHANCE)
             {
                 organismAffected.AddStackedEffect(new MutateEffect(organismAffected, this.DnaCode, this.DnaSequenceIndex));
-                this.Me.AddStackedEffect(new ChangeFoodEffect(this.Me, Organism.INFECT_POWER_COST, this.DnaSequenceIndex));
+                this.Me.AddStackedEffect(new ChangeFoodEffect(this.Me, (sbyte)-Common.Policy.Survival.InfectCost, this.DnaSequenceIndex));
             }
             else if (organismAffected != null && !organismAffected.IsDead
                 && !this.Me.IsDead && this.Me.DnaCode == organismAffected.DnaCode)

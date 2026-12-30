@@ -30,6 +30,12 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 
 For GP8 and GP16, **New simulation…** has two independent options, off by default. Restrict neural communication to the same species, or give each action a directional **Check species** sensor instead of the original gene-sum check, or use both. See the [switches](docs/index.html#settings-species) and [worked example](docs/index.html#signals-species).
 
+## Realism and the old defaults
+
+The viewer starts on **Realism**. Each founder carries 10 reserves and each cell starts with 6 food. Upkeep is 2 every ninth season, while one cell regrows only 1 every eighth season. Mutation no longer heals and actions no longer turn back age. The preset changes numbers, not the learning rule or the random founder repertoire.
+
+Use **New simulation… → Starting template → Random defaults** for the classic economy. **Restore defaults** selects Realism. Expand **Survival numbers** to edit the [15 controls](docs/index.html#settings-survival), including attack damage, gathering and birth costs. [How to compare](docs/index.html#settings-realism). In code `Realism.Create(seed)` gives the viewer preset; `new SimulationRunOptions()` retains the classic settings.
+
 ## The viewer
 
 The viewer runs in Godot and only watches: looking around never changes the world.

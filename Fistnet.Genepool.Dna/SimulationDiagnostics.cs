@@ -444,9 +444,10 @@ namespace Fistnet.Genepool.Dna
         public void Starvation(Organism organism, DiagnosticState before)
         {
             AddContributor(organism, Contributor.Starvation);
-            if (before.Health + before.Reserves != organism.Health) AddContributor(organism, Contributor.ArithmeticWrap);
+            long change = (long)before.Reserves * Common.Policy.Survival.StarvationDamage;
+            if (before.Health + change != organism.Health) AddContributor(organism, Contributor.ArithmeticWrap);
             Count("starvation.events");
-            Count("starvation.requested_health_loss", -before.Reserves);
+            Count("starvation.requested_health_loss", -change);
             RememberContribution(organism, "starvation", null, before, new DiagnosticState(organism));
             Sample("vitality.starvation", organism, null, null, before, new DiagnosticState(organism));
         }

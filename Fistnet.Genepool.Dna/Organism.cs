@@ -138,12 +138,12 @@ namespace Fistnet.Genepool.Dna
         {
             if (FoodBalance >= 0) return;
             var before = new DiagnosticState(this);
-            Health = SaturatingAdd(Health, FoodBalance);
+            Health = SaturatingAdd(Health, (long)FoodBalance * Common.Policy.Survival.StarvationDamage);
             FoodBalance = 0;
             SimulationDiagnostics.Current?.Starvation(this, before);
         }
 
-        private static int SaturatingAdd(int value, int delta) => (int)Math.Clamp((long)value + delta, int.MinValue, int.MaxValue);
+        private static int SaturatingAdd(int value, long delta) => (int)Math.Clamp(value + delta, int.MinValue, int.MaxValue);
 
         private void ChangeHealth(int delta)
         {
@@ -189,7 +189,7 @@ namespace Fistnet.Genepool.Dna
 
                 case EffectTypes.Birth:
                     bool placed = birth != null && birth(recipient, (Organism)effect.Value);
-                    if (outcome != null) { outcome.BirthPlaced = placed; if (placed) outcome.FoodSpent += -FOOD_REDUCTION_PER_BIRTH; }
+                    if (outcome != null) { outcome.BirthPlaced = placed; if (placed) outcome.FoodSpent += Common.Policy.Survival.BirthCost; }
                     break;
 
                 case EffectTypes.AgeChange:
@@ -203,13 +203,13 @@ namespace Fistnet.Genepool.Dna
 
         public bool CanReproduceWith(Organism other) => !IsDead && other != null && !other.IsDead
             && Age >= 1 && Age < MAX_AGE && other.Age >= 1 && other.Age < MAX_AGE
-            && FoodBalance >= -FOOD_REDUCTION_PER_BIRTH && _reproductionsInAge < MAX_REPRODUCTIONS_PER_AGE;
+            && FoodBalance >= Common.Policy.Survival.BirthCost && _reproductionsInAge < MAX_REPRODUCTIONS_PER_AGE;
 
         public Organism CommitBirth(Organism other)
         {
             if (!CanReproduceWith(other)) return null;
             var child = new Organism(this, other);
-            FoodBalance += FOOD_REDUCTION_PER_BIRTH;
+            FoodBalance -= Common.Policy.Survival.BirthCost;
             _reproductionsInAge++;
             HasChild = true;
             SimulationDiagnostics.Current?.ChildCreated(this, other, child);
@@ -247,11 +247,11 @@ namespace Fistnet.Genepool.Dna
                     || (!ReferenceEquals(target, this) && FoodBalance >= Common.Policy.AttackCost));
 
                 case DnaTypes.Heal:
-                    return target != null && !target.IsDead && target.DnaCode == DnaCode && FoodBalance >= -HEAL_POWER_COST
-                    && target.Health < (target.HealthRule == HealthPolicy.Capped ? Common.Policy.MaximumHealth : OVERWEIGHT_DEATH - HEAL_POWER);
+                    return target != null && !target.IsDead && target.DnaCode == DnaCode && FoodBalance >= Common.Policy.Survival.HealCost
+                    && target.Health < (target.HealthRule == HealthPolicy.Capped ? Common.Policy.MaximumHealth : OVERWEIGHT_DEATH - Common.Policy.Survival.HealHealth);
 
                 case DnaTypes.CombineDna: return CanReproduceWith(target);
-                case DnaTypes.Infect: return target != null && !target.IsDead && FoodBalance >= -INFECT_POWER_COST;
+                case DnaTypes.Infect: return target != null && !target.IsDead && FoodBalance >= Common.Policy.Survival.InfectCost;
                 default: return false;
             }
         }
@@ -276,7 +276,7 @@ namespace Fistnet.Genepool.Dna
             {
                 Brain.Infer(candidates, crowd, received, influence);
                 using (SimulationDiagnostics.Current?.BeginSystemEffect(this, "aging-cost"))
-                    AddStackedEffect(new ChangeFoodEffect(this, FOOD_REDUCTION_PER_AGE, DNA_SEQUENCE_MAXLENGTH));
+                    AddStackedEffect(new ChangeFoodEffect(this, (sbyte)-Common.Policy.Survival.UpkeepPerRound, DNA_SEQUENCE_MAXLENGTH));
                 Age++; SequenceAge++; _reproductionsInAge = 0; currentSequenceIndex = 0;
                 return null;
             }
@@ -396,7 +396,7 @@ namespace Fistnet.Genepool.Dna
         {
             Id = Common.NextOrganismId(); Parent1Id = parent1.Id; Parent2Id = parent2.Id;
             Generation = Math.Max(parent1.Generation, parent2.Generation) + 1;
-            Health = HealthRule == HealthPolicy.Capped ? Math.Min(INITAL_HEALTH, Common.Policy.MaximumHealth) : INITAL_HEALTH; FoodBalance = -FOOD_REDUCTION_PER_BIRTH;
+            Health = HealthRule == HealthPolicy.Capped ? Math.Min(INITAL_HEALTH, Common.Policy.MaximumHealth) : INITAL_HEALTH; FoodBalance = Common.Policy.Survival.BirthCost;
             Organism[] sources = Common.NeuralRandom == null ? null : new Organism[DNA_SEQUENCE_MAXLENGTH];
             DnaSequence = DnaElementFactory.GetDnaSequenceFromParents(this, parent1, parent2, DNA_SEQUENCE_MAXLENGTH, sources);
             DnaCode = Common.CalculateOrganismDnaCode(DnaSequence);

@@ -11,6 +11,7 @@ internal static class GodotSettingsTests
         yield return new("Godot settings: a first draft holds the defaults, optional policies and an explicit seed", "godot-settings", Defaults);
         yield return new("Godot settings: current draft retains hidden execution and policy settings", "godot-settings", PreserveCurrent);
         yield return new("Godot settings: presets reset other families and restore random choice", "godot-settings", Presets);
+        yield return new("Godot settings: Realism is offered after the seven older presets", "godot-settings", RealismOffered);
         yield return new("Godot settings: explicit signed seeds and random acceptance are distinct", "godot-settings", Seeds);
         yield return new("Godot settings: invalid drafts are rejected without changing original options", "godot-settings", Validation);
     }
@@ -70,6 +71,16 @@ internal static class GodotSettingsTests
         draft.ApplyPreset(0); draft.RandomSeed = false;
         Check.Equal(37, draft.CreateOptions(0).InitialPopulationPercent); Check.Equal(91, draft.CreateOptions(0).Policy.MaximumHealth);
     }
+    // What the preset contains is held by the group realism. This case needs no newer type, so it also runs against older code and fails there.
+    private static void RealismOffered()
+    {
+        IReadOnlyList<string> names = SimulationSettings.PresetNames;
+        Check.True(names.Count == 8 && names[7].Contains("Realism"), "Realism is not the eighth preset: " + string.Join(", ", names));
+        Check.True(names.Take(7).SequenceEqual(new[] { "Current settings", "Random defaults", "Exploratory learning only", "Capped health only",
+            "Reserve-transfer predation only", "Gather + reproduce repertoire", "Food regrowth 2" }), "An older preset moved: " + string.Join(", ", names));
+        var draft = new SimulationSettings(Original()); draft.ApplyPreset(7);
+        Check.Equal(234, draft.CreateOptions(234).Seed); Check.True(draft.RandomSeed, "Preset must restore random seed selection");
+    }
     private static void Seeds()
     {
         var draft = new SimulationSettings(Original()) { RandomSeed = false };
@@ -82,7 +93,10 @@ internal static class GodotSettingsTests
         var source = Original(); var draft = new SimulationSettings(source) { Density = 101 };
         bool failed = false; try { draft.CreateOptions(2); } catch (ArgumentOutOfRangeException) { failed = true; }
         Check.True(failed, "Invalid settings were accepted"); Check.Equal(37, source.InitialPopulationPercent);
-        failed = false; try { draft.ApplyPreset(7); } catch (ArgumentOutOfRangeException) { failed = true; }
-        Check.True(failed, "Invalid preset was accepted");
+        foreach (int preset in new[] { -1, SimulationSettings.PresetNames.Count })
+        {
+            failed = false; try { draft.ApplyPreset(preset); } catch (ArgumentOutOfRangeException) { failed = true; }
+            Check.True(failed, "Invalid preset was accepted: " + preset);
+        }
     }
 }

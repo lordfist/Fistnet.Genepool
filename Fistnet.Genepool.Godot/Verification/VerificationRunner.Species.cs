@@ -54,7 +54,8 @@ public partial class VerificationRunner
         settings.ApplyPreset(0); Gp16Equal(faults, "Current settings again", both, Asked()); settings.Hide(); await Frames(2);
         Check("species: Current settings brings the options back, every other preset turns them off", faults.Count == 0, string.Join("; ", faults.Take(6)), false);
 
-        static string Line(LearningPolicy rule, bool only, bool check) => Main.Configuration(new SimulationRunOptions { Policy = new SimulationPolicy { Learning = rule, SameSpeciesOnly = only, CheckSpecies = check } });
+        // Compare only the species switches, not a different tick-count seed in each header.
+        static string Line(LearningPolicy rule, bool only, bool check) => Main.Configuration(new SimulationRunOptions { Seed = 29, Policy = new SimulationPolicy { Learning = rule, SameSpeciesOnly = only, CheckSpecies = check } });
         string plain = Line(LearningPolicy.Gp16, false, false);
         Check("species: the line of settings names what is on, and nothing by default", !plain.Contains("species") && Line(LearningPolicy.Gp16, true, false) == plain + " / same species only" &&
             Line(LearningPolicy.Gp16, false, true) == plain + " / check species" && Line(LearningPolicy.Gp16, true, true) == plain + " / same species only / check species" &&

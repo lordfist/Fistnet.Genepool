@@ -128,6 +128,7 @@ internal static class Program
         cases.AddRange(Gp16LegacyTests.Cases());
         cases.AddRange(Gp16PerformanceTests.Cases());
         cases.AddRange(SpeciesTests.Cases());
+        cases.AddRange(RealismTests.Cases());
         cases.Add(new("runner malformed selection fails before any tests execute", "runner", () =>
         {
             foreach (string[] arguments in new[] { new[] { "--group" }, new[] { "--scenario", "11" },

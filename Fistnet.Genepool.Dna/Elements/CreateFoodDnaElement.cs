@@ -43,7 +43,7 @@ namespace Fistnet.Genepool.Dna.Elements
         {
             if (this.Me.IsActionEligible(this, organismAffected))
             {
-                sbyte foodGathered = Organism.FOOD_GATHER;
+                sbyte foodGathered = (sbyte)Common.Policy.Survival.GatherAmount;
                 if (organismAffected.FoodBalance + foodGathered > Organism.MAX_FOOD_CARRY)
                     foodGathered = (sbyte)(Organism.MAX_FOOD_CARRY - organismAffected.FoodBalance);
 

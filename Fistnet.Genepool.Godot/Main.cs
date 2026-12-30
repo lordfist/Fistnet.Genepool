@@ -41,7 +41,7 @@ public partial class Main : Godot.Control
     {
         try
         {
-            activeOptions = InitialOptions ?? new SimulationRunOptions();
+            activeOptions = InitialOptions ?? Realism.Create(System.Environment.TickCount);
             simulation = new SimulationRunner(activeOptions); simulation.SetSpeed(15);
             await simulation.Ready;
             if (!closing && IsInsideTree() && simulation.LatestFrame is { } frame) DisplayFrame(frame, true);
@@ -95,7 +95,7 @@ public partial class Main : Godot.Control
         if (forceDetails || newRun || (!ReferenceEquals(detailedFrame, frame) && Stopwatch.GetElapsedTime(lastDetails).TotalMilliseconds >= 500))
         {
             StatisticsLabel.Text = $"{frame.Population:N0} living   ·   Season {frame.Season:N0}   ·   Cycle {frame.Age:N0}\nLocal food {frame.LocalFood:N0}   ·   Carried {frame.StoredFood:N0}   ·   Births {frame.Births:N0} / Deaths {frame.Deaths:N0}";
-            ConfigurationLabel.Text = Configuration(frame.Options); ConfigurationLabel.TooltipText = ConfigurationLabel.Text;
+            ConfigurationLabel.Text = Configuration(frame.Options); ConfigurationLabel.TooltipText = ConfigurationLabel.Text + "\n\n" + SurvivalNumber.Differences(frame.Options.Policy);
             UpdateInspector(); UpdatePatterns(); UpdateActivity(); History.SetFrame(frame);
             detailedFrame = frame; lastDetails = Stopwatch.GetTimestamp();
         }

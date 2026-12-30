@@ -57,7 +57,7 @@
 <h3 id="start-neural">I want the brain with messages</h3>
 <p class="warn"><strong>Already looking at A1–A8 and C1–C4?</strong> Keep your current world. Jump to <a href="#case">the panel walkthrough</a>. Creating a world or restarting replaces the current run; neither is a way to inspect its past.</p>
 <ol>
-<li>For a fresh example, open <strong>New simulation…</strong> and choose <strong>Restore defaults</strong>. Try Initial population <strong>60%</strong>. Untick <strong>Random</strong> and enter seed <strong>29</strong>. For fewer overlapping marks, use a lower density instead.</li>
+<li>The viewer starts on <a href="#settings-realism">Realism</a>. To follow the classic example in the pictures, open <strong>New simulation…</strong> and choose <strong>Starting template → Random defaults</strong>. Try Initial population <strong>60%</strong>. Untick <strong>Random</strong> and enter seed <strong>29</strong>. For fewer overlapping marks, use a lower density instead.</li>
 <li>Under <strong>Learning</strong> choose <strong>GP16 distributed inference (experimental)</strong>. Click <strong>Create world</strong>. The default learning rule does not have a neural panel to decode.</li>
 <li>Choose <strong>Original 2D</strong>, select a living organism, open <strong>Organism Brain</strong>, then <strong>Step season</strong>. A fresh selection has no earlier decisions on file. The first turn of a new world has no previous messages.</li>
 <li>Click <strong>Show signals on the board</strong>. Tick <strong>Signal links</strong>. Step again to read the first possible incoming messages. If the organism has died, select another and step. If nothing is possible this turn, see what the next turn brings.</li>
@@ -151,7 +151,7 @@
 <h2>Viewer &amp; controls</h2>
 <p class="lead">The viewer shows a living board and lets you follow one life on it. It never steers anyone. This chapter names every button, color, line and chart, and says what each one can and cannot tell you.</p>
 <p>New here? Read <a href="#viewer-window">the window</a>, <a href="#viewer-playback">playback</a> and <a href="#viewer-views">the four views</a>, then come back when something on screen needs explaining. Looking for one thing? Go to <a href="#viewer-recipes">“I want to see …”</a>.</p>
-<p class="note"><strong>About the pictures.</strong> “Real world” means a recorded GP16 world: seed 29, 60% initial population, season 2, organism #2331. “Test world” means invented data from the viewer’s own checks: look at the shapes, not at the numbers. “Drawing” means it was drawn for this guide.</p>
+<p class="note"><strong>About the pictures.</strong> “Real world” means a recorded GP16 world using classic numbers (before the new settings line): seed 29, 60% initial population, season 2, organism #2331. “Test world” means invented data from the viewer’s own checks: look at the shapes, not at the numbers. “Drawing” means it was drawn for this guide.</p>
 
 <h3 id="viewer-window">The window at a glance</h3>
 <figure>
@@ -800,7 +800,7 @@
 </div>
 <p>Targets are written as arrows: ↖ NW, ↑ N, ↗ NE, ← W, → E, ↙ SW, ↓ S, ↘ SE, and ● self.</p>
 <h4 id="viewer-entry">One entry, line by line</h4>
-<p>A teaching example with invented numbers:</p>
+<p>A teaching example with invented numbers and a classic Gather limit of 3:</p>
 <pre>S66  Gather local food → E
 committed
 gathered 3 at target
@@ -1055,7 +1055,53 @@ Associated reward +0.10 · GP16</pre>
 <section id="settings">
 <h2>Design a new simulation</h2>
 <p class="lead">Start with one question. Does food run out? Do founders have a way to gather? Do messages change decisions? Change one setting, keep a note of the others, and watch several seeds before drawing a conclusion.</p>
-<p>Use <strong>New simulation…</strong> in the top panel. Pause first if you want to keep the current season still. The dialog edits a draft, not the living organisms. Scroll down in a small window. Choose a preset <em>before</em> editing fields: it reloads them.</p>
+<p>Use <strong>New simulation…</strong> in the top panel. Pause first if you want to keep the current season still. The dialog edits a draft, not the living organisms. Scroll down in a small window. Choose a Starting template <em>before</em> editing fields: it reloads them.</p>
+<h3 id="settings-realism">Realism: a generous start, then a shortfall</h3>
+<p><strong>Realism (default)</strong> starts the viewer and is what <strong>Restore defaults</strong> loads. To get the old world, choose <strong>Random defaults</strong>. Both use unrestricted random founders, Repaired legacy learning, the legacy health rule and damage-only attacks. To study communication, choose GP16 after the template. There is no rescue if the population dies out.</p>
+<figure>
+<ol class="flow" aria-label="Drawing: how to change the cost of survival">
+<li><strong>New simulation…</strong><br>Starting template<br>Realism (default)</li>
+<li><strong>+ Survival numbers</strong><br>Upkeep per 9 seasons: 2<br>Hunger damage: 1</li>
+<li><strong>Edit one field</strong><br>Try upkeep 1.<br>Keep the same seed.</li>
+<li><strong>Create world</strong><br>Compare with upkeep 2.<br>Restart repeats this run.</li>
+</ol>
+<figcaption>Control map, not a screenshot. Scroll to the folded section. Closing it keeps your edits. A disabled field needs its matching policy. Hover for units and the classic and Realism values.</figcaption>
+</figure>
+<p>Ten starting reserves buy five paid rounds, just like five did in the old world. But once they run out, <strong>an occupied cell alone cannot keep its resident fed</strong> from regrowth. Over 72 seasons the ground can supply 9 food and the resident needs 16 for upkeep. An organism may move onto stocked ground or gather food left after a death. A neighbor can gather for it. No rule tells it which to do. Mutating no longer undoes hunger damage.</p>
+<p>These are settings for comparison, not biological constants or a guarantee. A green board can hide empty reserves. Look at individual reserves and population trends, not just ground food. Use several seeds. Loading a template resets Random, so untick it and enter the same seed <em>after</em> each selection.</p>
+<p>On opening the dialog the active world supplies the fields. An exact Realism setup shows its name; otherwise the starting point is Current settings. A note flags edits to the template, ignoring the seed. Above the board, “Realism numbers”, “classic numbers” and “custom numbers” refer only to the applicable survival fields, not the learning rule or starting supplies. Hover over the settings line for differences from classic. Settings are not saved across launches.</p>
+<h4 id="settings-realism-results">What happened in the comparison?</h4>
+<p>Realism can start with a steep drop. In 40 additional production worlds, all still had life after 512 seasons, but 13 dipped below a tenth of their starting population and 10 had fewer than 100 organisms left at 512. The range was 7 to 8,434. These were two short checks, not a test of long-term stability: seeds 3001, 4001, 5003, 6007, 7001, 8009, 9001, 10007, then 12001 through 12032.</p>
+<div class="scroll"><table>
+<caption>Two matched seeds · 2,048 seasons · Repaired legacy · production mode</caption>
+<thead><tr><th>Seed and template</th><th>Lowest population</th><th>Final population</th><th>Average reserves</th></tr></thead>
+<tbody><tr><td>101 · Random defaults</td><td>654</td><td>9,554</td><td>3.16</td></tr>
+<tr><td>101 · Realism</td><td>56</td><td>7,026</td><td>1.90</td></tr>
+<tr><td>211 · Random defaults</td><td>630</td><td>9,265</td><td>7.83</td></tr>
+<tr><td>211 · Realism</td><td>200</td><td>7,375</td><td>2.29</td></tr></tbody></table></div>
+<p>Average reserves = all carried food summed after each season from 1,025 through 2,048, divided by the sum of living counts over those seasons. These two pairs had less food per organism in Realism. The same seed gives the same initial placement here, not the same subsequent choices.</p>
+<p class="warn"><strong>The stronger stability test did not pass.</strong> Of four fresh Realism worlds, only 211 met all the checks for population, reserves, newborns, pattern dominance and late growth. Seed 101 had a long takeover by one pattern. Seed 1009 fell to 9, went a full 128-season window without a newborn, then reached 7,096 and was still growing. Seed 2003 did not produce a completed result. Treat this as a starting point for experiments, not a promise of equilibrium. A world can die out.</p>
+<h3 id="settings-survival">Survival numbers: all 15 controls</h3>
+<div class="scroll"><table>
+<caption>Whole numbers. The left value is the viewer default; the right is Random defaults.</caption>
+<thead><tr><th>Field</th><th>Range</th><th>Realism</th><th>Classic</th><th>Effect</th></tr></thead><tbody>
+<tr><th>Upkeep per 9 seasons</th><td>1–10</td><td>2</td><td>1</td><td>Reserves due on each aging turn, even if no gene could act.</td></tr>
+<tr><th>Hunger damage</th><td>1–10</td><td>1</td><td>1</td><td>Health lost per <em>missing</em> reserve, not per turn.</td></tr>
+<tr><th>Gathered food</th><td>1–10</td><td>2</td><td>3</td><td>Maximum moved into the target’s reserves in one action.</td></tr>
+<tr><th>Birth cost</th><td>1–10</td><td>2</td><td>2</td><td>Transferred to a child on placement. Not destroyed.</td></tr>
+<tr><th>Attack damage</th><td>1–20</td><td>2</td><td>11</td><td>Health removed per hit, under either predation rule.</td></tr>
+<tr><th>Attack cost</th><td>0–10</td><td>1</td><td>1</td><td>Actual reserve transfer only: price per committed attack.</td></tr>
+<tr><th>Food from a kill</th><td>0–10</td><td>5</td><td>5</td><td>Actual reserve transfer only: maximum taken on a direct kill.</td></tr>
+<tr><th>Heal cost</th><td>1–10</td><td>1</td><td>1</td><td>Paid by the healer, even when helping a neighbor.</td></tr>
+<tr><th>Heal: health gained</th><td>1–20</td><td>1</td><td>10</td><td>Health added to the target, subject to vitality rules.</td></tr>
+<tr><th>Heal: age removed</th><td>0–10</td><td>0</td><td>5</td><td>Biological age, never below zero.</td></tr>
+<tr><th>Mutate: health gained</th><td>0–10</td><td>0</td><td>2</td><td>Only at health 10 or below; does not cost food.</td></tr>
+<tr><th>Mutate: age removed</th><td>0–10</td><td>0</td><td>2</td><td>Does not reset the nine-season clock.</td></tr>
+<tr><th>Eat: age removed</th><td>0–10</td><td>0</td><td>1</td><td>Eat still costs 1 and gives 1 health.</td></tr>
+<tr><th>Infect cost</th><td>1–10</td><td>1</td><td>1</td><td>Required to try, paid only on success.</td></tr>
+<tr><th>Maximum health</th><td>1–10,000</td><td>50</td><td>50</td><td>Capped health only. A cap below 10 also limits starting health.</td></tr>
+</tbody></table></div>
+<p class="note"><strong>Try it:</strong> set upkeep to 3 and hunger damage to 2. At the ninth season an organism holding only 1 reserve spends it, then loses (3 − 1) × 2 = 4 health. With no reserve it would lose 6. This is separate from the cost of a gene. There is no blanket fee for taking a turn.</p>
 <h3 id="settings-start">Placement, seed and supplies</h3>
 <div class="scroll">
 <table>
@@ -1064,9 +1110,9 @@ Associated reward +0.10 · GP16</pre>
 <tbody>
 <tr><th>Initial population (%)</th><td>0–100 · 10</td><td>Chance of placing a founder in each of 100 × 100 cells. 10% gives roughly 1,000, not a quota. 0% leaves no parents; food alone never generates life. A full board leaves little room for births or moves.</td></tr>
 <tr><th>Seed</th><td>−2,147,483,648 to 2,147,483,647 · Random checked</td><td>Untick Random to enter a particular seed (including zero or negative). With Random checked, Create world draws a new nonnegative seed. Read the actual seed from the header; the disabled value isn’t a promise to reuse it.</td></tr>
-<tr><th>Food in each cell</th><td>0–10 · 3</td><td>Ground supply at every cell, occupied or not. At 3 the world initially contains 30,000 units on the ground, separate from anything carried.</td></tr>
+<tr><th>Food in each cell</th><td>0–10 · 6</td><td>Ground supply at every cell, occupied or not. At 6 the world initially contains 60,000 units on the ground, separate from anything carried.</td></tr>
 <tr><th>Food regrowth per cycle</th><td>0–10 · 1</td><td>Amount replenished at a regrowth event, capped at 10 per cell. Zero stops replenishment, not gathering from existing stock.</td></tr>
-<tr><th>Founder reserves</th><td>0–10 · 5</td><td>Carried by each starting organism. With 1,000 founders that would mean 5,000 more units. A later child starts with 2, not this setting.</td></tr>
+<tr><th>Founder reserves</th><td>0–10 · 10</td><td>Carried by each starting organism. With 1,000 founders that would mean 10,000 more units. A later child starts with the Birth cost (2 by default), not this setting.</td></tr>
 <tr><th>Founder DNA</th><td>Unrestricted random (default) or Gather + reproduce</td><td>Unrestricted offers no guarantee. The second puts those two actions in distinct random slots, leaving six random slots and the usual target rules (Eat and Mutate always target self). A gatherer can help a neighbor instead of itself. Descendants aren’t forced to keep the pair.</td></tr>
 </tbody></table>
 </div>
@@ -1074,8 +1120,8 @@ Associated reward +0.10 · GP16</pre>
 <p>The learning rule decides <em>how</em> to choose; the other two rules change the consequences of living and fighting. These are comparison settings, not progressively better difficulty levels. The viewer applies them when creating a world, never by swapping the brain of a running organism.</p>
 <div class="cards">
 <div><h4>Learning</h4><p><strong>Repaired legacy</strong> (default) uses experience in particular contexts. <strong>Bounded exploration</strong> limits external contexts (64) and adds exploration (10% when applicable). Neither has neural activations.</p><p><strong>GP8 brains (experimental)</strong> adds eight action neurons and two lights. <strong>GP16 distributed inference (experimental)</strong> also has eight inference neurons and four signed messages. <a href="#brain">Compare the rules</a>.</p></div>
-<div><h4>Vitality</h4><p><strong>Legacy overweight rule</strong> (default): at 50 health or higher an organism is dead, just as at zero or below. More health is not always better.</p><p><strong>Capped health</strong> limits gains to 50 instead. At the cap it can still live, age and take damage.</p></div>
-<div><h4>Predation</h4><p><strong>Damage only</strong> (default) doesn’t move reserves to the attacker.</p><p><strong>Actual reserve transfer</strong> requires another target and costs 1 reserve on a committed attack. A direct lethal hit can move up to 5 from the victim, limited by actual stock and free capacity. It doesn’t create five free units.</p></div>
+<div><h4>Vitality</h4><p><strong>Legacy overweight rule</strong> (default): at 50 health or higher an organism is dead, just as at zero or below. More health is not always better.</p><p><strong>Capped health</strong> limits gains to Maximum health (initially 50) instead. At the cap it can still live, age and take damage.</p></div>
+<div><h4>Predation</h4><p><strong>Damage only</strong> (default) doesn’t move reserves to the attacker.</p><p><strong>Actual reserve transfer</strong> requires another target and, with the original transfer numbers, costs 1 reserve on a committed attack. A direct lethal hit can move up to 5 from the victim, limited by actual stock and free capacity. It doesn’t create five free units.</p></div>
 </div>
 <h3 id="settings-species">Species: recognition and private communication</h3>
 <p>In <strong>New simulation…</strong>, choose <strong>GP8</strong> or <strong>GP16</strong> under Learning. The <strong>Communication</strong> and <strong>Species sensor</strong> boxes are disabled for the two non-neural rules. There are two separate questions: <em>Can I tell whether that neighbor is my species?</em> and <em>Whose messages can I hear?</em> Neither option creates new species, changes the founders or tells a body which action to select.</p>
@@ -1095,20 +1141,21 @@ Associated reward +0.10 · GP16</pre>
 <p class="note"><strong>Why is it so quiet?</strong> Random founders can have very different eight-action lists. With filtering on, even a crowded board can initially have few matching neighbors. Use Patterns to watch for a cluster as descendants appear. There’s no guarantee that a cluster will form.</p>
 <h3 id="settings-presets">Comparison presets and buttons</h3>
 <div class="scroll">
-<table><thead><tr><th>Comparison preset</th><th>What it loads</th></tr></thead>
+<table><thead><tr><th>Starting template</th><th>What it loads</th></tr></thead>
 <tbody>
 <tr><th>Current settings</th><td>The original configuration of the open world, <em>not</em> its current population or depleted food. Random is checked again.</td></tr>
-<tr><th>Random defaults</th><td>All defaults above. Same as Restore defaults.</td></tr>
-<tr><th>Exploratory learning only</th><td>Defaults + Bounded exploration.</td></tr>
-<tr><th>Capped health only</th><td>Defaults + Capped health.</td></tr>
-<tr><th>Reserve-transfer predation only</th><td>Defaults + Actual reserve transfer.</td></tr>
-<tr><th>Gather + reproduce repertoire</th><td>Defaults + the two guaranteed founder slots.</td></tr>
-<tr><th>Food regrowth 2</th><td>Defaults + 2 units of regrowth instead of 1.</td></tr>
+<tr><th>Realism (default)</th><td>Viewer startup and Restore defaults. Cell food 6, founder reserves 10 and the <a href="#settings-survival">Realism numbers</a>.</td></tr>
+<tr><th>Random defaults</th><td>Classic: cell food 3, founder reserves 5, regrowth 1 and the classic numbers. Also the bare engine defaults.</td></tr>
+<tr><th>Exploratory learning only</th><td>Classic + Bounded exploration.</td></tr>
+<tr><th>Capped health only</th><td>Classic + Capped health.</td></tr>
+<tr><th>Reserve-transfer predation only</th><td>Classic + Actual reserve transfer.</td></tr>
+<tr><th>Gather + reproduce repertoire</th><td>Classic + the two guaranteed founder slots.</td></tr>
+<tr><th>Food regrowth 2</th><td>Classic + 2 units of regrowth instead of 1.</td></tr>
 </tbody></table>
 </div>
 <p><strong>Cancel</strong> or the close button discards the draft. <strong>Create world</strong> applies the fields; if the dialog reports a problem, correct it before proceeding. <strong>Restart</strong> outside the dialog repeats the active starting configuration and seed instead. This is a new run, not a saved position. For exact reference comparisons see <a href="#tests">testing and replay</a>.</p>
 <p class="note"><strong>Try a controlled comparison:</strong> set a specific seed and GP16; watch the ratio of ground food to carried food over ten cycles. Start again with Current settings, uncheck Random, verify the same seed and change only regrowth to 2. Don’t use the Food regrowth 2 preset here: it would also reset Learning. Repeat with other seeds. A single run describes that world, not a general survival advantage.</p>
-<p class="sources">Check the implementation: <a href="../Fistnet.Genepool.Godot/SettingsDialog.cs">controls</a> · <a href="../Fistnet.Genepool.Control/Presentation/SimulationSettings.cs">presets</a> · <a href="../Fistnet.Genepool.Control/SimulationRunOptions.cs">defaults</a> · <a href="../Fistnet.Genepool.Dna/ActionModel.cs">policy constants</a>.</p>
+<p class="sources">Check the implementation: <a href="../Fistnet.Genepool.Godot/SettingsDialog.cs">controls</a> · <a href="../Fistnet.Genepool.Control/Presentation/SimulationSettings.cs">presets</a> · <a href="../Fistnet.Genepool.Control/SimulationRunOptions.cs">classic run options</a> · <a href="../Fistnet.Genepool.Control/Realism.cs">viewer defaults</a> · <a href="../Fistnet.Genepool.Dna/SurvivalRules.cs">survival ranges</a> · <a href="../Fistnet.Genepool.Dna/ActionModel.cs">policy constants</a>.</p>
 </section>
 
 <section id="world">
@@ -1117,8 +1164,8 @@ Associated reward +0.10 · GP16</pre>
 <div class="cards">
 <div><h4>Ground food</h4><p>0 to 10 in every cell. It belongs to the cell, also when somebody stands on it.</p></div>
 <div><h4>Reserves</h4><p>0 to 10 carried inside an organism. They pay for aging, children and some actions.</p></div>
-<div><h4>Health</h4><p>A founder and a newborn have 10. At 0 the organism is dead. With the default rule it also dies at 50.</p></div>
-<div><h4>Biological age</h4><p>Starts at 0 and grows by one in each aging turn. Some actions lower it. At 255 life ends.</p></div>
+<div><h4>Health</h4><p>A founder and a newborn start with 10 unless capped lower. At 0 the organism is dead. With the default rule it also dies at 50.</p></div>
+<div><h4>Biological age</h4><p>Starts at 0 and grows by one in each aging turn. In classic worlds some actions lower it. At 255 life ends.</p></div>
 </div>
 
 <h3 id="world-clock">Two clocks: the board and the body</h3>
@@ -1141,7 +1188,7 @@ Associated reward +0.10 · GP16</pre>
 <tbody>
 <tr><td>1–7</td><td>nothing grows</td><td>may act</td></tr>
 <tr><td>8</td><td>food grows</td><td>may act (last turn of the round)</td></tr>
-<tr><td>9</td><td>nothing grows</td><td><strong>aging turn</strong>: age +1, reserves −1, no action</td></tr>
+<tr><td>9</td><td>nothing grows</td><td><strong>aging turn</strong>: age +1, reserves −2 in Realism (−1 in classic), no action</td></tr>
 <tr><td>10–15</td><td>nothing grows</td><td>may act</td></tr>
 <tr><td>16</td><td>food grows</td><td>may act</td></tr>
 <tr><td>17</td><td>nothing grows</td><td>may act (last turn of the round)</td></tr>
@@ -1154,7 +1201,7 @@ Associated reward +0.10 · GP16</pre>
 <h3 id="world-terrain">The ground</h3>
 <p>Positions are written <em>x, y</em>. Both run from 0 to 99, x to the right and y downwards, so 0, 0 is the top left corner. The board has real edges: nothing wraps around to the other side.</p>
 <ul>
-<li>A new world starts with <strong>3 food</strong> in every cell and grows <strong>1 food per cell and cycle</strong>. Both can be changed under <a href="#settings">New simulation</a>.</li>
+<li>Realism starts with <strong>6 food</strong> (classic: 3) in every cell and grows <strong>1 food per cell and cycle</strong>. Both can be changed under <a href="#settings">New simulation</a>.</li>
 <li>A cell never holds more than <strong>10</strong>. Growth above that is lost, so full ground that nobody uses adds nothing to the world.</li>
 <li>Growth is the same in every cell, whether it is occupied or not.</li>
 </ul>
@@ -1164,9 +1211,9 @@ Associated reward +0.10 · GP16</pre>
 <p>Food on the ground does not feed anyone by itself. It takes two different actions to turn it into health:</p>
 <ol class="flow">
 <li><strong>Ground.</strong> The cell holds 0 to 10 food.</li>
-<li><strong>Gather local food</strong> moves up to 3 from the ground into reserves.</li>
+<li><strong>Gather local food</strong> moves up to 2 (classic: 3) from the ground into reserves.</li>
 <li><strong>Reserves.</strong> The organism carries 0 to 10. Aging, children and some actions are paid from here.</li>
-<li><strong>Eat reserves</strong> turns 1 reserve into 1 health and makes the body 1 age younger.</li>
+<li><strong>Eat reserves</strong> turns 1 reserve into 1 health and, in classic worlds only, makes the body 1 age younger.</li>
 </ol>
 <p>So an organism can stand on green ground and starve. Someone needs to gather <em>that</em> food into <em>its</em> reserves. That could be the organism itself or a neighbor. <a href="#actions-gather">Gather</a> explains why many founders have none.</p>
 <div class="scroll">
@@ -1175,9 +1222,9 @@ Associated reward +0.10 · GP16</pre>
 <thead><tr><th scope="col">Event</th><th scope="col">Ground</th><th scope="col">Reserves</th><th scope="col">In total</th></tr></thead>
 <tbody>
 <tr><th scope="row">Growth</th><td><span class="pos">+1</span> per cell and cycle, up to 10</td><td>–</td><td>created</td></tr>
-<tr><th scope="row">Gather</th><td><span class="neg">−1 to −3</span></td><td><span class="pos">+1 to +3</span></td><td>moved</td></tr>
+<tr><th scope="row">Gather</th><td><span class="neg">−1 to −2</span></td><td><span class="pos">+1 to +2</span></td><td>moved</td></tr>
 <tr><th scope="row">Birth</th><td>–</td><td>parent <span class="neg">−2</span>, child <span class="pos">+2</span></td><td>moved</td></tr>
-<tr><th scope="row">Aging turn</th><td>–</td><td><span class="neg">−1</span></td><td>used up</td></tr>
+<tr><th scope="row">Aging turn</th><td>–</td><td><span class="neg">−2</span></td><td>used up if available</td></tr>
 <tr><th scope="row">Eat</th><td>–</td><td><span class="neg">−1</span></td><td>used up, becomes health</td></tr>
 <tr><th scope="row">Heal, or an infection that succeeds</th><td>–</td><td>actor <span class="neg">−1</span></td><td>used up</td></tr>
 <tr><th scope="row">Death</th><td><span class="pos">+ what was carried</span>, up to 10</td><td>gone</td><td>moved; what does not fit is lost</td></tr>
@@ -1185,8 +1232,8 @@ Associated reward +0.10 · GP16</pre>
 </table>
 </div>
 <h4 id="world-food-how-much-life-can-one-cell-carry">How much life can one cell carry?</h4>
-<p>A cell grows 1 food in 8 seasons. A body burns 1 food in 9 seasons just by aging. An organism that gathers everything its own cell grows is therefore left with a surplus of 1 food in 72 seasons. Growth alone would pay for one child (2 food) in about 144 seasons.</p>
-<p>With <strong>Food regrowth per cycle</strong> set to 2, the same sum gives one child in about 14 seasons. This is arithmetic for one ideal organism that wastes nothing, not a forecast for a world. It shows why this one setting changes so much.</p>
+<p>In Realism a stationary organism gets at most 9 new food from its own cell over 72 seasons, against 8 × 2 = 16 in upkeep. That leaves a gap of 7. Starting food delays the shortfall. In classic worlds upkeep is only 8, leaving a surplus of 1 over the same period.</p>
+<p>For your own settings, compare <strong>9 × regrowth</strong> with <strong>8 × upkeep</strong>. With both settings at 2 there are 2 units to spare, enough for a birth if all food is collected and nothing else costs food. This is a budget, not a prediction: cells fill, organisms die and food can change hands.</p>
 
 <h3 id="world-death">Hunger, death and what remains</h3>
 <p>There are four ways to die:</p>
@@ -1194,29 +1241,29 @@ Associated reward +0.10 · GP16</pre>
 <table>
 <thead><tr><th scope="col">Cause</th><th scope="col">Rule</th></tr></thead>
 <tbody>
-<tr><th scope="row">Hunger</th><td>If there is no reserve left to pay for an aging turn, the body pays with 1 health instead.</td></tr>
-<tr><th scope="row">Damage</th><td>An attack takes 11 health. A body with 10 dies from one hit.</td></tr>
-<tr><th scope="row">Too much health</th><td>With <strong>Legacy overweight rule</strong>, the default, an organism dies when its health reaches 50. With <strong>Capped health</strong> it stays at 50 and lives.</td></tr>
+<tr><th scope="row">Hunger</th><td>Pay what is available. Each missing reserve costs 1 health by default. In Realism an empty aging turn thus costs 2 health.</td></tr>
+<tr><th scope="row">Damage</th><td>An attack takes 2 health in Realism, 11 in classic worlds. A body with 10 dies from five such Realism hits or one classic hit, barring other changes.</td></tr>
+<tr><th scope="row">Too much health</th><td>With <strong>Legacy overweight rule</strong>, the default, an organism dies when its health reaches 50. With <strong>Capped health</strong> it stays at the cap and lives.</td></tr>
 <tr><th scope="row">Old age</th><td>An organism that begins a season with biological age 255 dies in it. Without any action that makes it younger, that is its season 2,296.</td></tr>
 </tbody>
 </table>
 </div>
 <p>The dead leave the board in the same season, before anyone moves. What they carried falls on their cell. If a body with 8 reserves dies on a cell with 4 food, the cell is filled to 10 and 2 food are lost.</p>
 <h4 id="world-death-teaching-example-a-founder-that-never-feeds">Teaching example: a founder that never feeds</h4>
-<p>It starts with 5 reserves and 10 health, never gathers, never eats, and nobody touches it.</p>
+<p>In Realism it starts with 10 reserves and 10 health. Assume no other gains or losses, only upkeep.</p>
 <div class="scroll">
 <table>
 <thead><tr><th scope="col">Season</th><th scope="col">Aging turn</th><th scope="col">Reserves</th><th scope="col">Health</th></tr></thead>
 <tbody>
-<tr><td>9</td><td>1st</td><td>4</td><td>10</td></tr>
+<tr><td>9</td><td>1st</td><td>8</td><td>10</td></tr>
 <tr><td>45</td><td>5th</td><td>0</td><td>10</td></tr>
-<tr><td>54</td><td>6th</td><td>0</td><td>9</td></tr>
-<tr><td>90</td><td>10th</td><td>0</td><td>5</td></tr>
-<tr><td>135</td><td>15th</td><td>0</td><td>0, dead</td></tr>
+<tr><td>54</td><td>6th</td><td>0</td><td>8</td></tr>
+<tr><td>90</td><td>10th</td><td>0</td><td>0, dead</td></tr>
+
 </tbody>
 </table>
 </div>
-<p>A newborn has only 2 reserves. Left alone in the same way it dies 108 seasons after its birth. If a population stays level for a long time and then falls together, look for this pattern before you suspect attacks.</p>
+<p>A newborn has only 2 reserves. Left alone in the same way it dies 54 seasons after its birth. In classic worlds the founder lasts 135 seasons and the newborn 108. If a population stays level for a long time and then falls together, look for this pattern before you suspect attacks.</p>
 
 <h3 id="world-life">One life from birth to death</h3>
 <div class="scroll">
@@ -1224,7 +1271,7 @@ Associated reward +0.10 · GP16</pre>
 <thead><tr><th scope="col"></th><th scope="col">Founder</th><th scope="col">Child</th></tr></thead>
 <tbody>
 <tr><th scope="row">Health</th><td>10</td><td>10</td></tr>
-<tr><th scope="row">Reserves</th><td>5, can be changed</td><td>2, paid by the acting parent</td></tr>
+<tr><th scope="row">Reserves</th><td>10 (classic: 5), adjustable</td><td>Birth cost (usually 2), paid by the acting parent</td></tr>
 <tr><th scope="row">Biological age</th><td>0</td><td>0</td></tr>
 <tr><th scope="row">Generation</th><td>0</td><td>one more than the higher of its parents</td></tr>
 <tr><th scope="row">DNA</th><td>random</td><td>from its parents</td></tr>
@@ -1235,10 +1282,10 @@ Associated reward +0.10 · GP16</pre>
 <p>The Organism tab shows three numbers that sound alike:</p>
 <ul>
 <li><strong>Lifetime</strong> counts the seasons it has lived. It only goes up.</li>
-<li><strong>Biological age</strong> is the aging clock. Eating lowers it by 1, mutating by 2, being healed by 5, but never below 0.</li>
+<li><strong>Biological age</strong> is the aging clock. Realism never reverses it. In classic worlds eating lowers it by 1, mutating by 2, being healed by 5, but never below 0.</li>
 <li><strong>Sequence age</strong> is the age of the DNA. It grows in every aging turn. A child takes it over from the acting parent if it has the same DNA; otherwise it starts at 0.</li>
 </ul>
-<p class="note"><strong>Young bodies cannot reproduce.</strong> Both partners need a biological age of at least 1. In a new world that means no births before season 10. It also means that an organism of age 1 that eats is back at age 0 and must wait for its next aging turn.</p>
+<p class="note"><strong>Young bodies cannot reproduce.</strong> Both partners need a biological age of at least 1. In a new world that means no births before season 10. With classic numbers it also means that an organism of age 1 that eats is back at age 0 and must wait for its next aging turn.</p>
 
 <h3 id="world-dna">DNA: eight slots</h3>
 <p>Every organism has exactly eight genes in a fixed order, slot 1 to slot 8. A gene has three parts:</p>
@@ -1331,7 +1378,7 @@ Associated reward +0.10 · GP16</pre>
 <ul>
 <li>A cell has 0 to 10 food and at most one organism.</li>
 <li>A living organism carries 0 to 10 reserves. Hunger turns a missing reserve into lost health, never into debt.</li>
-<li>Every living organism has health above 0. With the default rule it is below 50, with capped health at most 50.</li>
+<li>Every living organism has health above 0. With the default rule it is below 50, with capped health at most the configured cap.</li>
 <li>An organism has eight genes, takes at most one action in a season and moves at most one cell.</li>
 <li>Gathering and births create no food; they move it. New food comes only from growth.</li>
 <li>Watching changes nothing. Selecting, zooming and switching views have no effect on the world.</li>
@@ -1342,6 +1389,7 @@ Associated reward +0.10 · GP16</pre>
 <section id="actions">
 <h2>Eight actions</h2>
 <p class="lead">A gene specifies an action and a direction. Whether it can be chosen, and whether it then does anything, are two separate questions. This chapter answers both for each of the eight actions.</p>
+<p class="note">This table uses <strong>Realism</strong>. For the old world choose Random defaults. For a custom world, use the actual <a href="#settings-survival">survival numbers</a> for every cost, eligibility threshold and effect.</p>
 
 <h3 id="actions-overview">All eight at a glance</h3>
 <div class="scroll">
@@ -1349,13 +1397,13 @@ Associated reward +0.10 · GP16</pre>
 <caption>Default rules: Damage only, Legacy overweight rule</caption>
 <thead><tr><th scope="col">Action</th><th scope="col">Aims at</th><th scope="col">Can be chosen if</th><th scope="col">Costs the actor</th><th scope="col">Effect</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="#actions-gather">Gather local food</a></th><td>neighbor or self</td><td>someone is there, has room for reserves and stands on food</td><td>nothing</td><td>up to 3 food from the ground <em>under the target</em> into the reserves <em>of the target</em></td></tr>
-<tr><th scope="row"><a href="#actions-eat">Eat reserves</a></th><td>always self</td><td>it has 1 reserve</td><td>1 reserve</td><td>health +1, age −1</td></tr>
+<tr><th scope="row"><a href="#actions-gather">Gather local food</a></th><td>neighbor or self</td><td>someone is there, has room for reserves and stands on food</td><td>nothing</td><td>up to 2 food from the ground <em>under the target</em> into the reserves <em>of the target</em></td></tr>
+<tr><th scope="row"><a href="#actions-eat">Eat reserves</a></th><td>always self</td><td>it has 1 reserve</td><td>1 reserve</td><td>health +1</td></tr>
 <tr><th scope="row"><a href="#actions-move">Move</a></th><td>neighboring cell or self</td><td>always</td><td>nothing</td><td>goes to the cell if it is free</td></tr>
-<tr><th scope="row"><a href="#actions-attack">Attack</a></th><td>neighbor or self</td><td>someone is there</td><td>nothing</td><td>target loses 11 health</td></tr>
+<tr><th scope="row"><a href="#actions-attack">Attack</a></th><td>neighbor or self</td><td>someone is there</td><td>nothing</td><td>target loses 2 health</td></tr>
 <tr><th scope="row"><a href="#actions-reproduce">Reproduce</a></th><td>neighbor or self</td><td>both have age 1 to 254, actor has 2 reserves and fewer than 2 children in this round</td><td>2 reserves, only if a child is placed</td><td>a child on a free cell beside the actor</td></tr>
-<tr><th scope="row"><a href="#actions-mutate">Mutate</a></th><td>always self</td><td>always</td><td>nothing</td><td>up to two new genes, age −2, health +2 if it was 10 or less</td></tr>
-<tr><th scope="row"><a href="#actions-heal">Heal</a></th><td>neighbor or self</td><td>target has the same sum of gene codes and health below 40, actor has 1 reserve</td><td>1 reserve</td><td>target gets health +10, age −5</td></tr>
+<tr><th scope="row"><a href="#actions-mutate">Mutate</a></th><td>always self</td><td>always</td><td>nothing</td><td>up to two new genes; no free health or age change</td></tr>
+<tr><th scope="row"><a href="#actions-heal">Heal</a></th><td>neighbor or self</td><td>target has the same sum of gene codes and health below 49, actor has 1 reserve</td><td>1 reserve</td><td>target gets health +1</td></tr>
 <tr><th scope="row"><a href="#actions-infect">Infect</a></th><td>neighbor or self</td><td>someone is there, actor has 1 reserve</td><td>1 reserve, only if it succeeds</td><td>chance of 5 in 10 for up to two new genes in the target</td></tr>
 </tbody>
 </table>
@@ -1392,18 +1440,18 @@ Associated reward +0.10 · GP16</pre>
 
 <h3 id="actions-gather">Gather local food</h3>
 <p>Moves food from the ground into reserves. The rule to remember: <strong>both the ground and the reserves are those of the target.</strong></p>
-<p>The amount is the smallest of three numbers: 3, the food in the target’s cell, and the room left in the target’s reserves.</p>
+<p>The amount is the smallest of three numbers: the Gathered food limit (2 in Realism, 3 in classic), the food in the target’s cell, and the room left in the target’s reserves.</p>
 <h4 id="actions-gather-teaching-example-a-gathers-to-the-east-where-b-stands">Teaching example: A gathers to the east, where B stands</h4>
 <div class="scroll">
 <table>
 <thead><tr><th scope="col"></th><th scope="col">Ground under A</th><th scope="col">Reserves of A</th><th scope="col">Ground under B</th><th scope="col">Reserves of B</th></tr></thead>
 <tbody>
 <tr><th scope="row">Before</th><td>3</td><td>5</td><td>3</td><td>5</td></tr>
-<tr><th scope="row">After</th><td>3</td><td>5</td><td>0 <span class="neg">−3</span></td><td>8 <span class="pos">+3</span></td></tr>
+<tr><th scope="row">After</th><td>3</td><td>5</td><td>1 <span class="neg">−2</span></td><td>7 <span class="pos">+2</span></td></tr>
 </tbody>
 </table>
 </div>
-<p>A has fed its neighbor and got nothing. The viewer writes “gathered 3 at target”. To feed itself, an organism needs a Gather gene marked <strong>● self</strong>, or a neighbor whose Gather gene points at it.</p>
+<p>A has fed its neighbor and got nothing. The viewer writes “gathered 2 at target”. To feed itself, an organism needs a Gather gene marked <strong>● self</strong>, or a neighbor whose Gather gene points at it.</p>
 <ul>
 <li><strong>Food on an empty cell cannot be gathered.</strong> Somebody has to stand on it.</li>
 <li>If B already carries 9, only 1 is moved. If B carries 10 or stands on bare ground, the gene is not possible.</li>
@@ -1414,9 +1462,9 @@ Associated reward +0.10 · GP16</pre>
 <p class="note"><strong>Why so many founders starve.</strong> One direction in nine is self. With unrestricted random DNA, only about one founder in ten has a Gather gene for itself. With Gather + reproduce it is a little under one in five. The option promises the action, not a useful direction. A Gather gene does not turn during life, though a new gene can replace it.</p>
 
 <h3 id="actions-eat">Eat reserves</h3>
-<p>Turns 1 reserve into 1 health and makes the body 1 age younger, but not below 0. It always concerns the organism itself. It does not take food from the ground; for that it must gather first.</p>
-<p class="warn"><strong>Eating can kill.</strong> With the default Legacy overweight rule, an organism with 49 health that eats reaches 50 and dies. Eat stays possible right up to that point. With Capped health it stops at 50, but a meal at 50 still costs 1 reserve.</p>
-<p>Eating at age 1 brings the age back to 0, and then the organism cannot reproduce until its next aging turn.</p>
+<p>Turns 1 reserve into 1 health without changing age in Realism. The classic setting also reduces age by 1, but not below 0. It always concerns the organism itself. It does not take food from the ground; for that it must gather first.</p>
+<p class="warn"><strong>Eating can kill.</strong> With the default Legacy overweight rule, an organism with 49 health that eats reaches 50 and dies. Eat stays possible right up to that point. With Capped health it stops at the cap, but a meal at the cap still costs 1 reserve.</p>
+<p>With classic numbers, eating at age 1 brings the age back to 0, and then the organism cannot reproduce until its next aging turn.</p>
 
 <h3 id="actions-move">Move</h3>
 <p>Asks for one step in the direction of the gene. Move is always possible to choose, also towards an occupied cell, so a crowded board is full of failed moves. A move costs nothing except the turn.</p>
@@ -1430,7 +1478,7 @@ Associated reward +0.10 · GP16</pre>
 <p>A stands left of B, and both want to go east, where the cell beyond B is free. If B comes first in the random order, both move. If A comes first, it is blocked by B, and only B moves.</p>
 
 <h3 id="actions-attack">Attack</h3>
-<p>Takes 11 health from the target. Newborns and founders have 10, so an organism that has not built up health dies from one hit. One with 12 survives with 1.</p>
+<p>Realism takes 2 health per hit. A healthy founder goes from 10 to 8. Classic attacks take 11 and kill that same founder outright. Both the hit size and the reserve transfer numbers below can be adjusted.</p>
 <div class="scroll">
 <table>
 <caption>The two rules under New simulation, Predation</caption>
@@ -1443,11 +1491,11 @@ Associated reward +0.10 · GP16</pre>
 </tbody>
 </table>
 </div>
-<p class="warn"><strong>An attack on itself is real.</strong> With Damage only, an Attack gene marked ● self is possible at any time. At 11 health or less it is the end of the organism.</p>
+<p class="warn"><strong>An attack on itself is real.</strong> With Damage only, an Attack gene marked ● self is possible at any time. At 2 health or less (classic: 11 or less) it is the end of the organism.</p>
 <h4 id="actions-attack-teaching-example-reserve-transfer">Teaching example: reserve transfer</h4>
-<p>The attacker has 1 reserve, the victim 10 health and 8 reserves. The attacker pays 1 and has 0. The hit kills, 5 reserves change hands, and the attacker now has 5. The other 3 fall on the victim’s cell.</p>
+<p>Using the classic Reserve-transfer predation only preset, the attacker has 1 reserve, the victim 10 health and 8 reserves. The attacker pays 1 and has 0. The hit kills, 5 reserves change hands, and the attacker now has 5. The other 3 fall on the victim’s cell.</p>
 <p>If the attacker had carried 9, it would have paid 1 and had room for only 2. Then 6 would have fallen on the ground.</p>
-<p>The recorded damage is the health that was really lost. A hit on a body with 10 health shows “damage 10”, not 11.</p>
+<p>The recorded damage is the health that was really lost. A classic hit on a body with 10 health shows “damage 10”, not 11.</p>
 
 <h3 id="actions-reproduce">Reproduce</h3>
 <p>The organism that acts combines its DNA with that of its target and places one child beside itself.</p>
@@ -1473,27 +1521,27 @@ Associated reward +0.10 · GP16</pre>
 </tbody>
 </table>
 </div>
-<p>After that, a single aging turn uses up the last reserve. Without a way to feed itself, a successful parent soon goes hungry.</p>
+<p>After that, a single aging turn uses up the last reserve and, in Realism, costs 1 health as well. Without a way to feed itself, a successful parent soon goes hungry.</p>
 <ul>
-<li>Eating, mutating or being healed can bring one of the two back to age 0 before the actor’s turn. Then the attempt fails with <code>ineligible_at_resolution</code>.</li>
+<li>With classic numbers, eating, mutating or being healed can bring one of the two back to age 0 before the actor’s turn. Then the attempt fails with <code>ineligible_at_resolution</code>.</li>
 <li>The child does nothing in the season of its birth.</li>
 <li>The direction of a Reproduce gene never changes. One marked ● self needs no partner and makes copies.</li>
 </ul>
 <p>Which genes the child gets is told under <a href="#world-inheritance">What a child inherits</a>.</p>
 
 <h3 id="actions-mutate">Mutate</h3>
-<p>Replaces up to two of its own genes with new random ones. The Mutate gene that acts is never replaced. The body becomes 2 ages younger, and if it had 10 health or less, it gets 2 health. All of this is free, and the gene is always possible.</p>
-<p>That makes Mutate two things at once: a free medicine for a weak body, and a gamble with its DNA. The 2 health make up for two aging turns without reserves. So a starving organism that mutates often enough does not die of hunger, but it may lose its other abilities on the way.</p>
+<p>Replaces up to two of its own genes with new random ones. The Mutate gene that acts is never replaced. The action is always possible and costs no reserves. Realism gives no health or age bonus. In classic worlds the body becomes 2 ages younger, and if it had 10 health or less, it gets 2 health.</p>
+<p>In classic worlds that makes Mutate two things at once: a free medicine for a weak body, and a gamble with its DNA. The 2 health make up for two aging turns without reserves. So a starving organism that mutates often enough does not die of hunger, but it may lose its other abilities on the way.</p>
 <p class="note"><strong>One gene, the same two slots.</strong> In the viewer, a given Mutate gene always hits the same two slots: they follow from its code. What comes into them is random every time. Watch the DNA list of an organism that mutates often and you can see it.</p>
 <p>New genes also change who counts as family for <a href="#actions-heal">Heal</a>, and they erase what was learned for these slots.</p>
 
 <h3 id="actions-heal">Heal</h3>
-<p>Gives a target 10 health and makes it 5 ages younger, for 1 reserve of the actor. The target must have <strong>the same genes</strong>. The organism itself always has, so a Heal gene marked ● self needs no family.</p>
+<p>Gives a target 1 health for 1 reserve of the actor in Realism, with no age change. Classic gives 10 health and removes 5 ages. The target must have <strong>the same genes</strong>. The organism itself always has, so a Heal gene marked ● self needs no family.</p>
 <ul>
 <li>“Same genes” compares the sum of the eight gene codes. In practice only copies pass this test. Same color is not enough.</li>
 <li>The directions may differ. A relative whose Move gene has turned is still a relative; one with a mutated gene is not.</li>
-<li>With the default rule the target must have less than 40 health, so that healing never leads to death by overweight: 39 becomes 49. With Capped health the limit is below 50, and the result stops at 50. Then 45 becomes 50, for the same price.</li>
-<li>Healing a target aged 5 or less brings its age to 0. It cannot reproduce until its next aging turn.</li>
+<li>With the legacy rule, health must be strictly below 50 minus the Heal gain. In Realism, 48 can become 49 but 49 cannot be healed. In classic worlds 39 can become 49. With Capped health the target must be below the configured maximum and all gains stop there.</li>
+<li>In classic worlds, healing a target aged 5 or less brings its age to 0. It cannot reproduce until its next aging turn.</li>
 </ul>
 
 <h3 id="actions-infect">Infect</h3>
@@ -1511,7 +1559,7 @@ Associated reward +0.10 · GP16</pre>
 <table>
 <thead><tr><th scope="col">Rule</th><th scope="col">Default</th><th scope="col">Alternative</th></tr></thead>
 <tbody>
-<tr><th scope="row">Vitality</th><td><strong>Legacy overweight rule:</strong> death at 50 health. Heal is possible below 40.</td><td><strong>Capped health:</strong> health stops at 50, nobody dies of it. Heal is possible below 50.</td></tr>
+<tr><th scope="row">Vitality</th><td><strong>Legacy overweight rule:</strong> death at 50 health. Heal is possible below 49 (classic: 40).</td><td><strong>Capped health:</strong> health stops at the chosen cap, nobody dies of it. Heal is possible below the cap.</td></tr>
 <tr><th scope="row">Predation</th><td><strong>Damage only:</strong> attacks are free, bring nothing and can hit the attacker itself.</td><td><strong>Actual reserve transfer:</strong> attacks cost 1, never hit the attacker itself and bring up to 5 if they kill.</td></tr>
 </tbody>
 </table>
@@ -1581,7 +1629,7 @@ Associated reward +0.10 · GP16</pre>
 <li><strong>Learn.</strong> Each organism that chose compares before and after and learns.</li>
 <li><strong>Show.</strong> Under GP8 and GP16 all survivors switch to their new lights and signals at the same moment.</li>
 </ol>
-<p>An organism decides in eight seasons in a row. The ninth is its <strong>aging turn</strong>: it chooses nothing, pays 1 reserve (without reserves, 1 health) and becomes one year older. Then the next eight begin. A newborn starts in the season after its birth, so organisms are not all in step. At age 255 an organism dies before it looks.</p>
+<p>An organism decides in eight seasons in a row. The ninth is its <strong>aging turn</strong>: it chooses nothing, owes 2 reserves in Realism or 1 in classic worlds (each missing unit costs 1 health unless changed) and becomes one year older. Then the next eight begin. A newborn starts in the season after its birth, so organisms are not all in step. At age 255 an organism dies before it looks.</p>
 <p class="note">"Possible" is decided in step 2 and is not a promise. "Went through" is decided after step 5. The viewer keeps the two apart, and so should you when you read a trace.</p>
 
 <h3 id="brain-words">Words used in this chapter</h3>
@@ -1662,7 +1710,7 @@ Associated reward +0.10 · GP16</pre>
 <p class="warn">Health and age are compared over the <em>whole season</em>. If a neighbor attacks an organism in the season in which it gathered food, its Gather gene takes the blame for the lost health. The reward says "what happened to me in the season in which I chose this", not "what this action caused".</p>
 <div class="scroll">
 <table>
-<caption>What typical seasons earn (default settings, worked out from the numbers above)</caption>
+<caption>What typical seasons earn (classic settings, as in the following examples, worked out from the numbers above)</caption>
 <thead>
 <tr><th>Season</th><th>Calculation</th><th>Reward</th></tr>
 </thead>
@@ -1681,7 +1729,7 @@ Associated reward +0.10 · GP16</pre>
 </tbody>
 </table>
 </div>
-<p class="note">Three things follow from the table. A successful birth by itself scores slightly below zero, because the two spent reserves weigh more than the child. A large health gain such as a self-heal can dominate the score, while eating one reserve can score less than gathering three. And what an action does to somebody else (damage, healing, new genes) does not count at all. These are properties of the chosen numbers, not advice.</p>
+<p class="note">In Realism, a full Gather of 2 scores +0.30, a self-heal of 1 scores +0.20, and Mutate alone scores 0. The learning formula has not changed. Three things follow from the classic table. A successful birth by itself scores slightly below zero, because the two spent reserves weigh more than the child. A large health gain such as a self-heal can dominate the score, while eating one reserve can score less than gathering three. And what an action does to somebody else (damage, healing, new genes) does not count at all. These are properties of the chosen numbers, not advice.</p>
 
 <h4 id="brain-scores-worked-example-one-decision-and-its-lesson">Worked example: one decision and its lesson</h4>
 <p>A teaching example. An organism has four possible genes this season. Its table so far:</p>
@@ -2594,7 +2642,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <h3 id="tests-first">Your first check</h3>
 <p>From the repository folder:</p>
 <pre><code>dotnet run --project Fistnet.Genepool.Tests -c Release -- --all</code></pre>
-<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. The species upgrade brings the suite to 259 cases, including 19 in the <code>species</code> group. Before that there were 240 cases. On one desktop computer those took a little over two minutes in Release and a little over three in Debug.</p>
+<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. The Realism upgrade brings the suite to 274 cases, including 14 in <code>realism</code> and 19 in <code>species</code>. Before both upgrades there were 240 cases. On one desktop computer those took a little over two minutes in Release and a little over three in Debug.</p>
 <p><code>-c Release</code> is safe here. It builds only the simulation and the tests, so <code>Genepool.exe</code> still starts afterwards. The examples below use a short name for the finished program:</p>
 <pre><code>$t = '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe'
 &amp; $t --group gp16
@@ -2631,7 +2679,7 @@ $LASTEXITCODE   # 0 = everything passed</code></pre>
 <tr><td><code>--all</code></td><td>All cases</td></tr>
 <tr><td><code>--group NAME</code></td><td>One <a href="#tests-groups">group</a>. The name must match exactly.</td></tr>
 <tr><td><code>--runner-negative-control</code></td><td>Fails on purpose and must end with exit code 7. It proves that the program can report a failure.</td></tr>
-<tr><td><code>--baseline-smoke</code></td><td>Four seasons with the default settings and a seed from the clock. Prints the four populations. A quick sign of life; the name is historical.</td></tr>
+<tr><td><code>--baseline-smoke</code></td><td>Four seasons with the classic engine settings and a seed from the clock. Prints the four populations. A quick sign of life; the name is historical.</td></tr>
 </tbody>
 </table>
 </div>
@@ -2641,7 +2689,7 @@ $LASTEXITCODE   # 0 = everything passed</code></pre>
 <thead><tr><th scope="col">Command</th><th scope="col">Arguments</th></tr></thead>
 <tbody>
 <tr><td><code>--scenario SEED SEASONS MODE</code></td><td>1–128 seasons. Mode: <code>reference</code> or <code>production</code>. Start population 10%. One line of data with every season.</td></tr>
-<tr><td><code>--ecology-scenario SEED SEASONS MODE CANDIDATE OBSERVE</code></td><td>1–2,048 seasons. Mode: <code>production</code> or <code>reference</code>. Candidate: <code>default</code>, <code>constrained</code> (founders can gather and reproduce), <code>regrowth2</code> (food grows by 2) or <code>capped</code> (health at most 50). Observe: <code>on</code> or <code>off</code>. See <a href="#tests-ecology">below</a>.</td></tr>
+<tr><td><code>--ecology-scenario SEED SEASONS MODE CANDIDATE OBSERVE</code></td><td>1–2,048 seasons. Mode: <code>production</code> or <code>reference</code>. Candidate: <code>default</code> (classic, not Realism), <code>constrained</code> (founders can gather and reproduce), <code>regrowth2</code> (food grows by 2) or <code>capped</code> (health at most 50). Observe: <code>on</code> or <code>off</code>. See <a href="#tests-ecology">below</a>.</td></tr>
 <tr><td><code>--diagnostic-scenario SEED SEASONS MODE DETAILS BATCH [PERCENT]</code></td><td>1–2,048 seasons. Mode as above. Details: <code>on</code> or <code>off</code>. Batch: <code>1</code> or <code>8</code> seasons per step. Start population 0–100%, normally 10. See <a href="#tests-diagnostics">below</a>.</td></tr>
 </tbody>
 </table>
@@ -2683,6 +2731,7 @@ $LASTEXITCODE   # 0 = everything passed</code></pre>
 <tr><td><code>gp8</code></td><td>Does every brain see, decide, learn and inherit as GP8.md says? Two worlds are calculated a second time.</td></tr>
 <tr><td><code>gp16</code></td><td>The same for inference, signals and distant places. In one case four organisms together work out “both A and B”, over two hops.</td></tr>
 <tr><td><code>species</code></td><td>Do directional recognition, filtered lights and GP16 channels agree with the recorded decision and settings?</td></tr>
+<tr><td><code>realism</code></td><td>Are survival settings validated, applied to eligibility and effects, carried through restarts and reflected in snapshots? Also run <code>godot-settings</code> for preset availability.</td></tr>
 <tr><td><code>gp16-legacy</code></td><td>Do the three older rules still give the worlds they gave before GP16?</td></tr>
 <tr><td><code>brain-view</code></td><td>Does the brain tab get exactly what the brain saw?</td></tr>
 <tr><th scope="rowgroup" rowspan="4">What the viewer shows</th><td><code>viewer-backend</code></td><td>Are frames true copies? Do pause, step and restart behave?</td></tr>
@@ -2870,6 +2919,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <tr><td><code>brain</code></td><td>The brain tab and its larger view</td><td><code>brain_headless.json</code></td><td><code>brain_verification.json</code></td></tr>
 <tr><td><code>gp16</code></td><td>Signals on the board, links, influence</td><td><code>gp16_headless.json</code></td><td><code>gp16_verification.json</code></td></tr>
 <tr><td><code>species</code></td><td>Species options, blocked links and lights, sensor 9, live GP8 and GP16 turns</td><td><code>species_headless.json</code></td><td><code>species_verification.json</code></td></tr>
+<tr><td><code>realism</code></td><td>Startup, templates, editable and folded survival numbers, small-window layout and restart</td><td><code>realism_headless.json</code></td><td><code>realism_verification.json</code></td></tr>
 <tr><td><code>benchmark</code></td><td>Drawing speed of Original 2D, 45 seconds</td><td>needs a window</td><td><code>r04_step1_godot_benchmark.json</code></td></tr>
 <tr><td><code>step4-benchmark</code></td><td>Drawing speed of Habitat, 40 seconds</td><td>needs a window</td><td><code>r04_step1_godot_step4_benchmark.json</code></td></tr>
 <tr><td><code>full3d-benchmark</code></td><td>Drawing speed of Full 3D, about 5 minutes</td><td>needs a window</td><td><code>r04_step3_full3d_benchmark.json</code></td></tr>

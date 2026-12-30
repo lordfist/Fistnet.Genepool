@@ -177,8 +177,8 @@ internal static class FounderSetupTests
         var restore = new SimulationSettings(CustomOptions());
         restore.ApplyPreset(6); restore.ApplyPreset(0);
         Check.Equal(FounderRepertoire.GatherAndReproduce, restore.FounderDna); Check.Equal(4, restore.Regrowth);
-        restore.RandomSeed = false; restore.ApplyPreset(1); // the viewer's button "Restore defaults"
+        restore.RandomSeed = false; restore.ApplyPreset(1);
         Check.Equal(FounderRepertoire.UnrestrictedRandom, restore.FounderDna); Check.Equal(1, restore.Regrowth);
-        Check.True(restore.RandomSeed, "Restore defaults removed random seeding");
+        Check.True(restore.RandomSeed, "The preset removed random seeding");
     }
 }

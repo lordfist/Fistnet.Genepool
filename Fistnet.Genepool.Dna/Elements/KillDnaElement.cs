@@ -43,7 +43,7 @@ namespace Fistnet.Genepool.Dna.Elements
         {
             if (this.Me.IsActionEligible(this, organismAffected))
             {
-                organismAffected.AddStackedEffect(new ChangeHealthEffect(organismAffected, Organism.KILL_POWER, this.DnaSequenceIndex));
+                organismAffected.AddStackedEffect(new ChangeHealthEffect(organismAffected, (sbyte)-Common.Policy.Survival.AttackDamage, this.DnaSequenceIndex));
             }
         }
 

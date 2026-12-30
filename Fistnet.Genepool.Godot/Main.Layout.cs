@@ -48,7 +48,8 @@ public partial class Main
         PlaybackLabel = MakeLabel("PREPARING · a new random world", 15); PlaybackLabel.Name = "PlaybackLabel";
         PlaybackLabel.HorizontalAlignment = HorizontalAlignment.Right; heading.AddChild(PlaybackLabel);
         ConfigurationLabel = MakeLabel("Starting settings will appear here", 12, Muted); ConfigurationLabel.Name = "ConfigurationLabel";
-        ConfigurationLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart; root.AddChild(ConfigurationLabel);
+        // A label shows its tooltip only when it takes notice of the mouse.
+        ConfigurationLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart; ConfigurationLabel.MouseFilter = MouseFilterEnum.Pass; root.AddChild(ConfigurationLabel);
         var playback = new HFlowContainer(); playback.AddThemeConstantOverride("h_separation", 7); playback.AddThemeConstantOverride("v_separation", 5); root.AddChild(playback);
         RunButton = MakeButton("RunButton", "▶  Run", () => Send("Run requested", () => simulation!.Run()), true);
         PauseButton = MakeButton("PauseButton", "Ⅱ  Pause", () => Send("Pause requested · finishing current season", () => simulation!.Pause(), "Pause"));

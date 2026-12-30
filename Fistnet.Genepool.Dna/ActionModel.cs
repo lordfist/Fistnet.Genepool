@@ -24,6 +24,8 @@ namespace Fistnet.Genepool.Dna
         public bool SameSpeciesOnly { get; init; }
         /// <summary>GP8 and GP16 only: every neuron gets a <see cref="Elements.Brain.CheckSpeciesGene"/> in place of the gene sum comparison.</summary>
         public bool CheckSpecies { get; init; }
+        /// <summary>What living, birth and the actions cost and bring, under every learning rule.</summary>
+        public SurvivalRules Survival { get; init; } = new SurvivalRules();
         public void Validate()
         {
             if (!Enum.IsDefined(typeof(LearningPolicy), Learning) || !Enum.IsDefined(typeof(HealthPolicy), Health)
@@ -31,6 +33,8 @@ namespace Fistnet.Genepool.Dna
                 || ExplorationPercent < 0 || ExplorationPercent > 100 || MaximumHealth < 1 || MaximumHealth > 10000
                 || AttackCost < 0 || AttackCost > Organism.MAX_FOOD_CARRY || AttackFoodLimit < 0 || AttackFoodLimit > Organism.MAX_FOOD_CARRY)
                 throw new ArgumentOutOfRangeException(nameof(SimulationPolicy));
+            if (Survival == null) throw new ArgumentNullException(nameof(Survival));
+            Survival.Validate();
         }
     }
 

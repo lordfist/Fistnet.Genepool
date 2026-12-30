@@ -43,9 +43,9 @@ namespace Fistnet.Genepool.Dna.Elements
         {
             if (this.Me.IsActionEligible(this, organismAffected))
             {
-                organismAffected.AddStackedEffect(new ChangeHealthEffect(organismAffected, Organism.HEAL_POWER, this.DnaSequenceIndex));
-                this.Me.AddStackedEffect(new ChangeFoodEffect(this.Me, Organism.HEAL_POWER_COST, this.DnaSequenceIndex));
-                organismAffected.AddStackedEffect(new ChangeAgeEffect(organismAffected, Organism.HEAL_AGE_REDUCTION, this.DnaSequenceIndex));
+                organismAffected.AddStackedEffect(new ChangeHealthEffect(organismAffected, (sbyte)Common.Policy.Survival.HealHealth, this.DnaSequenceIndex));
+                this.Me.AddStackedEffect(new ChangeFoodEffect(this.Me, (sbyte)-Common.Policy.Survival.HealCost, this.DnaSequenceIndex));
+                organismAffected.AddStackedEffect(new ChangeAgeEffect(organismAffected, (sbyte)-Common.Policy.Survival.HealAgeReduction, this.DnaSequenceIndex));
             }
             else if (organismAffected != null
                 && !organismAffected.IsDead

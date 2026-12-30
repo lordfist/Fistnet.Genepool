@@ -9,6 +9,10 @@ and production smoke checks. It opens no window and draws nothing. A passing run
 establishes these contracts; whether the simulation is more enjoyable to watch
 remains a human check.
 
+## Realism and classic numbers
+
+Run `--group realism` for the numeric rules and `--group godot-settings` for template availability. Both are in `--all`. The checks cover validation, costs and outcomes, birth transfers, aging, snapshot compatibility, modes and restarts. They are not survival guarantees. `Realism.Create(seed)` is the viewer startup preset. Bare run options, historical pinned comparisons and `--ecology-scenario ... default ...` retain the classic numbers. Custom `SimulationPolicy.Survival` settings appear in snapshots when different from the classic values. See [the control table](../docs/index.html#settings-survival) and [viewer checks](../docs/index.html#tests).
+
 ## Visual Studio 2026 and .NET 11
 
 Open `Fistnet.Genepool.slnx` in the root folder of the repository in Visual
