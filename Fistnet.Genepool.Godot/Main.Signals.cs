@@ -58,6 +58,15 @@ public partial class Main
         AskForComparison(available && mode == SignalMode.Influence);
     }
 
+    /// <summary>Twelve times, or less when the distant place of a shown link would lie outside the view. Links exist only in a GP16 world.</summary>
+    private float SelectionZoom((int X, int Y) cell)
+    {
+        const float closest = 12;
+        if (DisplayedFrame is not { } frame || BoardView.Links.FirstOrDefault(link => link.Distant) is not { } far || !BoardPresentation.ContainsCell(far.Source.X, far.Source.Y, frame.Width, frame.Height)) return closest;
+        float cells = Math.Max(Math.Abs(far.Source.X - cell.X), Math.Abs(far.Source.Y - cell.Y)) + 1.2f;
+        return Math.Min(closest, Math.Max(frame.Width, frame.Height) / (2 * cells));
+    }
+
     private void ShowSignalLegend(SignalMode mode, bool compared)
     {
         // Only Influence looks different without a comparison.

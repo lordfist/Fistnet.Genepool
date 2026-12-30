@@ -152,7 +152,7 @@ public partial class BoardView3D : global::Godot.Control
         return amount < .5f ? dirt.Lerp(middle, amount * 2) : middle.Lerp(grass, (amount - .5f) * 2);
     }
 
-    /// <summary>Uses the original viewer's full RGB DNA encoding; the completed snapshot already supplies it.</summary>
+    /// <summary>The full RGB colour of the organism's DNA, which the completed snapshot already supplies.</summary>
     public static Color ColonyColor(ViewCell cell, string? highlightedPattern = null)
     {
         uint rgb = unchecked((uint)cell.ColorArgb);

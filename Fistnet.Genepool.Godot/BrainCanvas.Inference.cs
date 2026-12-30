@@ -83,13 +83,13 @@ public sealed partial class BrainInference : BrainCanvas
     /// <summary>Name, value, weight and contribution in columns; returns where it ends.</summary>
     private float Table(IEnumerable<Entry> entries, string title, float x, float y, float side)
     {
-        const float line = 17; bool values = Scene!.Turn != null; float name = side - 152;
-        Text(x, y, name, 14, title, 10, Main.Muted); Text(x + name, y, 40, 14, "value", 10, Main.Muted, HorizontalAlignment.Right); Text(x + side - 110, y, 46, 14, "weight", 10, Main.Muted, HorizontalAlignment.Right);
+        const float line = 17; bool values = Scene!.Turn != null; float name = side - 162;
+        Text(x, y, name, 14, title, 10, Main.Muted); Text(x + name, y, 40, 14, "value", 10, Main.Muted, HorizontalAlignment.Right); Text(x + side - 120, y, 46, 14, "weight", 10, Main.Muted, HorizontalAlignment.Right);
         if (values) Text(x + side - 62, y, 62, 14, "contribution", 10, Main.Muted, HorizontalAlignment.Right); y += 16;
         foreach (Entry entry in entries)
         {
             Color ink = entry.Product == 0 ? Faint : Main.Ink; var area = new Rect2(x, y, side, line);
-            Number(x, y, name, line, entry.Name, ink, HorizontalAlignment.Left); Number(x + name, y, 40, line, entry.Value is { } value ? Plain(value) : "–", ink); Number(x + side - 110, y, 46, line, Signed(entry.Weight), ink);
+            Number(x, y, name, line, entry.Name, ink, HorizontalAlignment.Left); Number(x + name, y, 40, line, entry.Value is { } value ? Plain(value) : "–", ink); Number(x + side - 120, y, 46, line, Signed(entry.Weight), ink);
             if (entry.Product is { } product) Number(x + side - 60, y, 60, line, Signed(product), SignColor(product)); else if (values) Text(x + side - 60, y, 60, line, "–", 12, Faint, HorizontalAlignment.Right);
             Tip(area, entry.Tip); if (entry.Slot >= 0) ClickSlot(area, entry.Slot); y += line;
         }
