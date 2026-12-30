@@ -12,7 +12,7 @@ namespace Fistnet.Genepool.Control
         Decision,
         /// <summary>The brain looked, but no action was possible: nothing was calculated and nothing chosen.</summary>
         NoEligibleGene,
-        /// <summary>Seen: after eight turns with a look, the organism ages instead. It does not look and sends no light.</summary>
+        /// <summary>Seen: after eight turns with a look, the organism ages instead. It chooses nothing and sends no light. A GP8 brain does not look either; a GP16 brain still looks, thinks and sends its channels.</summary>
         Aging,
         /// <summary>Seen: the organism had reached the highest age and died before it looked.</summary>
         AgeLimit,
@@ -45,7 +45,7 @@ namespace Fistnet.Genepool.Control
     /// <param name="Learned">The learning rule was applied; its step is zero with a learning rate of zero. Not applied for stale credit or an organism that is gone.</param>
     public sealed record ViewBrainOutcome(string Status, bool WentThrough, bool StaleCredit, bool Learned, float LearnedBefore, float LearnedAfter);
 
-    /// <summary>One season of the followed organism. Without a look (aging, age limit, unknown) all lists are empty.</summary>
+    /// <summary>One season of the followed organism. Without a look (GP8 aging, age limit, unknown) all lists are empty.</summary>
     /// <param name="Season">The number that this season has once it is completed, as in <see cref="ViewAction"/>.</param>
     /// <param name="X">Where it stood when the season began, as does Y. ViewOrganism has the place after the season.</param>
     /// <param name="Survived">It was still on the board when the season was over.</param>
@@ -63,7 +63,10 @@ namespace Fistnet.Genepool.Control
         IReadOnlyList<float> After, int Slot, int Lights, IReadOnlyList<ViewLight> Around, ViewBrainOutcome Outcome)
     {
         /// <summary>The inputs below were really seen.</summary>
-        public bool Looked => Kind is ViewTurnKind.Decision or ViewTurnKind.NoEligibleGene;
+        public bool Looked => Kind is ViewTurnKind.Decision or ViewTurnKind.NoEligibleGene || Gp16 != null;
+
+        /// <summary>The inference part. Null in a GP8 world, and in a turn without a look.</summary>
+        public ViewGp16Turn Gp16 { get; init; }
     }
 
     /// <summary>
@@ -76,9 +79,12 @@ namespace Fistnet.Genepool.Control
     public sealed record ViewBrain(int Season, IReadOnlyList<float> Weights, IReadOnlyList<float> Activations, IReadOnlyList<float> Learned,
         int Lights, IReadOnlyList<ViewBrainTurn> Turns)
     {
+        /// <summary>The present inference numbers. Null in a GP8 world.</summary>
+        public ViewGp16State Gp16 { get; init; }
+
         public ViewBrainTurn LastTurn => Turns.Count == 0 ? null : Turns[^1];
 
-        /// <summary>The last turn with inputs. Older than <see cref="LastTurn"/> after an aging turn, so always show its season.</summary>
+        /// <summary>The last turn with inputs. It can be older than <see cref="LastTurn"/>, in a GP8 world after an aging turn, so always show its season.</summary>
         public ViewBrainTurn LastLook
         {
             get
