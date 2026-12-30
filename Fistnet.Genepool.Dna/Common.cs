@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Linq;
 using System.Text;
 using Fistnet.Genepool.Dna.Elements;
@@ -80,30 +79,6 @@ namespace Fistnet.Genepool.Dna
             }
 
             return fullDnaCode;
-        }
-
-        public static List<Color> GetOrganismColors(Organism organism)
-        {
-            List<Color> colors = new List<Color>();
-            int colorNumber = Organism.DNA_SEQUENCE_MAXLENGTH / 8;
-
-            for (int colorIndex = 0; colorIndex < colorNumber; colorIndex++)
-            {
-                int colorValue = 0;
-
-                for (int i = 0; i < 8; i++)
-                {
-                    int exactIndex = colorIndex * 8 + i;
-
-                    colorValue = colorValue << 3;
-                    colorValue = colorValue + (byte)organism.DnaSequence[exactIndex].DnaType;
-                }
-
-                Color color = Color.FromArgb(colorValue);
-                colors.Add(color);
-            }
-
-            return colors;
         }
 
         public static int GetRandomIntegerSeed()
