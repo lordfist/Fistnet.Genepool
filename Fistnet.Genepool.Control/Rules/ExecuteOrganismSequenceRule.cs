@@ -19,9 +19,24 @@ namespace Fistnet.Genepool.Control.Rules
         {
             if (!boardSquare.IsOccupied) return null;
             Organism organism = boardSquare.Occupant;
-            ActionDecision decision = organism.PrepareSeason(BuildCandidates(boardSquare), Crowd(boardSquare));
+            SignalPlane signals = null;
+            if (organism.Brain.Gp16 != null)
+            {
+                signals = new SignalPlane();
+                foreach (BoardSquare square in Board.BoardElement) signals.Take(square);
+            }
+            ActionDecision decision = Prepare(boardSquare, BuildCandidates(boardSquare), signals, default);
             organism.Deactivate();
             return decision;
+        }
+
+        internal static ActionDecision Prepare(BoardSquare boardSquare, IReadOnlyList<ActionCandidate> candidates, SignalPlane signals, Span<byte> influence)
+        {
+            Organism organism = boardSquare.Occupant;
+            if (organism.Brain.Gp16 is not { } inference) return organism.PrepareSeason(candidates, Crowd(boardSquare));
+            Span<float> received = stackalloc float[Gp16Kernel.Received];
+            signals.Receive(boardSquare.Position.X, boardSquare.Position.Y, inference.OffsetX, inference.OffsetY, received);
+            return organism.PrepareSeason(candidates, Crowd(boardSquare), received, influence);
         }
 
         // Each adjacent cell once, whatever the genes aim at. Signals change only between seasons.
