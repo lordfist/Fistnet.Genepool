@@ -72,7 +72,7 @@ You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer gui
 dotnet run --project Fistnet.Genepool.Tests -- --all
 ```
 
-A world can be repeated exactly from its seed. The tests use this to notice any change in the simulation. More in the [test guide](Fistnet.Genepool.Tests/README.md).
+With the same version, settings and seed, the tests can replay a world exactly in deterministic reference mode, and so notice any change in the simulation. The viewer uses Production mode, where the same seed may give a different result on another computer. More in the [test guide](Fistnet.Genepool.Tests/README.md).
 
 ---
 
