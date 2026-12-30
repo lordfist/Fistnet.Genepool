@@ -202,7 +202,7 @@ internal static class BrainViewTests
             {
                 if (season % 5 == 0) collector?.Select(Gp8AuditFree(season * 13).Id);
                 collector?.BeginSeason(); Board.ExecuteSingleSeason(false);
-                if (collector != null) Check.Equal(learning == LearningPolicy.Gp8, Frame(collector).Selected.Brain != null, "Brain of the followed organism");
+                if (collector != null) Check.Equal(learning is LearningPolicy.Gp8 or LearningPolicy.Gp16, Frame(collector).Selected.Brain != null, "Brain of the followed organism");
             }
             return (SimulationSnapshot.Capture().Sha256, Common.RandomSource.State, Common.RandomSource.DrawCount, Common.NeuralRandom?.State, Common.NeuralRandom?.DrawCount);
         }
