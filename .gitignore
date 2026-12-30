@@ -21,6 +21,9 @@ obj
 net9.0-windows7.0
 ProjectEvaluation
 
+# The program that starts the viewer; every build writes it.
+/Genepool.exe
+
 # Local Godot editor, package caches and generated engine data.
 /.tools/
 **/.godot/

@@ -2,30 +2,37 @@
 
 This application uses the existing Control/Dna simulation in a Godot window. The original Windows Forms application is still a startup choice in the same solution. Starting both applications creates independent simulations.
 
+## Start
+
+Build the solution in **Debug**, then double click `Genepool.exe` in the root folder of the repository. Every build writes this file. Build again after changes in the C# code.
+
+```powershell
+dotnet build Fistnet.Genepool.slnx
+.\Genepool.exe            # run the viewer
+.\Genepool.exe --editor   # edit scenes and UI in Godot
+```
+
+- Other arguments go to Godot, unchanged and in the same order.
+- With `--wait` as the first argument, `Genepool.exe` stays until Godot ends and returns Godot's exit code. Its messages then go to the error output and not to a message box. Scripts and checks need this.
+- `Genepool.exe` finds the repository from its own place, not from the current folder. Use a shortcut to start it from elsewhere; a copy does not work.
+- If Godot or the built viewer is missing, it says what to do.
+
+Godot always loads the Debug build of the viewer. A Release build of the solution builds the Godot project as ExportRelease and does not change what `Genepool.exe` shows. A standalone exported package and its export templates are deferred.
+
+`Genepool.exe` and the Visual Studio profile below select the Compatibility renderer. They keep the application data and temporary files of Godot in `.tools/godot-process`, use `.tools/nuget/packages`, and set no machine-wide environment variables or PATH entries. The empty file `._sc_` beside the Godot program keeps the editor settings in `.tools/godot/4.8/editor_data`; `Genepool.exe` creates it if it is missing.
+
 ## Visual Studio 2026 and .NET 11
 
-1. Close the portable Godot editor before regenerating its settings. From the repository root, run `& .\Fistnet.Genepool.Godot\tools\Setup.ps1` in PowerShell. Run Setup again after moving the checkout; it regenerates local absolute paths and selects Visual Studio as Godot's C# editor.
-2. Open the primary root `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All six projects target .NET 11; `global.json` requests SDK `11.0.100` with `latestPatch` roll-forward and prerelease SDKs disabled. The legacy `.sln` remains available with matching project/configuration mappings.
+Open `Fistnet.Genepool.slnx`, choose **Debug** and press **F5**. The startup project is **Fistnet.Genepool.Launcher**, the first in the list; it builds the viewer and starts it. The debugger does not follow into Godot.
+
+Only for breakpoints in the viewer you need these steps:
+
+1. Close the Godot editor, so that it cannot overwrite its settings on exit. From the repository root, run `& .\Fistnet.Genepool.Godot\tools\Setup.ps1` in PowerShell. It writes the launch profile with local absolute paths and selects Visual Studio as Godot's C# editor. Run it again after moving the checkout.
+2. Open the primary root `Fistnet.Genepool.slnx` in Visual Studio 2026 and use **Debug**. All projects target .NET 11; `global.json` requests SDK `11.0.100` with `latestPatch` roll-forward and prerelease SDKs disabled. The legacy `.sln` remains available with matching project/configuration mappings.
 3. Set **Fistnet.Genepool.Godot** as the startup project and select the **Genepool (Godot)** executable launch profile. Build, then press **F5**.
 4. For the original viewer, select **Fistnet.Genepool.App** as the startup project.
 
 Setup enables native debugging as required by the [Godot C# Visual Studio instructions](https://docs.godotengine.org/en/4.8/tutorials/scripting/c_sharp/c_sharp_basics.html#visual-studio-windows-only). The generated `Properties/launchSettings.json` is local configuration. Godot's external-editor setting uses its built-in Visual Studio integration; no custom editor path or global IDE preference is changed.
-
-## Launch from PowerShell
-
-Build **Debug** in Visual Studio first, and rebuild after C# changes. These commands reuse the generated Visual Studio profile and do not build:
-
-```powershell
-# From the repository root:
-& .\Fistnet.Genepool.Godot\tools\Launch.ps1          # run the viewer
-& .\Fistnet.Genepool.Godot\tools\Launch.ps1 -Run     # same action
-& .\Fistnet.Genepool.Godot\tools\Launch.ps1 -Editor  # edit scenes and UI
-& .\Fistnet.Genepool.Godot\tools\Launch.ps1 -WhatIf  # preview without launching
-```
-
-The helper requires the Debug assembly to exist. Godot development launches load that assembly; building the solution in Release maps the Godot project to ExportRelease and does not change what these development commands run. A compiled Godot C# library is not a `dotnet run` application. Standalone exported packaging and its matching export templates are deferred.
-
-Both launch paths explicitly select the Compatibility renderer. The profile confines the process's application-data and temporary directories to `.tools/godot-process`, uses `.tools/nuget/packages`, and sets no machine-wide environment variables or PATH entries. The portable editor's `._sc_` marker keeps its settings in `.tools/godot/4.8/editor_data`. Close Godot before running Setup so an open editor cannot overwrite its updated preferences on exit.
 
 ## Editor dependency and attribution
 
@@ -35,7 +42,7 @@ Use **Godot .NET 4.8 stable, Windows x64**, with its complete `GodotSharp` compa
 - [Official .NET Windows x64 ZIP](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip)
 - [Publisher release metadata](https://github.com/godotengine/godot-builds/releases/expanded_assets/4.8-stable) and [SHA-512 checksums](https://github.com/godotengine/godot-builds/releases/download/4.8-stable/SHA512-SUMS.txt)
 
-The downloaded ZIP's verified SHA-256 is `b541d52f0da14d4e568d1bea2a60f3d3d35fd3598d9ccf18c831ba5b276dadf6`. To prepare another checkout, verify that ZIP, extract its contents into `.tools/godot/4.8` with the executable directly in that directory, retain all companion files, add an empty `._sc_` file beside the executable, and run Setup. Setup performs no download or installation. If editor settings have not yet been generated, launch the editor once, close it, and rerun Setup.
+The downloaded ZIP's verified SHA-256 is `b541d52f0da14d4e568d1bea2a60f3d3d35fd3598d9ccf18c831ba5b276dadf6`. To prepare another checkout, verify that ZIP, extract its contents into `.tools/godot/4.8` with the executable directly in that directory, and retain all companion files. Then build and start as described above. Setup is only for breakpoints in Visual Studio; it performs no download or installation. If editor settings have not yet been generated, run `Genepool.exe --editor` once, close the editor, and run Setup again.
 
 This viewer uses **Godot Engine**, developed by Juan Linietsky, Ariel Manzur and Godot contributors, under the [MIT license](https://godotengine.org/license/). Godot also includes third-party components with their own notices; retain the [versioned copyright and license information](https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt) when preparing a distributable package. See Godot's [attribution guidance](https://docs.godotengine.org/en/4.8/about/complying_with_licenses.html). This first view uses built-in geometry and UI controls and requires no external artwork pack.
 
