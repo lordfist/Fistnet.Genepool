@@ -10,7 +10,6 @@ internal record TestCase(string Name, string Group, Action Run);
 
 internal static class Program
 {
-    [STAThread]
     private static int Main(string[] args)
     {
         if (args.Length > 0)
@@ -18,9 +17,9 @@ internal static class Program
             int expected = args[0] switch
             {
                 "--all" or "--runner-negative-control" or "--baseline-smoke" or "--performance-micro" => 1,
-                "--group" or "--render-preview" => 2,
+                "--group" => 2,
                 "--scenario" => 4,
-                "--diagnostic-scenario" => args.Length == 8 ? 8 : 7,
+                "--diagnostic-scenario" => args.Length == 7 ? 7 : 6,
                 "--diagnostic-fixture" => args.Length == 5 ? 5 : 4,
                 "--performance-fixture" => 5,
                 "--ecology-scenario" => 6,
@@ -35,8 +34,6 @@ internal static class Program
             return EcologyScenarios.RunCli(args);
         if (args.Length > 0 && (args[0] == "--diagnostic-scenario" || args[0] == "--diagnostic-fixture"))
             return DiagnosticScenarios.RunCli(args);
-        if (args.Length == 2 && args[0] == "--render-preview")
-        { RenderingTests.ExportPreview(args[1]); return 0; }
         if (args.Length == 4 && args[0] == "--scenario")
         {
             try
@@ -94,25 +91,22 @@ internal static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { total = cases.Count, passed = cases.Count - failed, failed,
             seconds = total.Elapsed.TotalSeconds, runtime = Environment.Version.ToString(),
             assemblySha256 = AssemblyIdentities(), results,
-            scenarios = ScenarioRunner.EvaluationResults, uiDiagnostics = UiDiagnosticsTests.LatestMeasurement,
+            scenarios = ScenarioRunner.EvaluationResults,
             seasonObservationCost = SeasonObservationBenchmark.LatestMeasurement, gp8Examples = Gp8Tests.Examples,
             brainSamples = BrainViewTests.Samples }));
         return failed == 0 ? 0 : 1;
     }
 
     internal static Dictionary<string, string> AssemblyIdentities() => new[]
-        { typeof(Program).Assembly, typeof(Board).Assembly, typeof(Dna.Organism).Assembly,
-          typeof(Visualization.GameboardBitmap).Assembly, typeof(App.MainForm).Assembly }
+        { typeof(Program).Assembly, typeof(Board).Assembly, typeof(Dna.Organism).Assembly }
         .ToDictionary(a => a.GetName().Name, a => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location))));
 
     private static void AddCases(List<TestCase> cases)
     {
         cases.AddRange(MechanicsTests.Cases());
         cases.AddRange(IntegrationTests.Cases());
-        cases.AddRange(RenderingTests.Cases());
         cases.AddRange(ScenarioRunner.Cases());
         cases.AddRange(DiagnosticsTests.Cases());
-        cases.AddRange(UiDiagnosticsTests.Cases());
         cases.AddRange(LearningPolicyTests.Cases());
         cases.AddRange(ActionTransactionTests.Cases());
         cases.AddRange(DnaActionTests.Cases());

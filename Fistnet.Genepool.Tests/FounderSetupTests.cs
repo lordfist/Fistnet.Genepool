@@ -1,16 +1,13 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using System.Text.Json;
-using System.Windows.Forms;
-using Fistnet.Genepool.App;
 using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Gameboard;
+using Fistnet.Genepool.Control.Presentation;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
 
 namespace Fistnet.Genepool.Tests;
 
-[SupportedOSPlatform("windows6.1")]
 internal static class FounderSetupTests
 {
     public static IEnumerable<TestCase> Cases()
@@ -21,8 +18,8 @@ internal static class FounderSetupTests
         yield return new("founders: invalid repertoire is rejected before world or RNG changes", "founder-setup", InvalidOptions);
         yield return new("founders: supplied occupants and inherited DNA are not rewritten", "founder-setup", FounderOnly);
         yield return new("founders: empty-world export and detached restart retain the chosen repertoire", "founder-setup", OptionsSurviveObservation);
-        yield return new("founders: current UI settings round-trip the repertoire and explicit seed", "founder-setup", DialogRoundTrip);
-        yield return new("founders: named comparisons change one family and restore unrestricted defaults", "founder-setup", DialogPresets);
+        yield return new("founders: a settings draft round-trips the repertoire and explicit seed", "founder-setup", SettingsRoundTrip);
+        yield return new("founders: named comparisons change one family and restore unrestricted defaults", "founder-setup", SettingsPresets);
     }
 
     private static SimulationRunOptions Options(FounderRepertoire repertoire = FounderRepertoire.UnrestrictedRandom, int density = 0) => new()
@@ -151,44 +148,37 @@ internal static class FounderSetupTests
         Policy = new SimulationPolicy { Learning = LearningPolicy.BoundedExploratory, Health = HealthPolicy.Capped, Attack = AttackPolicy.ReserveTransfer }
     };
 
-    private static void DialogRoundTrip()
+    private static void SettingsRoundTrip()
     {
         var current = CustomOptions();
-        using var dialog = new NewSimulationDialog(current);
-        Check.Equal(1, Check.Field<ComboBox>(dialog, "FounderDna").SelectedIndex);
-        Check.Field<CheckBox>(dialog, "RandomSeed").Checked = false;
-        Check.Invoke(dialog, "Create_Click", dialog, EventArgs.Empty);
-        var chosen = dialog.Options;
+        var draft = new SimulationSettings(current);
+        Check.Equal(FounderRepertoire.GatherAndReproduce, draft.FounderDna);
+        draft.RandomSeed = false;
+        var chosen = draft.CreateOptions(1);
         Check.Equal(current.FounderRepertoire, chosen.FounderRepertoire); Check.Equal(current.Seed, chosen.Seed);
         Check.Equal(current.Mode, chosen.Mode); Check.Equal(current.CellExecution, chosen.CellExecution);
         Check.Equal(current.InitialPopulationPercent, chosen.InitialPopulationPercent); Check.Equal(current.InitialCellFood, chosen.InitialCellFood);
         Check.Equal(current.FoodRegrowthPerAge, chosen.FoodRegrowthPerAge); Check.Equal(current.InitialOrganismFood, chosen.InitialOrganismFood);
         Check.Equal(current.Policy.Learning, chosen.Policy.Learning); Check.Equal(current.Policy.Health, chosen.Policy.Health); Check.Equal(current.Policy.Attack, chosen.Policy.Attack);
-        Check.True(MainForm.Configuration(chosen).Contains("Constrained DNA: gather + reproduce"), "Viewer configuration concealed constrained DNA");
-        Check.True(MainForm.Configuration(Options()).Contains("Unrestricted random DNA"), "Default configuration label is ambiguous");
     }
 
-    private static void DialogPresets()
+    private static void SettingsPresets()
     {
         foreach (int index in new[] { 3, 5, 6 })
         {
-            using var dialog = new NewSimulationDialog(CustomOptions());
-            Check.Field<ComboBox>(dialog, "Preset").SelectedIndex = index;
-            Check.Invoke(dialog, "Create_Click", dialog, EventArgs.Empty);
-            var chosen = dialog.Options;
+            var draft = new SimulationSettings(CustomOptions()); draft.ApplyPreset(index);
+            var chosen = draft.CreateOptions(1);
             Check.Equal(index == 5 ? FounderRepertoire.GatherAndReproduce : FounderRepertoire.UnrestrictedRandom, chosen.FounderRepertoire);
             Check.Equal(index == 6 ? 2 : 1, chosen.FoodRegrowthPerAge);
             Check.Equal(index == 3 ? HealthPolicy.Capped : HealthPolicy.LegacyOverweight, chosen.Policy.Health);
             Check.Equal(10, chosen.InitialPopulationPercent); Check.Equal(3, chosen.InitialCellFood); Check.Equal(5, chosen.InitialOrganismFood);
             Check.Equal(LearningPolicy.RepairedLegacy, chosen.Policy.Learning); Check.Equal(AttackPolicy.DamageOnly, chosen.Policy.Attack);
         }
-        using var restore = new NewSimulationDialog(CustomOptions());
-        RenderingTests.ShowOffscreen(restore);
-        Check.Field<ComboBox>(restore, "Preset").SelectedIndex = 6;
-        Check.Field<ComboBox>(restore, "Preset").SelectedIndex = 0;
-        Check.Equal(1, Check.Field<ComboBox>(restore, "FounderDna").SelectedIndex); Check.Equal(4m, Check.Field<NumericUpDown>(restore, "Regrowth").Value);
-        Check.Field<Button>(restore, "DefaultsButton").PerformClick();
-        Check.Equal(0, Check.Field<ComboBox>(restore, "FounderDna").SelectedIndex); Check.Equal(1m, Check.Field<NumericUpDown>(restore, "Regrowth").Value);
-        Check.True(Check.Field<CheckBox>(restore, "RandomSeed").Checked, "Restore defaults removed random seeding");
+        var restore = new SimulationSettings(CustomOptions());
+        restore.ApplyPreset(6); restore.ApplyPreset(0);
+        Check.Equal(FounderRepertoire.GatherAndReproduce, restore.FounderDna); Check.Equal(4, restore.Regrowth);
+        restore.RandomSeed = false; restore.ApplyPreset(1); // the viewer's button "Restore defaults"
+        Check.Equal(FounderRepertoire.UnrestrictedRandom, restore.FounderDna); Check.Equal(1, restore.Regrowth);
+        Check.True(restore.RandomSeed, "Restore defaults removed random seeding");
     }
 }

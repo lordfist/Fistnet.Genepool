@@ -2,6 +2,7 @@ using System.Collections;
 using System.Diagnostics;
 using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Gameboard;
+using Fistnet.Genepool.Control.Presentation;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
 
@@ -13,6 +14,8 @@ internal static class ViewerBackendTests
     {
         yield return new("viewer: detached frames cannot change the board or prior frames", "viewer-backend", DetachedFrames);
         yield return new("viewer: observing cells and one trace leaves reference state and RNG unchanged", "viewer-backend", PassiveObservation);
+        yield return new("viewer: frames of an empty, default and full board leave reference state and RNG unchanged", "viewer-backend", FrameDensities);
+        yield return new("viewer: cells keep their place, the food under an organism and a visible color", "viewer-backend", CellValues);
         yield return new("viewer: new-run food settings apply exactly and alter reference state", "viewer-backend", RunSettings);
         yield return new("viewer: invalid settings fail before changing the board", "viewer-backend", InvalidSettings);
         yield return new("viewer: selected identity follows movement and retains only sixteen actions", "viewer-backend", FollowMovement);
@@ -21,11 +24,13 @@ internal static class ViewerBackendTests
         yield return new("viewer: neighbor gathering reports actual transfer separately from actor reserve change", "viewer-backend", NeighborGatherTrace);
         yield return new("viewer: offspring observations include the selected second parent", "viewer-backend", SecondParentOffspring);
         yield return new("viewer: chart history is bounded at 240 sampled completed seasons", "viewer-backend", HistoryBound);
+        yield return new("viewer: history is ordered, holds each season once and empties on reset", "viewer-backend", HistoryOrder);
         yield return new("worker: initializes paused, steps exactly one or eight and resets at a boundary", "viewer-backend", WorkerSteps);
         yield return new("worker: rejects simultaneous owners and releases ownership after stopping", "viewer-backend", SingleOwner);
         yield return new("worker: pause is nonblocking and acknowledges only at the completed boundary", "viewer-backend", BoundaryPause);
         yield return new("worker: observation commands do not bypass the target speed deadline", "viewer-backend", PacingDeadline);
         yield return new("worker: a full step mailbox rejects overflow instead of silently dropping work", "viewer-backend", StepQueueBound);
+        yield return new("worker: a stopped worker refuses every command and keeps its last frame", "viewer-backend", StoppedWorker);
     }
     private static SimulationRunOptions Empty(int seed = 79) => new()
         { Mode = SimulationMode.DeterministicReference, Seed = seed, InitialPopulationPercent = 0 };
@@ -57,6 +62,39 @@ internal static class ViewerBackendTests
             return (SimulationSnapshot.Capture().Sha256, Common.RandomSource.State, Common.RandomSource.DrawCount);
         }
         Check.Equal(Run(false), Run(true), "View collection changed simulation or RNG");
+    }
+    private static void FrameDensities()
+    {
+        foreach (int density in new[] { 0, 10, 100 })
+        {
+            Board.Reset(new SimulationRunOptions { Mode = SimulationMode.DeterministicReference, Seed = 29, InitialPopulationPercent = density });
+            var before = (SimulationSnapshot.Capture().Sha256, Common.RandomSource.State, Common.RandomSource.DrawCount);
+            using var collector = new ViewCollector();
+            var frame = Frame(collector);
+            long? first = frame.Cells.FirstOrDefault(c => c.OrganismId.HasValue).OrganismId;
+            collector.Select(first); frame = Frame(collector);
+            Check.Equal(first, frame.Selected?.Id); Check.Equal(density == 0, first == null);
+            Check.Equal(frame.Cells.Count(c => c.OrganismId.HasValue), frame.Population);
+            // What a board view reads from the frame to draw it.
+            var instances = new float[frame.Cells.Count * BoardPresentation.InstanceStride];
+            foreach (var cell in frame.Cells)
+                BoardPresentation.WriteInstance(instances, cell.Y * frame.Width + cell.X, cell.X + .5f, cell.Y + .5f, 1,
+                    cell.OrganismId.HasValue ? BoardPresentation.OrganismArgb(cell.ColorArgb, cell.PatternKey, null) : BoardPresentation.FoodArgb(cell.Food));
+            Check.Equal(before, (SimulationSnapshot.Capture().Sha256, Common.RandomSource.State, Common.RandomSource.DrawCount), "Viewing changed simulation or RNG at " + density + "%");
+        }
+    }
+    private static void CellValues()
+    {
+        Board.Reset(Empty());
+        var actor = new FixtureOrganism(); actor.SetGenes((me, slot) => new EatDnaElement(me, slot)); // its DNA color is black
+        Board.BoardElement[3, 4].AddOccupant(actor);
+        using var collector = new ViewCollector(); var frame = Frame(collector);
+        var cell = frame.Cells[4 * frame.Width + 3];
+        Check.Equal((3, 4, (long?)actor.Id), (cell.X, cell.Y, cell.OrganismId), "Organism shown in another cell");
+        Check.True(frame.Cells[3 * frame.Width + 4].OrganismId == null, "Board axes transposed");
+        Check.Equal(3, cell.Food, "Food under the organism is lost");
+        int color = BoardPresentation.OrganismArgb(cell.ColorArgb, cell.PatternKey, null);
+        Check.True(color != BoardPresentation.OrganismsBackgroundArgb && color != BoardPresentation.FoodArgb(cell.Food), "Legal all-Eat pattern is invisible");
     }
     private static void RunSettings()
     {
@@ -157,6 +195,22 @@ internal static class ViewerBackendTests
         var frame = Frame(collector); Check.Equal(240, frame.History.Count); Check.Equal(6, frame.History[0].Season);
         Check.True(frame.Markers.Count <= 64, "Marker bound exceeded");
     }
+    private static void HistoryOrder()
+    {
+        Board.Reset(Empty()); var actor = Actor(DnaTypes.Move, TargetTypes.MiddleRight);
+        Board.BoardElement[10, 10].AddOccupant(actor);
+        using var collector = new ViewCollector(); collector.Select(actor.Id);
+        var initial = Frame(collector);
+        for (int i = 0; i < 5; i++)
+        { collector.BeginSeason(); Board.ExecuteSingleSeason(false); Frame(collector); Frame(collector); }
+        var frame = Frame(collector);
+        Check.True(frame.History.Select(h => h.Season).SequenceEqual(Enumerable.Range(0, 6)), "History is unordered or repeats a season");
+        Check.True(frame.History.All(h => h.Population == 1), "History lost the population");
+        Check.Equal(1, initial.History.Count, "History of an earlier frame changed");
+        Board.Reset(Empty()); collector.Reset(); frame = Frame(collector);
+        Check.Equal(1, frame.History.Count); Check.Equal(0, frame.History[0].Season); Check.Equal(0, frame.History[0].Population);
+        Check.True(frame.Selected == null, "Reset retained selected identity");
+    }
     private static void NeighborGatherTrace()
     {
         Board.Reset(Empty());
@@ -253,6 +307,21 @@ internal static class ViewerBackendTests
         long pause = runner.Pause();
         var frame = Wait(runner, f => f.AcknowledgedCommand >= pause && f.Status == "Paused");
         Check.Equal(1, frame.Season, "Observation wakes bypassed the one-second target deadline");
+    }
+    private static void StoppedWorker()
+    {
+        using var runner = new SimulationRunner(Empty());
+        runner.Ready.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        runner.StopAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        var last = runner.LatestFrame;
+        foreach (Func<long> command in new Func<long>[] { runner.Run, runner.Pause, () => runner.Step(), () => runner.Select(null),
+            () => runner.SetSpeed(5), () => runner.Reset(Empty()) })
+        {
+            bool refused = false;
+            try { command(); } catch (ObjectDisposedException) { refused = true; }
+            Check.True(refused, "A stopped worker accepted a command");
+        }
+        Check.True(last != null && ReferenceEquals(last, runner.LatestFrame), "Last frame was not retained");
     }
     private static void StepQueueBound()
     {
