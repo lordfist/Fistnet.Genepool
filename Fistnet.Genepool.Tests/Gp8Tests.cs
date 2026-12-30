@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using Fistnet.Genepool.App;
 using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Control.Presentation;
@@ -47,7 +46,7 @@ internal static class Gp8Tests
         yield return new("gp8: equal seeds give equal worlds, one by one or in parallel cell phases", "gp8", Repeatable);
         yield return new("gp8: the main random numbers still make the same founders", "gp8", SameFounders);
         yield return new("gp8: a life never changes between this rule and another", "gp8", NoMixing);
-        yield return new("gp8: the settings offer the rule and keep it", "gp8", Settings);
+        yield return new("gp8: the settings keep the rule", "gp8", Settings);
         yield return new("gp8: the worker of the viewers runs, observes and restarts the same world as the engine alone", "gp8", ViewerWorker);
     }
 
@@ -635,12 +634,8 @@ internal static class Gp8Tests
     private static void Settings()
     {
         var wanted = new SimulationRunOptions { Seed = 5, Policy = new SimulationPolicy { Learning = LearningPolicy.Gp8 } };
-        using var dialog = new NewSimulationDialog(wanted);
-        var list = Check.Field<ComboBox>(dialog, "Learning");
-        Check.Equal(Enum.GetValues<LearningPolicy>().Length, list.Items.Count, "The window does not offer every learning rule"); Check.Equal((int)LearningPolicy.Gp8, list.SelectedIndex);
-        Check.Invoke(dialog, "Create_Click", dialog, EventArgs.Empty);
-        Check.Equal(LearningPolicy.Gp8, dialog.Options.Policy.Learning);
-        Check.True(MainForm.Configuration(dialog.Options).Contains("GP8 brains"), "The window does not name the rule");
-        Check.Equal(LearningPolicy.Gp8, new SimulationSettings(wanted) { RandomSeed = false }.CreateOptions(1).Policy.Learning, "The Godot settings lost the rule");
+        var draft = new SimulationSettings(wanted) { RandomSeed = false };
+        Check.Equal(LearningPolicy.Gp8, draft.Learning, "The draft does not show the rule");
+        Check.Equal(LearningPolicy.Gp8, draft.CreateOptions(1).Policy.Learning, "The settings lost the rule");
     }
 }

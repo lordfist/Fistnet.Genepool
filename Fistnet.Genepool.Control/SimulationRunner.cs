@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Fistnet.Genepool.Control.Gameboard;
+using Fistnet.Genepool.Dna;
 
 namespace Fistnet.Genepool.Control
 {
@@ -18,7 +19,7 @@ namespace Fistnet.Genepool.Control
         private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private SimulationRunOptions pendingReset;
-        private bool desiredRun, dirty = true, stopping;
+        private bool desiredRun, compareInfluence, dirty = true, stopping;
         private int steps;
         private long command, acknowledged, runId;
         private long? selection;
@@ -77,6 +78,11 @@ namespace Fistnet.Genepool.Control
             if (organismId <= 0) throw new ArgumentOutOfRangeException(nameof(organismId));
             return Change(() => selection = organismId);
         }
+        /// <summary>
+        /// Asks for <see cref="ViewGp16Frame.Influence"/> from the next season on. It costs time and changes nothing in the world.
+        /// The wish stays over a restart and is ignored in worlds without GP16 brains.
+        /// </summary>
+        public long CompareInfluence(bool compare) => Change(() => compareInfluence = compare);
         public long SetSpeed(double? seasonsPerSecond)
         {
             if (seasonsPerSecond.HasValue && (!double.IsFinite(seasonsPerSecond.Value)
@@ -109,7 +115,7 @@ namespace Fistnet.Genepool.Control
                 while (true)
                 {
                     SimulationRunOptions reset;
-                    bool changed, step;
+                    bool changed, step, compare;
                     long? selected;
                     lock (gate)
                     {
@@ -120,7 +126,7 @@ namespace Fistnet.Genepool.Control
                         { previousSeasonEnd = 0; intervals.Clear(); rate = 0; nextSeasonDue = 0; lastSeasonStarted = 0; }
                         if (speed != target && lastSeasonStarted != 0)
                             nextSeasonDue = target.HasValue ? lastSeasonStarted + (long)(Stopwatch.Frequency / target.Value) : 0;
-                        running = desiredRun; speed = target; selected = selection;
+                        running = desiredRun; speed = target; selected = selection; compare = compareInfluence;
                         step = !running && steps > 0;
                         if (step) steps--;
                         acknowledged = command;
@@ -131,6 +137,7 @@ namespace Fistnet.Genepool.Control
                         previousSeasonEnd = nextSeasonDue = lastSeasonStarted = 0; intervals.Clear(); rate = lastMilliseconds = 0;
                     }
                     collector.Select(selected);
+                    Board.CompareGp16 = compare && Board.RunOptions.Policy.Learning == LearningPolicy.Gp16;
                     void Publish(string status)
                     {
                         Volatile.Write(ref latest, collector.Capture(runId, acknowledged, status, running, null,
@@ -180,7 +187,7 @@ namespace Fistnet.Genepool.Control
             }
             finally
             {
-                collector?.Dispose();
+                collector?.Dispose(); Board.CompareGp16 = false;
                 ready.TrySetCanceled();
                 Interlocked.Exchange(ref owner, 0);
                 lock (gate) { stopping = true; wake.Dispose(); }

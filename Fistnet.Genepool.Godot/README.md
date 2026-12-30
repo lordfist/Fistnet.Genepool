@@ -1,13 +1,13 @@
 # Genepool Godot viewer
 
-This application uses the existing Control/Dna simulation in a Godot window. The original Windows Forms application is still a startup choice in the same solution. Starting both applications creates independent simulations.
+This application uses the existing Control/Dna simulation in a Godot window.
 
 ## Start
 
 Build the solution in **Debug**, then double click `Genepool.exe` in the root folder of the repository. Every build writes this file. Build again after changes in the C# code.
 
 ```powershell
-dotnet build Fistnet.Genepool.slnx
+dotnet build Fistnet.Genepool.slnx -c Debug
 .\Genepool.exe            # run the viewer
 .\Genepool.exe --editor   # edit scenes and UI in Godot
 ```
@@ -17,7 +17,7 @@ dotnet build Fistnet.Genepool.slnx
 - `Genepool.exe` finds the repository from its own place, not from the current folder. Use a shortcut to start it from elsewhere; a copy does not work.
 - If Godot or the built viewer is missing, it says what to do.
 
-Godot always loads the Debug build of the viewer. A Release build of the solution builds the Godot project as ExportRelease and does not change what `Genepool.exe` shows. A standalone exported package and its export templates are deferred.
+Godot always loads the Debug build of the viewer; a Release build of the solution builds the Godot project as ExportRelease. If Release was built last, `Genepool.exe` does not start a viewer that may be older than the code, but asks for a Debug build. A standalone exported package and its export templates are deferred.
 
 `Genepool.exe` and the Visual Studio profile below select the Compatibility renderer. They keep the application data and temporary files of Godot in `.tools/godot-process`, use `.tools/nuget/packages`, and set no machine-wide environment variables or PATH entries. The empty file `._sc_` beside the Godot program keeps the editor settings in `.tools/godot/4.8/editor_data`; `Genepool.exe` creates it if it is missing.
 
@@ -60,9 +60,9 @@ The original 2D board uses two reusable GPU instance batches and detached comple
 
 ## Habitat and depth views — R03 Step 4
 
-The default viewer uses a Godot 3D viewport with a centred, shallow perspective view across the board. Its level front edge is wider than its level back edge, forming a trapezoid, and the grid recedes into the distance. Choose **Habitat · top-down** for a direct overhead orthographic view, or **Original 2D** for the earlier renderer. All of these and **Full 3D** (below) observe the same running world; switching views does not restart it. The Windows Forms application remains a separate startup project.
+The default viewer uses a Godot 3D viewport with a centred, shallow perspective view across the board. Its level front edge is wider than its level back edge, forming a trapezoid, and the grid recedes into the distance. Choose **Habitat · top-down** for a direct overhead orthographic view, or **Original 2D** for the earlier renderer. All of these and **Full 3D** (below) observe the same running world; switching views does not restart it.
 
-The terrain runs from brown dirt through olive to green using the existing food quantity. Close views reveal small grass fans. Organisms look like flat, irregular mould colonies with fuzzy edges. Their decorative shape stays stable as they move. Base colours use the same full 24-bit RGB mapping as WinForms: the eight ordered DNA action types provide three bits each. Target directions and learned preferences are not encoded, so matching colours do not imply identical behaviour or a species. These materials are generated on the GPU and require no downloaded artwork or new dependency.
+The terrain runs from brown dirt through olive to green using the existing food quantity. Close views reveal small grass fans. Organisms look like flat, irregular mould colonies with fuzzy edges. Their decorative shape stays stable as they move. Base colours use a full 24-bit RGB mapping: the eight ordered DNA action types provide three bits each. Target directions and learned preferences are not encoded, so matching colours do not imply identical behaviour or a species. These materials are generated on the GPU and require no downloaded artwork or new dependency.
 
 In the Habitat views, **Organisms** replaces the food terrain with light grey ground and hides the grass, clearly distinguishing hidden food from empty brown soil. Its minimap uses the same grey ground and a dark viewport outline. **Combined** and **Food** retain the brown-to-green food scale; switching layers preserves the world's food quantities.
 
@@ -83,7 +83,7 @@ The sixteen-entry focused history and earlier 2D marker behavior are retained. T
 
 ## Final graphics polish — R03 Step 5
 
-The owner accepted Step 4's camera, ground and navigation, then requested the original WinForms RGB spectrum instead of pastel display groups. Habitat and its minimap now use each completed cell's actual RGB value without reducing it to a small palette. Black, white and grey remain valid DNA colours. **View 1 (World) has no organism outline**, keeping the small RGB dots colourful. Views 2–4 retain contrasting irregular edges and flat, branching mould detail. World-level organisms retain their larger display footprint. Pattern highlighting still dims unrelated organisms deliberately.
+The owner accepted Step 4's camera, ground and navigation, then requested the full RGB spectrum of the DNA instead of pastel display groups. Habitat and its minimap now use each completed cell's actual RGB value without reducing it to a small palette. Black, white and grey remain valid DNA colours. **View 1 (World) has no organism outline**, keeping the small RGB dots colourful. Views 2–4 retain contrasting irregular edges and flat, branching mould detail. World-level organisms retain their larger display footprint. Pattern highlighting still dims unrelated organisms deliberately.
 
 Step 5's implementation review and current renderer captures are in `KnowledgeBase/R03_STEP5_GRAPHICS_RESULT.md`. Passing checks do not establish owner visual acceptance or close R03 automatically.
 

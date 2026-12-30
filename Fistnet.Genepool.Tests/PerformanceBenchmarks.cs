@@ -24,7 +24,7 @@ internal static class PerformanceBenchmarks
                 || !int.TryParse(args[4], out int batches) || batches < 1 || batches > 4)
                 throw new ArgumentException("Use --performance-fixture <0|10|50|100> <early|large> <serial|parallel> <1..4 age batches>.");
             var execution = args[3] == "serial" ? CellExecutionMode.Serial : CellExecutionMode.BoundedParallel;
-            return DiagnosticScenarios.Run(new(29, batches * 8, SimulationMode.Production, false, 8, false, density, args[2], execution));
+            return DiagnosticScenarios.Run(new(29, batches * 8, SimulationMode.Production, false, 8, density, args[2], execution));
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }

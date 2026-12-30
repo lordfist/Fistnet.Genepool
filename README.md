@@ -42,17 +42,9 @@ In Full 3D every organism is a flat, branching mat with eight small organs, one 
 | --- | --- |
 | ![A few organisms of different colours on grass](docs/images/close.jpg) | ![A board filled by one red population with a few others in between](docs/images/crowded.jpg) |
 
-There is also the original Windows Forms viewer. It needs no Godot.
-
 ## Getting started
 
 You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Run the commands in a terminal, from the folder of this repository.
-
-**Quick look, Windows Forms viewer:**
-
-```powershell
-dotnet run --project Fistnet.Genepool.App
-```
 
 **Main viewer, Godot:**
 
@@ -73,7 +65,6 @@ You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer gui
 | `Fistnet.Genepool.Dna` | Organisms, DNA, actions and learning |
 | `Fistnet.Genepool.Control` | The board, the seasons and the simulation worker |
 | `Fistnet.Genepool.Godot` | The main viewer |
-| `Fistnet.Genepool.App`, `Fistnet.Genepool.Visualization` | The Windows Forms viewer and its drawing |
 | `Fistnet.Genepool.Tests` | Tests, comparison runs and measurements |
 
 ## Tests

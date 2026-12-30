@@ -5,7 +5,6 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="Fistnet.Genepool.Launcher/Fistnet.Genepool.Launcher.csproj" />
-  <Project Path="Fistnet.Genepool.App/Fistnet.Genepool.App.csproj" />
   <Project Path="Fistnet.Genepool.Control/Fistnet.Genepool.Control.csproj">
     <Build Solution="*|x86" Project="false" />
   </Project>
@@ -16,7 +15,4 @@
     <BuildType Solution="Release|*" Project="ExportRelease" />
   </Project>
   <Project Path="Fistnet.Genepool.Tests/Fistnet.Genepool.Tests.csproj" />
-  <Project Path="Fistnet.Genepool.Visualization/Fistnet.Genepool.Visualization.csproj">
-    <Build Solution="*|x86" Project="false" />
-  </Project>
 </Solution>

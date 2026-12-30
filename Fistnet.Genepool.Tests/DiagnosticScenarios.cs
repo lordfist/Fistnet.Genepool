@@ -4,7 +4,6 @@ using Fistnet.Genepool.Control;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Dna;
 using Fistnet.Genepool.Dna.Elements;
-using Fistnet.Genepool.Visualization;
 
 namespace Fistnet.Genepool.Tests;
 
@@ -16,7 +15,7 @@ internal static class DiagnosticScenarios
     private static readonly object OutputLock = new();
 
     internal record Options(int Seed, int Seasons, SimulationMode Mode, bool Diagnostics,
-        int Batch, bool Render, int Density = 10, string Fixture = null,
+        int Batch, int Density = 10, string Fixture = null,
         CellExecutionMode CellExecution = CellExecutionMode.Automatic);
 
     internal static int RunCli(string[] args)
@@ -33,17 +32,16 @@ internal static class DiagnosticScenarios
                 if (args[2] != "early" && args[2] != "large") throw new ArgumentException("Fixture history must be early or large.");
                 int batches = args.Length == 5 ? int.Parse(args[4]) : 4;
                 if (batches < 1 || batches > 64) throw new ArgumentException("Use 1..64 fixture age batches.");
-                options = new(29, batches * 8, SimulationMode.Production, OnOff(args[3]), 8, false, density, args[2]);
+                options = new(29, batches * 8, SimulationMode.Production, OnOff(args[3]), 8, density, args[2]);
             }
             else
             {
-                if (args.Length is < 7 or > 8)
-                    throw new ArgumentException("Use --diagnostic-scenario <seed> <1..2048 seasons> <reference|production> <on|off> <1|8 batch> <render|no-render> [0..100 density].");
+                if (args.Length is < 6 or > 7)
+                    throw new ArgumentException("Use --diagnostic-scenario <seed> <1..2048 seasons> <reference|production> <on|off> <1|8 batch> [0..100 density].");
                 var mode = args[3] == "reference" ? SimulationMode.DeterministicReference
                     : args[3] == "production" ? SimulationMode.Production : throw new ArgumentException("Unknown mode.");
-                bool render = args[6] == "render" ? true : args[6] == "no-render" ? false : throw new ArgumentException("Use render or no-render.");
-                options = new(int.Parse(args[1]), int.Parse(args[2]), mode, OnOff(args[4]), int.Parse(args[5]), render,
-                    args.Length == 8 ? int.Parse(args[7]) : 10);
+                options = new(int.Parse(args[1]), int.Parse(args[2]), mode, OnOff(args[4]), int.Parse(args[5]),
+                    args.Length == 7 ? int.Parse(args[6]) : 10);
             }
             return Run(options);
         }
@@ -100,20 +98,18 @@ internal static class DiagnosticScenarios
         SimulationDiagnostics.Detach();
         long allocationStart = GC.GetTotalAllocatedBytes(false);
         int[] collectionStart = Enumerable.Range(0, 3).Select(GC.CollectionCount).ToArray();
-        long engineCallTicks = 0, rendererTicks = 0, validationTicks = 0, exportTicks = 0;
+        long engineCallTicks = 0, validationTicks = 0, exportTicks = 0;
         var sampleWindow = new Queue<BatchSample>();
         var segments = new[] { new TimingSegment("early"), new TimingSegment("middle"), new TimingSegment("late") };
         int batchCount = 0, sampleOmissions = 0;
         int? extinction = null;
         DiagnosticSession session = null;
-        GameboardBitmap renderer = null;
         try
         {
             if (options.Fixture == null)
                 Board.Reset(new SimulationRunOptions { Mode = options.Mode, Seed = options.Seed, InitialPopulationPercent = options.Density });
             else SetupFixture(options.Density, options.Fixture == "large" ? 32 : 0, options.CellExecution);
             if (options.Diagnostics) SimulationDiagnostics.Attach(session = new DiagnosticSession(128, 256));
-            if (options.Render) renderer = new GameboardBitmap(800);
 
             object Metrics()
             {
@@ -153,16 +149,16 @@ internal static class DiagnosticScenarios
                     kind, complete, reason, options, requestedSeasons = options.Seasons, completedSeasons = Board.Season,
                     firstExtinctionObservedAtBatchEnd = extinction, metrics,
                     random = new { algorithm = Common.RandomSource.Algorithm, draws = Common.RandomSource.DrawCount, stateSha256 = state },
-                    timing = new { engineSeconds = engineOnly, engineCallSeconds = Seconds(engineCallTicks), rendererSeconds = Seconds(rendererTicks),
+                    timing = new { engineSeconds = engineOnly, engineCallSeconds = Seconds(engineCallTicks),
                         validationSeconds = Seconds(validationTicks), exportPreparationSeconds = Seconds(exportTicks), totalSeconds = total.Elapsed.TotalSeconds,
-                        explanation = "Engine call includes optional diagnostics census; engineSeconds uses engine.season when enabled. Export includes census/hash/session export. Final JSON encoding and stdout are excluded from the reported total; prior output is included. No actual WinForms paint is measured by this renderer scenario.",
+                        explanation = "Engine call includes optional diagnostics census; engineSeconds uses engine.season when enabled. Export includes census/hash/session export. Final JSON encoding and stdout are excluded from the reported total; prior output is included.",
                         warmup = "No discarded warmup. Reset/setup and initial export are in total; first measured batch includes any remaining JIT/first-use work. Early/middle/late comparisons retain that fact." },
                     workload = options.Fixture == null ? "Unmodified model and initial settings at the requested density."
                         : "Synthetic no-op genes, reserve 100, two active learning contexts plus " + (options.Fixture == "large" ? 32 : 0)
                           + " external contexts per organism, eight entries each; actual production scheduler. This is not a natural late-run population.",
                     memory = new { allocatedBytes = GC.GetTotalAllocatedBytes(false) - allocationStart,
                         gcCollections = Enumerable.Range(0, 3).Select(g => GC.CollectionCount(g) - collectionStart[g]).ToArray(),
-                        scope = "Process-wide since before reset; includes setup, diagnostics, renderer, validation, exports and runtime activity; no forced GC." },
+                        scope = "Process-wide since before reset; includes setup, diagnostics, validation, exports and runtime activity; no forced GC." },
                     batchCount, batchSamples = sampleWindow.ToArray(), batchSamplesOmitted = sampleOmissions,
                     segments = segments.Select(s => s.Export()).ToArray(), diagnostics = exportedDiagnostics,
                     runtime = Environment.Version.ToString(), assemblySha256 = kind == "initial" ? Program.AssemblyIdentities() : null
@@ -184,12 +180,8 @@ internal static class DiagnosticScenarios
                 long engine = Stopwatch.GetTimestamp() - start;
                 engineCallTicks += engine;
                 Volatile.Write(ref completedSeason, Board.Season);
-                start = Stopwatch.GetTimestamp();
-                renderer?.RefreshAndResize();
-                long render = Stopwatch.GetTimestamp() - start;
-                rendererTicks += render;
                 batchCount++;
-                var sample = new BatchSample(before + 1, Board.Season, Seconds(engine), Seconds(render));
+                var sample = new BatchSample(before + 1, Board.Season, Seconds(engine));
                 if (sampleWindow.Count == MaximumBatchSamples) { sampleWindow.Dequeue(); sampleOmissions++; }
                 sampleWindow.Enqueue(sample);
                 int segment = Math.Min(2, before * 3 / options.Seasons);
@@ -215,7 +207,6 @@ internal static class DiagnosticScenarios
         }
         finally
         {
-            renderer?.Dispose();
             SimulationDiagnostics.Detach();
         }
     }
@@ -250,7 +241,7 @@ internal static class DiagnosticScenarios
             Console.WriteLine(json); Console.Out.Flush();
         }
     }
-    private record BatchSample(int FirstSeason, int LastSeason, double EngineCallSeconds, double RendererSeconds);
+    private record BatchSample(int FirstSeason, int LastSeason, double EngineCallSeconds);
 
     private sealed class TimingSegment
     {

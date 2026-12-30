@@ -1,4 +1,5 @@
 using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
 using Godot;
 using static Fistnet.Genepool.GodotViewer.BrainScene;
 
@@ -32,16 +33,16 @@ public sealed partial class BrainLights : BrainCanvas
                     Badge(area.Position + new Vector2(11, 26), 8, false, a); Badge(area.Position + new Vector2(29, 26), 8, true, b);
                 }
                 Tip(area, seen.Place switch { ViewPlace.Outside => "Outside the board", ViewPlace.Empty => $"Cell {seen.X}, {seen.Y}: empty", ViewPlace.Self => $"The organism itself at {seen.X}, {seen.Y}. It was showing: {Names(seen.Lights)}. It does not count its own lights.",
-                    _ => $"Organism #{seen.OrganismId} at {seen.X}, {seen.Y} was showing: {Names(seen.Lights)}" } + (target ? $"\nSlot {scene.Focus + 1} aims at this cell." : ""));
+                    _ => $"Organism #{seen.OrganismId} at {seen.X}, {seen.Y} was showing: {Names(seen.Lights)}" } + (target ? $"\n{scene.SlotName(scene.Focus)} aims at this cell." : ""));
             }
-            string aimed = aim.InBounds ? $"blue frame: target of slot {scene.Focus + 1}" : $"slot {scene.Focus + 1} aims off the board";
+            string aimed = aim.InBounds ? $"blue frame: target of {scene.SlotWord(scene.Focus)}" : $"{scene.SlotWord(scene.Focus)} aims off the board";
             textY = Wrapped(textX, textY - 2, room, $"Seen in season {turn.Season:N0}", 12, Main.Ink);
             textY = Wrapped(textX, textY, room, turn.Season > 1 ? $"switched on in season {turn.Season - 1:N0}; {aimed}" : $"no lights were sent before; {aimed}", 10, Main.Muted) + 6;
             textY = Wrapped(textX, textY, room, $"Sent in season {turn.Season:N0}", 12, Main.Ink) + 2; Badge(new Vector2(textX + 9, textY + 9), 9, false, (turn.Lights & 1) != 0); Badge(new Vector2(textX + 31, textY + 9), 9, true, (turn.Lights & 2) != 0);
             if (room - 46 >= TextWidth(Names(turn.Lights), 12)) Text(textX + 46, textY, room - 46, 18, Names(turn.Lights), 12, Main.Ink); textY += 21;
             if (scene.LightSums is { } sums)
                 Tip(new Rect2(textX, textY - 42, room, 42), $"Each light is on when the parts of all eight neurons add up to more than zero.\nWorked out again from the recorded values, with unrounded numbers:\nlight A {Exact(sums.A)}\nlight B {Exact(sums.B)}");
-            textY = Wrapped(textX, textY, room, turn.Kind == ViewTurnKind.NoEligibleGene ? "nothing was possible: no light" : turn.Survived ? $"neighbours could see it in season {turn.Season + 1:N0}" : "it died: nobody could see it", 10, Main.Muted);
+            textY = Wrapped(textX, textY, room, scene.Aging ? "aging turn: no light" : turn.Kind == ViewTurnKind.NoEligibleGene ? "nothing was possible: no light" : turn.Survived ? $"neighbours could see it in season {turn.Season + 1:N0}" : "it died: nobody could see it", 10, Main.Muted);
             y = Math.Max(y + grid, textY) + 4;
         }
         float before = y;
@@ -54,14 +55,15 @@ public sealed partial class BrainLights : BrainCanvas
     public static string Names(int lights) => (lights & 3) switch { 0 => "A off, B off", 1 => "A on, B off", 2 => "A off, B on", _ => "A on, B on" };
 }
 
-/// <summary>The followed seasons since the selection: what was chosen, sent and seen.</summary>
+/// <summary>The followed seasons since the selection: what was chosen, sent and seen; in a GP16 world also what the signals changed and the four channels.</summary>
 public sealed partial class BrainHistory : BrainCanvas
 {
     protected override float Build(BrainScene scene, float width)
     {
         const int columns = 16; const float label = 48, line = 18; IReadOnlyList<ViewBrainTurn> turns = scene.Brain!.Turns; float column = Math.Min(30, (width - label) / columns);
         float y = Heading(0, width, "LAST SEASONS SINCE YOU SELECTED IT", "At most sixteen completed seasons, also those that were too fast to be displayed.");
-        string[] names = { "Slot", "Sent A", "Sent B", "Saw A", "Saw B" };
+        bool gp16 = scene.IsGp16; string[] names = gp16 ? new[] { "Action", "Effect", "C1", "C2", "C3", "C4", "Sent A", "Sent B", "Saw A", "Saw B" } : new[] { "Slot", "Sent A", "Sent B", "Saw A", "Saw B" };
+        int lit = gp16 ? 6 : 1;
         for (int row = 0; row < names.Length; row++) Text(0, y + row * line, label - 4, line, names[row], 11, Main.Muted);
         for (int i = 0; i < columns; i++)
         {
@@ -82,6 +84,7 @@ public sealed partial class BrainHistory : BrainCanvas
                 Text(x, y, column, line, turn.Kind switch { ViewTurnKind.Aging => "~", ViewTurnKind.AgeLimit => "†", _ => "?" }, 12, turn.Kind == ViewTurnKind.Unknown ? Main.Muted : Main.Ink, HorizontalAlignment.Center);
                 Tip(area, $"Season {turn.Season:N0}: " + turn.Kind switch
                 {
+                    ViewTurnKind.Aging when gp16 => "aging turn. What it thought and sent was not recorded.",
                     ViewTurnKind.Aging => "aging turn. It did not look, chose nothing and sent no light. This is known, not missing.",
                     ViewTurnKind.AgeLimit => "it had reached the highest age and died before it looked.",
                     _ => "not recorded. Nobody saw what it did or whether it sent light."
@@ -89,11 +92,13 @@ public sealed partial class BrainHistory : BrainCanvas
                 continue;
             }
             int sawA = turn.Around.Count(cell => cell.Place == ViewPlace.Neighbour && (cell.Lights & 1) != 0), sawB = turn.Around.Count(cell => cell.Place == ViewPlace.Neighbour && (cell.Lights & 2) != 0);
-            Text(x, y, column, line, turn.Slot < 0 ? "×" : (turn.Slot + 1).ToString(), 11, turn.Slot < 0 ? Main.Muted : Gold, HorizontalAlignment.Center);
-            for (int light = 0; light < 2; light++) Badge(new Vector2(x + column / 2, y + line * (1.5f + light)), Math.Min(6.5f, column / 2 - .5f), light == 1, (turn.Lights >> light & 1) != 0, !turn.Survived);
-            Text(x, y + 3 * line, column, line, sawA.ToString(), 11, sawA > 0 ? LightA : Faint, HorizontalAlignment.Center); Text(x, y + 4 * line, column, line, sawB.ToString(), 11, sawB > 0 ? LightB : Faint, HorizontalAlignment.Center);
-            Tip(area, $"Season {turn.Season:N0}: " + (turn.Slot < 0 ? "nothing was possible" : $"slot {turn.Slot + 1}, {turn.Genes[turn.Slot].Name} {Main.Target(turn.Genes[turn.Slot].Target)}{(turn.Outcome == null ? "" : turn.Outcome.WentThrough ? ", went through" : turn.Outcome.Status == "committed" ? ", carried out but brought nothing" : ", did not go through")}") +
-                $"\nSent: {Names(turn.Lights)}{(turn.Survived ? "" : ", but it died, so nobody could see it")}\nNeighbours showing light A: {sawA}, light B: {sawB}");
+            bool aging = turn.Kind == ViewTurnKind.Aging; if (turn.Gp16 is { } part) Signals(turn, part, x, column);
+            Text(x, y, column, line, aging ? "~" : turn.Slot < 0 ? "×" : (turn.Slot + 1).ToString(), 11, turn.Slot < 0 ? Main.Muted : Gold, HorizontalAlignment.Center);
+            for (int light = 0; light < 2; light++) Badge(new Vector2(x + column / 2, y + line * (lit + .5f + light)), Math.Min(6.5f, column / 2 - .5f), light == 1, (turn.Lights >> light & 1) != 0, !turn.Survived);
+            Text(x, y + (lit + 2) * line, column, line, sawA.ToString(), 11, sawA > 0 ? LightA : Faint, HorizontalAlignment.Center); Text(x, y + (lit + 3) * line, column, line, sawB.ToString(), 11, sawB > 0 ? LightB : Faint, HorizontalAlignment.Center);
+            Tip(area, $"Season {turn.Season:N0}: " + (aging ? "aging turn. It looked, thought and sent its channels, but could choose nothing" : turn.Slot < 0 ? "nothing was possible" : $"{scene.SlotWord(turn.Slot)}, {turn.Genes[turn.Slot].Name} {Main.Target(turn.Genes[turn.Slot].Target)}{(turn.Outcome == null ? "" : turn.Outcome.WentThrough ? ", went through" : turn.Outcome.Status == "committed" ? ", carried out but brought nothing" : ", did not go through")}") +
+                (turn.Gp16 is { } sent ? "\n" + Gp16Explanation.ComparisonText(turn, slot => $"A{slot + 1}, {turn.Genes[slot].Name} {Main.Target(turn.Genes[slot].Target)}") + $"\nSent: {string.Join(", ", sent.Sent.Select((value, c) => $"C{c + 1} {Exact(value)}"))}" : "") +
+                $"\n{(gp16 ? "Lights" : "Sent")}: {Names(turn.Lights)}{(turn.Survived ? "" : ", but it died, so nobody could see it")}\nNeighbours showing light A: {sawA}, light B: {sawB}");
         }
         y += line * names.Length + 2;
         if (turns.Count > 0)
@@ -102,8 +107,23 @@ public sealed partial class BrainHistory : BrainCanvas
             Text(end - wideLast, y, wideLast, 14, last, 10, Main.Muted, HorizontalAlignment.Right); if (turns.Count > 1 && x + wideFirst + 4 < end - wideLast) Text(x, y, wideFirst, 14, first, 10, Main.Muted);
             Text(0, y, label - 4, 14, "Season", 10, Main.Muted);
         }
-        y = Wrapped(0, y + 16, width, "~ aging: did not look, sent nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours.", 10, Main.Muted);
+        y = Wrapped(0, y + 16, width, gp16 ? "~ aging: thought and sent, chose nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours."
+            : "~ aging: did not look, sent nothing   × nothing possible   † died of age   ? not recorded   · not watched. \"Saw\" counts neighbours.", 10, Main.Muted);
+        if (gp16) y = Wrapped(0, y, width, "Effect: ≠ the received signals changed the choice, = they did not, – no action to compare. C1–C4: what it sent, + orange above zero, − blue below, 0 exactly zero; faded when it died and nobody could read it.", 10, Main.Muted);
         return y + 4;
+
+        void Signals(ViewBrainTurn turn, ViewGp16Turn part, float x, float column)
+        {
+            SignalEffect effect = Gp16Explanation.Compare(turn); var mark = new Rect2(x + 1, y + line + 1, column - 2, line - 2);
+            if (effect == SignalEffect.Changed) Shape(() => DrawRect(mark, Gold));
+            Text(x, y + line, column, line, effect switch { SignalEffect.Changed => "≠", SignalEffect.Same => "=", _ => "–" }, 12, effect == SignalEffect.Changed ? Main.Background : Faint, HorizontalAlignment.Center);
+            for (int c = 0; c < part.Sent.Count; c++)
+            {
+                float value = part.Sent[c]; var tile = new Rect2(x + 1, y + line * (2 + c) + 1, column - 2, line - 2);
+                Shape(() => { if (part.Published != null) DrawRect(tile, ChannelColor.Tile(value)); else DrawRect(tile.Grow(-.5f), new Color(ChannelColor.Of(value), .6f), false, 1); });
+                Text(x, tile.Position.Y - 1, column, line, value > 0 ? "+" : value < 0 ? "−" : "0", 11, part.Published == null ? Main.Muted : ChannelColor.OnTile(value), HorizontalAlignment.Center);
+            }
+        }
         static string Names(int lights) => BrainLights.Names(lights);
     }
 }

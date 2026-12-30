@@ -8,6 +8,7 @@ internal static class GodotSettingsTests
 {
     public static IEnumerable<TestCase> Cases()
     {
+        yield return new("Godot settings: a first draft holds the defaults, optional policies and an explicit seed", "godot-settings", Defaults);
         yield return new("Godot settings: current draft retains hidden execution and policy settings", "godot-settings", PreserveCurrent);
         yield return new("Godot settings: presets reset other families and restore random choice", "godot-settings", Presets);
         yield return new("Godot settings: explicit signed seeds and random acceptance are distinct", "godot-settings", Seeds);
@@ -22,6 +23,18 @@ internal static class GodotSettingsTests
             Attack = AttackPolicy.ReserveTransfer, ExternalContextLimit = 17, ExplorationPercent = 23,
             MaximumHealth = 91, AttackCost = 3, AttackFoodLimit = 7 }
     };
+    private static void Defaults()
+    {
+        var draft = new SimulationSettings(null);
+        Check.Equal((10, 3, 1, 5), (draft.Density, draft.CellFood, draft.Regrowth, draft.Reserves));
+        Check.True(draft.RandomSeed, "Random seed is not the default");
+        draft.ApplyPreset(2);
+        Check.Equal(LearningPolicy.BoundedExploratory, draft.Learning); Check.Equal(AttackPolicy.DamageOnly, draft.Attack);
+        draft.RandomSeed = false; draft.Seed = 1234;
+        var result = draft.CreateOptions(7);
+        Check.Equal(1234, result.Seed); Check.Equal(LearningPolicy.BoundedExploratory, result.Policy.Learning);
+        Check.Equal(HealthPolicy.LegacyOverweight, result.Policy.Health); Check.Equal(AttackPolicy.DamageOnly, result.Policy.Attack);
+    }
     private static void PreserveCurrent()
     {
         var source = Original(); var draft = new SimulationSettings(source) { RandomSeed = false, Density = 42 };
