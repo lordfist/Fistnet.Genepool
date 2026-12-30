@@ -643,6 +643,8 @@ public partial class VerificationRunner
         main.SettingsButton.EmitSignal(Button.SignalName.Pressed); await Frames(3); SettingsDialog settings = main.Settings;
         int choice = Enumerable.Range(0, settings.Learning.ItemCount).FirstOrDefault(index => settings.Learning.GetItemText(index) == rule, -1);
         Check("GP16 the settings window offers the rule by its name", choice == (int)LearningPolicy.Gp16, $"expected '{rule}' at {(int)LearningPolicy.Gp16}, found it at {choice}", false);
+        int rules = Enum.GetValues<LearningPolicy>().Length;
+        Check("the settings window offers every learning rule", settings.Learning.ItemCount == rules, $"expected {rules}, found {settings.Learning.ItemCount}", false);
         settings.RandomSeed.ButtonPressed = false; settings.Density.Value = 60; settings.Learning.Select(choice); await Frames(2);
         settings.SeedValue.GetLineEdit().Text = "29"; await Frames(2);
         if (gpu) { await Delay(.6); using Image image = settings.GetTexture().GetImage(); Check("gp16 capture real_settings", image.SavePng(Path.Combine(Path.GetDirectoryName(output)!, "gp16_real_settings.png")) == Error.Ok, "expected a saved PNG", false); }

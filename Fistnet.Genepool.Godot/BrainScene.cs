@@ -117,7 +117,7 @@ public sealed class BrainScene
         return new BrainScene
         {
             State = BrainState.Turn, Title = title, Organism = organism, Turn = turn, Focus = focus, Pinned = pinned.HasValue, Note = note,
-            Status = turn.Kind == ViewTurnKind.Decision ? $"Decision of season {turn.Season:N0}" : turn.Kind == ViewTurnKind.Aging ? $"Season {turn.Season:N0}, aging turn: it looked, thought and sent, but could choose nothing"
+            Status = turn.Kind == ViewTurnKind.Decision ? $"Decision of season {turn.Season:N0}" : turn.Kind == ViewTurnKind.Aging ? $"Aging turn of season {turn.Season:N0}"
                 : gp16 ? $"Season {turn.Season:N0}: it looked and thought, but nothing was possible" : $"Season {turn.Season:N0}: it looked, but nothing was possible",
             Neuron = BrainExplanation.Neuron(turn, focus), Ranking = ranking, LightSums = BrainExplanation.LightSums(turn),
             NextInLine = ranking.Where(slot => slot != turn.Slot && turn.Genes[slot].Eligible).DefaultIfEmpty(-1).First()
