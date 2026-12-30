@@ -7,7 +7,7 @@ This application uses the existing Control/Dna simulation in a Godot window. The
 Build the solution in **Debug**, then double click `Genepool.exe` in the root folder of the repository. Every build writes this file. Build again after changes in the C# code.
 
 ```powershell
-dotnet build Fistnet.Genepool.slnx
+dotnet build Fistnet.Genepool.slnx -c Debug
 .\Genepool.exe            # run the viewer
 .\Genepool.exe --editor   # edit scenes and UI in Godot
 ```
@@ -17,7 +17,7 @@ dotnet build Fistnet.Genepool.slnx
 - `Genepool.exe` finds the repository from its own place, not from the current folder. Use a shortcut to start it from elsewhere; a copy does not work.
 - If Godot or the built viewer is missing, it says what to do.
 
-Godot always loads the Debug build of the viewer. A Release build of the solution builds the Godot project as ExportRelease and does not change what `Genepool.exe` shows. A standalone exported package and its export templates are deferred.
+Godot always loads the Debug build of the viewer; a Release build of the solution builds the Godot project as ExportRelease. If Release was built last, `Genepool.exe` does not start a viewer that may be older than the code, but asks for a Debug build. A standalone exported package and its export templates are deferred.
 
 `Genepool.exe` and the Visual Studio profile below select the Compatibility renderer. They keep the application data and temporary files of Godot in `.tools/godot-process`, use `.tools/nuget/packages`, and set no machine-wide environment variables or PATH entries. The empty file `._sc_` beside the Godot program keeps the editor settings in `.tools/godot/4.8/editor_data`; `Genepool.exe` creates it if it is missing.
 

@@ -9,7 +9,15 @@ internal static class Program
     private const string GodotProgram = "Godot_v4.8-stable_mono_win64.exe";
     private const string GodotDownload =
         "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip";
+    private const string BuildCommand = "dotnet build Fistnet.Genepool.slnx -c Debug";
     private const uint ErrorIcon = 0x10;
+
+    // Every build writes Genepool.exe in the root folder again, so this tells which configuration was built last.
+#if DEBUG
+    private static readonly bool lastBuildWasDebug = true;
+#else
+    private static readonly bool lastBuildWasDebug = false;
+#endif
 
     // With --wait: stay until Godot ends, return its exit code, and never open a message box.
     private static bool wait;
@@ -35,11 +43,14 @@ internal static class Program
             return Fail($"Godot 4.8 .NET is missing.\n\nDownload:\n{GodotDownload}\n\n" +
                 $"Unpack it so that {GodotProgram} and the folder GodotSharp are directly in:\n{godotFolder}");
 
-        // Godot always loads the Debug build of the viewer, also after a Release build of the solution.
+        // Godot always loads the Debug build of the viewer. After a Release build that one may be older than the code.
+        if (!lastBuildWasDebug)
+            return Fail("The last build was a Release build, but Godot loads the Debug build of the viewer, which may be older. " +
+                $"Build the solution in Debug:\n\n{BuildCommand}");
         string viewerDll = Path.Combine(viewer, ".godot", "mono", "temp", "bin", "Debug", "Fistnet.Genepool.Godot.dll");
         if (!File.Exists(viewerDll))
             return Fail($"The viewer is not built yet. Build the solution in Debug first:\n\n" +
-                $"dotnet build Fistnet.Genepool.slnx\n\nMissing file:\n{viewerDll}");
+                $"{BuildCommand}\n\nMissing file:\n{viewerDll}");
 
         // This empty file makes Godot keep its editor settings in its own folder.
         string portableMarker = Path.Combine(godotFolder, "._sc_");
