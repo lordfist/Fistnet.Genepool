@@ -482,7 +482,9 @@ worlds for two seeds with their snapshot hashes, production worlds serial and pa
 
 `--group gp16-performance` measures whole seasons under GP16 and prints one line that starts with `GP16-PERF`, followed
 by JSON. It runs 10,000 organisms that only stand still, the same with the comparison and a watch on, and a natural
-world of seed 29 at 60%. It checks that everybody chooses in the controlled runs (nobody in the aging seasons), and
+world of seed 29 at 60%, all in production mode with its ordinary random source, as the viewer starts them. It checks
+that everybody chooses in the controlled runs (nobody in the aging seasons), that the observer compared the whole
+board and called the watch in every measured season, and
 that the observed run ends in the same world, with the same random numbers, as the unobserved one. The default suite
 runs it with few seasons, as a check of the harness and not as a measurement. For a measurement use a Release build:
 
