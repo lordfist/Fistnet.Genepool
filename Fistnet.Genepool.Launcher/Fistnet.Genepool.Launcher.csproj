@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootAppHost>$(MSBuildProjectDirectory)\..\Genepool.exe</RootAppHost>
+    <RootBin>$(MSBuildProjectDirectory)\..\bin</RootBin>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,7 +19,11 @@
     </ProjectReference>
   </ItemGroup>
 
-  <!-- Genepool.exe in the root folder is a second app host. It holds the relative path to Genepool.dll in the bin folder. -->
+  <!-- Keep a stable `dotnet bin\Genepool.dll` entry point as well as the usual EXE.
+       Refresh both on Release too: never point users at a possibly stale Debug folder. -->
+  <ItemGroup>
+    <LauncherFile Include="Genepool.dll;Genepool.deps.json;Genepool.runtimeconfig.json" />
+  </ItemGroup>
   <Target Name="CreateRootAppHost"
           DependsOnTargets="_GetAppHostPaths"
           Inputs="$(TargetPath);$(AppHostSourcePath);$(MSBuildProjectFullPath)"
@@ -31,10 +36,11 @@
   </Target>
 
   <Target Name="CopyRootAppHost" AfterTargets="Build" DependsOnTargets="CreateRootAppHost">
+    <Copy SourceFiles="@(LauncherFile->'$(TargetDir)%(Identity)')" DestinationFolder="$(RootBin)" />
     <Copy SourceFiles="$(IntermediateOutputPath)apphost_root.exe" DestinationFiles="$(RootAppHost)" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="DeleteRootAppHost" AfterTargets="Clean">
-    <Delete Files="$(RootAppHost);$(IntermediateOutputPath)apphost_root.exe" />
+    <Delete Files="$(RootAppHost);$(IntermediateOutputPath)apphost_root.exe;@(LauncherFile->'$(RootBin)\%(Identity)')" />
   </Target>
 </Project>

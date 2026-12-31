@@ -16,8 +16,20 @@ dotnet build Fistnet.Genepool.slnx -c Debug
 
 - Other arguments go to Godot, unchanged and in the same order.
 - With `--wait` as the first argument, `Genepool.exe` stays until Godot ends and returns Godot's exit code. Its messages then go to the error output and not to a message box. Scripts and checks need this.
-- `Genepool.exe` finds the repository from its own place, not from the current folder. Use a shortcut to start it from elsewhere; a copy does not work.
+- The launcher finds the repository relative to the loaded `Genepool.dll`, not the current folder or the location of `dotnet.exe`. Use a shortcut to start it from elsewhere; a copy of the EXE alone does not work.
 - If Godot or the built viewer is missing, it says what to do.
+
+### Running under a process supervisor or in a sandbox
+
+Run this from the repository folder using the .NET 11 runtime available **inside** that environment:
+
+```powershell
+dotnet .\bin\Genepool.dll --wait
+```
+
+This is the same launcher, not a second implementation. It may help if the native host fails before our code starts (`0x80008085`, “Failed to resolve full path of the current executable”), provided `dotnet` can read the application and start Godot. It does not repair that host or change any permissions. Keep the entire build together. The root `bin` copy is refreshed with the root EXE, including on Release builds, and removed by clean. Do not select an older copy from a project’s Debug subfolder.
+
+If the supervisor ends child processes when a command returns, use `--wait` first with **either** entry point. Otherwise the launcher can return after five seconds, taking the viewer down with it. Allow time for the whole session or append `--quit-after 120` for a short window test. A desktop shell in the same folder is not a sandboxed command.
 
 Godot always loads the Debug build of the viewer; a Release build of the solution builds the Godot project as ExportRelease. If Release was built last, `Genepool.exe` does not start a viewer that may be older than the code, but asks for a Debug build. A standalone exported package and its export templates are deferred.
 

@@ -70,6 +70,8 @@ You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dot
 
 To start it from the desktop, make a shortcut to `Genepool.exe`. A copy in another folder does not work.
 
+**Two ways to start from a terminal.** After the same Debug build, run `.\Genepool.exe --wait` or `dotnet .\bin\Genepool.dll --wait` from the repository folder. The second command opens the same viewer without using the native `Genepool.exe` host. For a sandboxed run, issue the command **inside** the sandbox. The folder alone does not provide isolation. [Launch options and troubleshooting](docs/index.html#engineering-start).
+
 **Speed:** the normal Debug build now optimizes the simulation. Start with `Genepool.exe` and choose **Fastest** to see how quickly your world can run. The starting target is still 15 seasons/s. Larger populations and extra signal comparisons cost more. See [measure speed](docs/index.html#tests-speed) for a repeatable check.
 
 You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer guide](Fistnet.Genepool.Godot/README.md) explains that, all controls and the views in detail.

@@ -2324,13 +2324,21 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 <p>The <code>| Out-Null</code> matters. PowerShell doesn’t wait for a window program otherwise, and you would read an old exit code.</p>
 <p>The viewer has no options of its own for a seed or a setting. Choose them in <a href="#settings">New simulation…</a>. For runs without a window, use the <a href="#tests-cli">test program</a>.</p>
 
+<h3 id="engineering-managed">Starting in a sandbox or terminal</h3>
+<p>If the EXE cannot start, you can ask .NET to open the launcher directly. After the same <a href="#engineering-install">Debug build</a>, run this from the repository folder:</p>
+<pre><code>dotnet .\bin\Genepool.dll --wait</code></pre>
+<p>This opens the same window and waits until you close it. Both launchers use the same Godot, settings and build checks. Use the <code>bin</code> folder at the repository root, not an old Debug folder inside a project. No script or extra installation is needed if .NET 11 is already available there.</p>
+<p>For a sandboxed session, start the command <strong>inside the sandbox</strong>. Opening a terminal in the same folder does not give it the same permissions. If the supervisor stops child programs when the command ends, always put <code>--wait</code> first with either launcher. Give the command time for the whole session, or add <code>--quit-after 120</code> to close the test window automatically.</p>
+
 <h3 id="engineering-trouble">When it doesn’t work</h3>
 <div class="scroll">
 <table>
 <caption>What you see, why, and what helps</caption>
 <thead><tr><th scope="col">You see</th><th scope="col">Reason</th><th scope="col">Do this</th></tr></thead>
 <tbody>
-<tr><td>“The Genepool repository was not found.”</td><td><code>Genepool.exe</code> was copied or moved out of the repository.</td><td>Start the one in the repository folder. Use a shortcut elsewhere.</td></tr>
+<tr><td>“Failed to resolve full path of the current executable” (<code>0x80008085</code>)</td><td>The native .NET host could not locate its own file before the launcher started.</td><td>Try the <a href="#engineering-managed">direct .NET command</a> in the same environment. It still needs access to the project, a writable <code>.tools</code> folder and permission to run Godot.</td></tr>
+<tr><td>The window disappears after about five seconds under a supervisor</td><td>The supervisor may have stopped Godot when the launcher returned.</td><td>Run in the foreground with <a href="#engineering-managed"><code>--wait</code></a>. Check the command’s time limit too.</td></tr>
+<tr><td>“The Genepool repository was not found.”</td><td>The launcher files are outside the repository or the project is missing.</td><td>Use the build in the repository folder. Use a shortcut elsewhere.</td></tr>
 <tr><td>“Godot 4.8 .NET is missing.”</td><td>The Godot program isn’t where the message says. Often the ZIP was unpacked with one folder too many.</td><td>Move the contents up, so that the program and <code>GodotSharp</code> are directly in <code>.tools\godot\4.8</code>.</td></tr>
 <tr><td>“The viewer is not built yet.”</td><td>There is no Debug build of the viewer.</td><td>Run the build command from above.</td></tr>
 <tr><td>“The last build was a Release build…”</td><td>The Debug files may be older than the code.</td><td>Build once more with <code>-c Debug</code>.</td></tr>
@@ -2381,7 +2389,7 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 <caption>The projects, from top to bottom</caption>
 <thead><tr><th scope="col">Project</th><th scope="col">Its job</th><th scope="col">Uses</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="../Fistnet.Genepool.Launcher/">Launcher</a></th><td>Becomes <code>Genepool.exe</code>. Finds Godot and starts it.</td><td>nothing; it only makes sure that the viewer is built first</td></tr>
+<tr><th scope="row"><a href="../Fistnet.Genepool.Launcher/">Launcher</a></th><td>Provides <code>Genepool.exe</code> and <code>bin\Genepool.dll</code>. Finds Godot and starts it.</td><td>nothing; it only makes sure that the viewer is built first</td></tr>
 <tr><th scope="row"><a href="../Fistnet.Genepool.Godot/">Godot</a></th><td>The viewer: window, views, panels, dialog.</td><td>Control, Dna</td></tr>
 <tr><th scope="row"><a href="../Fistnet.Genepool.Tests/">Tests</a></th><td>A console program that runs worlds without a window and checks them.</td><td>Control, Dna</td></tr>
 <tr><th scope="row"><a href="../Fistnet.Genepool.Control/">Control</a></th><td>The board, the order of a season, the worker, and the copies made for viewers.</td><td>Dna</td></tr>

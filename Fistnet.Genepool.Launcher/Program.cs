@@ -12,7 +12,7 @@ internal static class Program
     private const string BuildCommand = "dotnet build Fistnet.Genepool.slnx -c Debug";
     private const uint ErrorIcon = 0x10;
 
-    // Every build writes Genepool.exe in the root folder again, so this tells which configuration was built last.
+    // Both entry points in the repository are refreshed from the same build.
 #if DEBUG
     private static readonly bool lastBuildWasDebug = true;
 #else
@@ -34,7 +34,7 @@ internal static class Program
         string? root = FindRepository();
         if (root == null)
             return Fail("The Genepool repository was not found.\n\n" +
-                "Genepool.exe must stay inside the repository. For the desktop, make a shortcut to it.");
+                "Keep the launcher and its build files inside the repository. For the desktop, make a shortcut to Genepool.exe.");
 
         string viewer = Path.Combine(root, "Fistnet.Genepool.Godot");
         string godotFolder = Path.Combine(root, ".tools", "godot", "4.8");
@@ -80,7 +80,9 @@ internal static class Program
 
     private static string? FindRepository()
     {
-        string? folder = Path.GetDirectoryName(Environment.ProcessPath);
+        // With `dotnet bin\Genepool.dll` the process is dotnet.exe, not our launcher.
+        // Start beside the managed entry point, never in the caller's working directory.
+        string? folder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         while (folder != null && !File.Exists(Path.Combine(folder, "Fistnet.Genepool.Godot", "project.godot")))
             folder = Path.GetDirectoryName(folder);
         return folder;
