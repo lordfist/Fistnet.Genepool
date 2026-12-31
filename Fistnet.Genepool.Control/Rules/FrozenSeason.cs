@@ -20,6 +20,14 @@ namespace Fistnet.Genepool.Control.Rules
 
         private static int Index(BoardSquare square) => square.Position.X * Board.BOARD_SIZE + square.Position.Y;
 
+        // The owner primes every occupied cell before parallel readers start. Neither
+        // lazy path below then writes, even for targets shared by many candidates.
+        public void Take(BoardSquare square)
+        {
+            Snapshot(square);
+            Context(square);
+        }
+
         public OrganismSnapshot Snapshot(BoardSquare square) => snapshots[Index(square)] ??= square.Occupant.CreateSnapshot();
 
         public string Context(BoardSquare square)

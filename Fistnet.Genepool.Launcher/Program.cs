@@ -60,6 +60,11 @@ internal static class Program
         foreach (string argument in new[] { "--path", viewer, "--rendering-method", "gl_compatibility" }.Concat(godotArguments))
             start.ArgumentList.Add(argument);
         SetEnvironment(start.Environment, root);
+        // Dense seasons produce many short-lived candidates. Ask .NET to collect them in
+        // parallel in the player only. Leave the editor and explicit runtime choices alone.
+        if (!godotArguments.Any(arg => arg is "--editor" or "-e" or "--project-manager" or "-p")
+            && !start.Environment.ContainsKey("DOTNET_gcServer") && !start.Environment.ContainsKey("COMPlus_gcServer"))
+            start.Environment["DOTNET_gcServer"] = "1";
 
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("Godot did not start.");
         if (wait)

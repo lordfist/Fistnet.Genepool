@@ -131,6 +131,7 @@ internal static class Program
         cases.AddRange(RealismTests.Cases());
         cases.AddRange(PaletteTests.Cases());
         cases.AddRange(SpeciesDisplayTests.Cases());
+        cases.AddRange(ViewerSeasonTests.Cases());
         cases.Add(new("runner malformed selection fails before any tests execute", "runner", () =>
         {
             foreach (string[] arguments in new[] { new[] { "--group" }, new[] { "--scenario", "11" },

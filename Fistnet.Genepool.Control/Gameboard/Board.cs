@@ -174,6 +174,8 @@ namespace Fistnet.Genepool.Control.Gameboard
             public Organism Organism { get; }
             public IReadOnlyList<ActionCandidate> Candidates { get; set; }
             public ActionDecision Decision { get; set; }
+            public bool OwnerPass { get; set; }
+            public bool Survived { get; set; }
             public SeasonActor(BoardSquare origin) { Origin = origin; Organism = origin.Occupant; }
         }
 
@@ -190,10 +192,9 @@ namespace Fistnet.Genepool.Control.Gameboard
 
         private static void ExecuteCellPhase()
         {
-            // These two cell-local phases draw no randomness and share no
-            // conflicts. Action choice/resolution and its shuffled order remain
-            // serial. Automatic currently selects serial; the bounded alternative
-            // remains selectable for explicit matched workload comparisons.
+            // Automatic runs refresh and setup on the owner. The explicit bounded
+            // option also distributes these two cell-local phases. Neither draws
+            // randomness or resolves shared effects.
             if (RunOptions.Mode == SimulationMode.DeterministicReference
                 || RunOptions.CellExecution != CellExecutionMode.BoundedParallel)
             {
@@ -210,10 +211,48 @@ namespace Fistnet.Genepool.Control.Gameboard
             }
         }
 
-        public static void ExecuteSingleSeason(bool addStatistics)
+        // Only the live viewer owns a closed world of stock organisms and a passive collector.
+        // Public Board callers can supply arbitrary genes and observers: keep their ordering.
+        public static void ExecuteSingleSeason(bool addStatistics) => ExecuteSingleSeason(addStatistics, false);
+        // Returns whether this update used the bounded scheduler, not how many threads it got.
+        internal static bool ExecuteViewerSeason() => ExecuteSingleSeason(false, true);
+
+        private static readonly ParallelOptions viewerOptions = new()
+        {
+            MaxDegreeOfParallelism = Math.Min(6, Environment.ProcessorCount), TaskScheduler = TaskScheduler.Default
+        };
+
+        // Fixed-size ranges keep adjacent organisms together. Each call joins before the next
+        // phase; no locks, callbacks, random draws or nested parallel work in these ranges.
+        private static void AcrossCohort(Action<SeasonActor> visit)
+        {
+            const int block = 128;
+            Parallel.For(0, (cohort.Count + block - 1) / block, viewerOptions, range =>
+            {
+                int end = Math.Min((range + 1) * block, cohort.Count);
+                for (int i = range * block; i < end; i++) visit(cohort[i]);
+            });
+        }
+
+        private static void Prepare(SeasonActor actor, bool compare)
+        {
+            actor.Decision = ExecuteOrganismSequenceRule.Prepare(actor.Origin, actor.Candidates, signals,
+                compare ? influence.AsSpan(actor.Origin.Position.Y * BOARD_SIZE + actor.Origin.Position.X, 1) : default);
+            actor.Organism.Deactivate();
+            actor.Candidates = null;
+        }
+
+        private static void Finish(SeasonActor actor)
+        {
+            actor.Survived = present.Contains(actor.Organism);
+            actor.Organism.FinishSeason(actor.Decision, actor.Survived,
+                actor.Decision?.Candidate.Target != null && present.Contains(actor.Decision.Candidate.Target));
+        }
+
+        private static bool ExecuteSingleSeason(bool addStatistics, bool viewer)
         {
             if (!isInitialized)
-                return;
+                return false;
             if (RuleManager.CurrentRuleIndex != 0)
                 throw new InvalidOperationException("A season must begin at the refresh boundary.");
 
@@ -230,6 +269,9 @@ namespace Fistnet.Genepool.Control.Gameboard
                 gen2Before = GC.CollectionCount(2);
                 seasonStarted = Stopwatch.GetTimestamp();
             }
+            bool parallel = viewer && RunOptions.Mode == SimulationMode.Production && diagnostics == null
+                && RunOptions.CellExecution != CellExecutionMode.Serial && viewerOptions.MaxDegreeOfParallelism > 1
+                && BoardOrganismCount >= 1024;
             bool seasonDone = false;
             ClearSeasonLists(); // an earlier season may have ended with an exception
             bool compare = CompareGp16 && RunOptions.Policy.Learning == LearningPolicy.Gp16;
@@ -264,16 +306,24 @@ namespace Fistnet.Genepool.Control.Gameboard
                                 var actor = new SeasonActor(square);
                                 cohort.Add(actor);
                                 locations.Add(actor.Organism, square);
-                                actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(square, frozen);
+                                if (parallel) frozen.Take(square);
+                                else actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(square, frozen);
                                 signals.Take(square);
                             }
-                        foreach (SeasonActor actor in cohort)
+                        if (parallel)
                         {
-                            actor.Decision = ExecuteOrganismSequenceRule.Prepare(actor.Origin, actor.Candidates, signals,
-                                compare ? influence.AsSpan(actor.Origin.Position.Y * BOARD_SIZE + actor.Origin.Position.X, 1) : default);
-                            actor.Organism.Deactivate();
-                            actor.Candidates = null;
+                            AcrossCohort(actor =>
+                            {
+                                actor.Candidates = ExecuteOrganismSequenceRule.BuildCandidates(actor.Origin, frozen);
+                                actor.OwnerPass = !actor.Organism.IndependentChoice;
+                            });
+                            // All candidate lists, eligibility and old signals are now frozen. Nothing
+                            // reads a neighbour's changing clocks or next activations during choice.
+                            if (RunOptions.Policy.Learning is LearningPolicy.Gp8 or LearningPolicy.Gp16)
+                                AcrossCohort(actor => { if (!actor.OwnerPass) Prepare(actor, compare); });
                         }
+                        foreach (SeasonActor actor in cohort)
+                            if (!parallel || actor.OwnerPass) Prepare(actor, compare);
                         diagnostics?.Count("actions.season_cohort", cohort.Count);
                         break;
                     case 3:
@@ -308,17 +358,25 @@ namespace Fistnet.Genepool.Control.Gameboard
             long evaluationStarted = diagnostics != null ? Stopwatch.GetTimestamp() : 0;
             foreach (BoardSquare square in BoardElement)
                 if (square.IsOccupied) present.Add(square.Occupant);
+            // Movement and effects are over. Finish reads only settled snapshot values from
+            // neighbours and writes the actor's own learning and result. Keep observations
+            // serial in the exact shuffled order, before publishing any signals.
+            if (parallel)
+                AcrossCohort(actor =>
+                {
+                    actor.OwnerPass = !actor.Organism.Brain.HasCurrentRows();
+                    if (!actor.OwnerPass) Finish(actor);
+                });
             foreach (SeasonActor actor in cohort)
             {
-                actor.Organism.FinishSeason(actor.Decision, present.Contains(actor.Organism),
-                    actor.Decision?.Candidate.Target != null && present.Contains(actor.Decision.Candidate.Target));
-                SeasonActorCompleted?.Invoke(actor.Organism, actor.Decision, present.Contains(actor.Organism),
+                if (!parallel || actor.OwnerPass) Finish(actor);
+                SeasonActorCompleted?.Invoke(actor.Organism, actor.Decision, actor.Survived,
                     actor.Origin.Position.X, actor.Origin.Position.Y);
             }
             // Everyone shows the new signals at the same moment, wherever it stands now.
             foreach (SeasonActor actor in cohort)
             {
-                bool survived = present.Contains(actor.Organism);
+                bool survived = actor.Survived;
                 actor.Organism.Brain.Gp8?.Publish(survived); actor.Organism.Brain.Gp16?.Publish(survived);
             }
             ClearSeasonLists();
@@ -359,6 +417,7 @@ namespace Fistnet.Genepool.Control.Gameboard
                 diagnostics.Timing("total.season", Stopwatch.GetTimestamp() - seasonStarted);
                 diagnostics.CompleteSeason(Season, BoardOrganismCount);
             }
+            return parallel;
         }
 
         private static void RecordDiagnosticCensus(DiagnosticSession diagnostics)

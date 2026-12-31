@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Fistnet.Genepool.Control.Gameboard;
 using Fistnet.Genepool.Dna;
 
@@ -11,7 +12,11 @@ namespace Fistnet.Genepool.Control
     // single completed season's observations. No observation changes the board.
     internal sealed class ViewCollector : IDisposable
     {
+        // Written for every actor of every season; Enum.ToString would box each value. Both enums count up from zero.
+        private static readonly string[] targetNames = Enum.GetNames<TargetTypes>(), learningNames = Enum.GetNames<LearningPolicy>();
         private readonly long[] actions = new long[8];
+        // The species of the frame being captured, by code. Kept only for its storage: a full board has no more species than cells.
+        private readonly Dictionary<int, (string Key, int Count)> patterns = new(Board.BOARD_SIZE * Board.BOARD_SIZE);
         private readonly Queue<ViewAction> trace = new();
         private readonly Queue<ViewHistory> history = new();
         private readonly List<ViewMarker> markers = new(64);
@@ -92,11 +97,11 @@ namespace Fistnet.Genepool.Control
             var birth = birthLocated ? observedBirths[actor.Id] : (ChildId: 0L, X: -1, Y: -1);
             var action = new ViewAction(Board.Season + 1, decision == null ? -1 : decision.Candidate.Identity.Slot,
                 decision == null ? "Wait" : ActionName(decision.Candidate.Identity.Type),
-                decision == null ? "None" : decision.Candidate.Identity.Target.ToString(),
+                decision == null ? "None" : Name(targetNames, (int)decision.Candidate.Identity.Target),
                 (outcome?.Status ?? "no DNA action (aging or no eligible gene)") + (present ? "" : "; died this season"),
                 actor.FoodBalance - (before?.FoodBalance ?? previous?.Food ?? actor.FoodBalance),
                 actor.Health - (before?.Health ?? previous?.Health ?? actor.Health), outcome?.Reward ?? 0,
-                x, y, destinationX, destinationY, Board.RunOptions.Policy.Learning.ToString(),
+                x, y, destinationX, destinationY, Name(learningNames, (int)Board.RunOptions.Policy.Learning),
                 decision?.ChoiceLabel ?? "No DNA choice (aging or no eligible gene)",
                 outcome?.FoodGathered ?? 0, outcome?.FoodSpent ?? 0, outcome?.FoodTransferred ?? 0,
                 outcome?.Damage ?? 0, outcome?.Healing ?? 0, outcome?.BirthPlaced ?? false, outcome?.Moved ?? false,
@@ -112,6 +117,7 @@ namespace Fistnet.Genepool.Control
             selected = OrganismView(actor, destinationX, destinationY, present,
                 Board.BoardElement[destinationX, destinationY].FoodRemaining, Board.Season + 1);
         }
+        private static string Name(string[] names, int value) => (uint)value < (uint)names.Length ? names[value] : value.ToString();
         internal static string ActionName(DnaTypes type) => type switch
         {
             DnaTypes.Eat => "Eat reserves", DnaTypes.Move => "Move", DnaTypes.GenerateFood => "Gather local food",
@@ -127,19 +133,38 @@ namespace Fistnet.Genepool.Control
                 Array.AsReadOnly(trace.ToArray())) { Brain = brain.View(actor, season, alive) };
         private static string PatternKey(int code)
         {
-            char[] chars = new char[15];
+            Span<char> chars = stackalloc char[15];
             for (int i = 0; i < 8; i++)
             { chars[i * 2] = (char)('0' + ((code >> ((7 - i) * 3)) & 7)); if (i < 7) chars[i * 2 + 1] = ','; }
             return new string(chars);
         }
         private static string PatternDescription(int code) => string.Join(" → ",
             Enumerable.Range(0, 8).Select(i => ActionName((DnaTypes)((code >> ((7 - i) * 3)) & 7))));
+        // The twelve most common species: highest count first, equal counts by code. Sorting all of them would copy every entry.
+        private ViewPattern[] CommonPatterns()
+        {
+            Span<(int Code, int Count)> top = stackalloc (int Code, int Count)[12];
+            int used = 0;
+            foreach (var (code, pattern) in patterns)
+            {
+                int place = used;
+                while (place > 0 && (pattern.Count > top[place - 1].Count || pattern.Count == top[place - 1].Count && code < top[place - 1].Code)) place--;
+                if (place == top.Length) continue;
+                if (used < top.Length) used++;
+                for (int i = used - 1; i > place; i--) top[i] = top[i - 1];
+                top[place] = (code, pattern.Count);
+            }
+            var common = new ViewPattern[used];
+            for (int i = 0; i < used; i++)
+                common[i] = new ViewPattern(patterns[top[i].Code].Key, PatternDescription(top[i].Code), top[i].Count);
+            return common;
+        }
 
         internal ViewFrame Capture(long runId, long acknowledged, string status, bool running, string fault,
             double rate, double lastMilliseconds, double? target)
         {
             var cells = new ViewCell[Board.BOARD_SIZE * Board.BOARD_SIZE];
-            var patterns = new Dictionary<int, (string Key, int Count)>();
+            patterns.Clear();
             var genes = new long[8];
             float[] published = Board.RunOptions.Policy.Learning == LearningPolicy.Gp16 ? new float[cells.Length * 4] : null;
             int population = 0;
@@ -156,8 +181,8 @@ namespace Fistnet.Genepool.Control
                         population++; storedFood += actor.FoodBalance;
                         int code = actor.SpeciesCode;
                         color = unchecked((int)0xFF000000) | code;
-                        if (!patterns.TryGetValue(code, out var pattern)) pattern = (PatternKey(code), 0);
-                        key = pattern.Key; patterns[code] = (key, pattern.Count + 1);
+                        ref var pattern = ref CollectionsMarshal.GetValueRefOrAddDefault(patterns, code, out _);
+                        key = pattern.Key ??= PatternKey(code); pattern.Count++;
                         foreach (var gene in actor.DnaSequence) genes[(byte)gene.DnaType]++;
                         if (published != null) actor.Brain.Gp16?.Published.CopyTo(published.AsSpan((y * Board.BOARD_SIZE + x) * 4, 4));
                         if (actor.Id == selectedId) selected = OrganismView(actor, x, y, true, square.FoodRemaining, Board.Season);
@@ -178,8 +203,7 @@ namespace Fistnet.Genepool.Control
                 CellExecution = settings.CellExecution, Policy = settings.Policy };
             return new ViewFrame(runId, acknowledged, Board.Season, Board.Age, Board.BOARD_SIZE, Board.BOARD_SIZE,
                 status, running, fault, rate, lastMilliseconds, target, population, localFood, storedFood, births, deaths,
-                Array.AsReadOnly(cells), Array.AsReadOnly(patterns.OrderByDescending(p => p.Value.Count).ThenBy(p => p.Key)
-                    .Take(12).Select(p => new ViewPattern(p.Value.Key, PatternDescription(p.Key), p.Value.Count)).ToArray()),
+                Array.AsReadOnly(cells), Array.AsReadOnly(CommonPatterns()),
                 Array.AsReadOnly(Enumerable.Range(0, 8).Select(i => new ViewCount(ActionName((DnaTypes)i), genes[i])).ToArray()),
                 Array.AsReadOnly(Enumerable.Range(0, 8).Select(i => new ViewCount(ActionName((DnaTypes)i), actions[i])).ToArray()),
                 Array.AsReadOnly(history.ToArray()), Array.AsReadOnly(markers.ToArray()), selected, options)

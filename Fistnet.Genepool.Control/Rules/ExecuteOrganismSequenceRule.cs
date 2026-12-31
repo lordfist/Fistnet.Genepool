@@ -33,14 +33,16 @@ namespace Fistnet.Genepool.Control.Rules
         internal static ActionDecision Prepare(BoardSquare boardSquare, IReadOnlyList<ActionCandidate> candidates, SignalPlane signals, Span<byte> influence)
         {
             Organism organism = boardSquare.Occupant;
-            if (organism.Brain.Gp16 is not { } inference) return organism.PrepareSeason(candidates, Crowd(boardSquare));
+            Gp8Crowd crowd = Crowd(boardSquare, signals);
+            if (organism.Brain.Gp16 is not { } inference) return organism.PrepareSeason(candidates, crowd);
             Span<float> received = stackalloc float[Gp16Kernel.Received];
-            signals.Receive(organism, boardSquare.Position.X, boardSquare.Position.Y, inference.OffsetX, inference.OffsetY, received);
-            return organism.PrepareSeason(candidates, Crowd(boardSquare), received, influence);
+            signals.Receive(boardSquare.Position.X, boardSquare.Position.Y, inference.OffsetX, inference.OffsetY, received);
+            return organism.PrepareSeason(candidates, crowd, received, influence);
         }
 
         // Each adjacent cell once, whatever the genes aim at. Signals change only between seasons.
-        internal static Gp8Crowd Crowd(BoardSquare boardSquare)
+        // With a plane that has taken the whole board, the species come from there instead of from the genes.
+        internal static Gp8Crowd Crowd(BoardSquare boardSquare, SignalPlane plane = null)
         {
             Organism observer = boardSquare.Occupant;
             if (observer?.Brain.Gp8 == null) return default;
@@ -51,7 +53,7 @@ namespace Fistnet.Genepool.Control.Rules
                     if (x == column && y == line) continue;
                     Organism neighbour = Board.BoardElement[x, y].Occupant;
                     int shown = neighbour?.Brain.Gp8?.Signals ?? 0;
-                    if (shown == 0 || !observer.CanHear(neighbour)) continue;
+                    if (shown == 0 || (plane == null ? !observer.CanHear(neighbour) : plane.Blocked(column, line, x, y))) continue;
                     first += shown & 1; second += shown >> 1;
                 }
             return new Gp8Crowd(first, second);

@@ -2297,7 +2297,7 @@ Associated reward +0.10 · GP16</pre>
 </ol>
 <pre><code>dotnet build Fistnet.Genepool.slnx -c Debug</code></pre>
 <p>After you change or update the source, close the viewer and run the same command again. For the desktop, make a <strong>shortcut</strong> to <code>Genepool.exe</code>. A copy doesn’t work, because the program looks for the repository around itself.</p>
-<p class="note"><strong>Why Debug?</strong> Godot always loads the Debug build of the viewer. <code>-c Release</code> makes a faster simulation for <a href="#tests-speed">measurements</a>, but the viewer can’t use it. If you build the whole solution in Release, <code>Genepool.exe</code> refuses to start until you build Debug again. That protects you from watching an old version by accident.</p>
+<p class="note"><strong>Why Debug?</strong> Godot always loads the Debug build of the viewer. Both Debug and Release now optimize the simulation libraries, but only Debug builds the local viewer. For easier stepping through Control and Dna, add <code>-p:GenepoolDebugSimulation=true</code> to the Debug build. Rebuild without that option before <a href="#tests-speed">measuring speed</a>. If you build the whole solution in Release, <code>Genepool.exe</code> refuses to start until you build Debug again. That protects you from watching an old version by accident.</p>
 <details>
 <summary>Check the Godot download</summary>
 <p>The ZIP this version was made with has the SHA-256 below. Compare it if you want to be sure that the file is complete and unchanged.</p>
@@ -2391,7 +2391,7 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 </div>
 
 <h3 id="engineering-flow">Two threads and a finished copy</h3>
-<p>A <strong>thread</strong> is one line of work inside a program. Genepool has two that matter. The <em>worker</em> calculates seasons. The <em>window</em> draws and listens to your mouse. If they shared the board, you could see half a season, or slow the world down by looking. So they don’t share it. They pass notes.</p>
+<p>A <strong>thread</strong> is one line of work inside a program. Genepool separates two jobs. The <em>worker</em> calculates seasons. The <em>window</em> draws and listens to your mouse. If they shared the board, you could see half a season, or slow the world down by looking. So they don’t share it. They pass notes.</p>
 <figure>
 <svg role="img" viewBox="0 0 720 290" aria-labelledby="engineering-flow-title engineering-flow-desc">
 <title id="engineering-flow-title">How the window and the worker exchange commands and frames</title>
@@ -2455,6 +2455,7 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 <p>This explains several things you may have noticed:</p>
 <ul>
 <li><strong>Pause isn’t instant.</strong> The label says “Pause requested · finishing current season” until the worker has completed it. The camera keeps moving meanwhile.</li>
+<li><strong>One worker owns the world.</strong> In crowded worlds it can divide independent calculations among up to six threads. They finish each stage together. The worker keeps random draws, competition for cells, shared effects, movement, watches and playback commands in order. The window still receives only completed seasons.</li>
 <li><strong>Fast worlds skip pictures.</strong> With a target of 1 or 5 seasons per second, the worker sends a copy of every season, though a busy window can still miss one. From 15 on, which is the normal setting, it sends about ten copies per second and keeps calculating between them. There’s just one place for the newest frame, so old ones never pile up. For cause and effect, use <strong>Step season</strong>.</li>
 <li><strong>A selection starts empty.</strong> The collector records the turns of an organism from the moment you select it. It can’t reconstruct what it didn’t watch.</li>
 <li><strong>Watching is free of side effects.</strong> A frame is a copy, and observing draws no random numbers. Tests compare watched and unwatched worlds and expect the same result, down to the last number.</li>
@@ -2533,7 +2534,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <tr><td><code>Policy.CheckSpecies</code></td><td>Use the directional pattern detector at input 9</td><td>false</td><td>GP8 / GP16</td></tr>
 <tr><td><code>Policy.AttackFoodLimit</code></td><td>0–10, for <code>ReserveTransfer</code></td><td>5</td><td>no</td></tr>
 <tr><td><code>Mode</code></td><td><code>Production</code>, <code>DeterministicReference</code></td><td>the first</td><td>no</td></tr>
-<tr><td><code>CellExecution</code></td><td><code>Automatic</code>, <code>Serial</code>, <code>BoundedParallel</code> (phases 1 and 2 on up to four threads)</td><td><code>Automatic</code>, at present the same as <code>Serial</code></td><td>no</td></tr>
+<tr><td><code>CellExecution</code></td><td><code>Automatic</code>, <code>Serial</code>, <code>BoundedParallel</code> (phases 1 and 2 on up to four threads)</td><td><code>Automatic</code>: in the live worker, from 1,024 organisms, allow parallel preparation and learning. <code>Serial</code> turns that off; <code>BoundedParallel</code> allows it too. Reference worlds stay serial.</td><td>no</td></tr>
 <tr><td><code>RandomSource</code></td><td>your own <code>IRandomSource</code></td><td>none</td><td>no</td></tr>
 </tbody>
 </table>
@@ -2603,7 +2604,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <h3 id="tests-first">Your first check</h3>
 <p>From the repository folder:</p>
 <pre><code>dotnet run --project Fistnet.Genepool.Tests -c Release -- --all</code></pre>
-<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. The suite has 284 cases, including 10 in <code>palette</code>, 14 in <code>realism</code> and 19 in <code>species</code>. An earlier suite had 240 cases. On one desktop computer those took a little over two minutes in Release and a little over three in Debug.</p>
+<p>Everything after the lonely <code>--</code> goes to the test program. You’ll see a line for each case, <code>PASS</code> or <code>FAIL</code>, and one long line of data at the end. The suite has 294 cases, including 9 in <code>viewer-season</code>, 10 in <code>palette</code>, 14 in <code>realism</code> and 19 in <code>species</code>. An earlier suite had 240 cases. On one desktop computer those took a little over two minutes in Release and a little over three in Debug.</p>
 <p><code>-c Release</code> is safe here. It builds only the simulation and the tests, so <code>Genepool.exe</code> still starts afterwards. The examples below use a short name for the finished program:</p>
 <pre><code>$t = '.\Fistnet.Genepool.Tests\bin\Release\net11.0-windows7.0\Fistnet.Genepool.Tests.exe'
 &amp; $t --group gp16
@@ -2826,7 +2827,11 @@ $c = $last.diagnostics.Totals
 <p>The report also has samples of single events, such as births, blocked moves and deaths. They’re examples, limited to 128. Don’t count them to find out how frequent something is; use the totals.</p>
 
 <h3 id="tests-speed">Measure speed</h3>
-<p>Always use a Release build, close other heavy programs, and start each measurement at least three times. For whole GP16 seasons:</p>
+<p><strong>Playing:</strong> build Debug and start <code>Genepool.exe</code>. Pick <strong>Fastest</strong> to remove the 15 seasons/s starting limit. Read <strong>actual seasons/s</strong>, not the target or screen frames per second. Compare the same seed, rules and season range. The first turns include warm-up, and a thinning population can make the same world seem much faster.</p>
+<p><strong>Measuring the player:</strong> this PowerShell command runs the viewer without drawing a window. Use it from the repository root. Save any previous report first.</p>
+<pre><code>.\Genepool.exe --wait --headless res://Scenes/Verification.tscn -- --mode=throughput --evolved "--output=$PWD\KnowledgeBase\throughput_headless.json"</code></pre>
+<p>Read <code>measurements</code> in that file. For example, with <code>--evolved</code> a world starts at 10% density, with Realism, GP16, both species options and seed 11. The clock starts on the first frame at or after season 640 and stops at least 128 seasons later. Divide the actual season difference by <code>wallSeconds</code> to get <code>seasonsPerSecond</code>. Without <code>--evolved</code>, three runs start at 100% and measure from season 32 for at least 96 seasons. Check the populations too. No speed is guaranteed. See the <a href="../Fistnet.Genepool.Godot/README.md">viewer notes</a> for memory and debugging options.</p>
+<p><strong>Measuring the board alone:</strong> use a Release build of the test program, close other heavy programs, and start each measurement at least three times. These runs don’t exercise the viewer’s parallel scheduling or launcher. For whole GP16 seasons:</p>
 <pre><code>$env:GP16_PERF_WARMUP = '5'
 $env:GP16_PERF_SEASONS = '60'
 $line = &amp; $t --group gp16-performance | Where-Object { $_ -like 'GP16-PERF*' }

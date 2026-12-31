@@ -128,6 +128,10 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         {
             if (candidates.Count != Gp8Kernel.Slots) throw new ArgumentException("A GP8 brain looks at all eight genes.", nameof(candidates));
             sensors.Clear();
+            bool checkSpecies = Common.Policy.CheckSpecies, sameSpeciesOnly = Common.Policy.SameSpeciesOnly;
+            // All eight genes of a real brain have one owner, so its species is worked out once.
+            Organism owner = null;
+            int ownSpecies = 0;
             for (int index = 0; index < candidates.Count; index++)
             {
                 ActionCandidate candidate = candidates[index];
@@ -143,11 +147,17 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
                     if (ReferenceEquals(candidate.Target, candidate.Gene.Me)) row[7] = 1f;
                     else
                     {
-                        row[CheckSpeciesGene.Sensor] = Common.Policy.CheckSpecies ? new CheckSpeciesGene(candidate.Gene).Sense(candidate.Target)
-                            : target.DnaCode == actor.DnaCode ? 1f : 0f;
                         // Signals change only when the season is over, so this is still the last season's value.
                         int shown = candidate.Target.Brain.Gp8?.Signals ?? 0;
-                        if (shown != 0 && !candidate.Gene.Me.CanHear(candidate.Target)) shown = 0;
+                        bool sameSpecies = false;
+                        if (checkSpecies || sameSpeciesOnly && shown != 0)
+                        {
+                            if (!ReferenceEquals(owner, candidate.Gene.Me)) { owner = candidate.Gene.Me; ownSpecies = owner.SpeciesCode; }
+                            sameSpecies = candidate.Target.SpeciesCode == ownSpecies;
+                        }
+                        row[CheckSpeciesGene.Sensor] = checkSpecies ? CheckSpeciesGene.Sense(sameSpecies)
+                            : target.DnaCode == actor.DnaCode ? 1f : 0f;
+                        if (sameSpeciesOnly && !sameSpecies) shown = 0; // as in Organism.CanHear
                         row[12] = shown & 1; row[13] = shown >> 1;
                     }
                     row[9] = Part(target.Health, 50f); row[10] = Part(target.FoodBalance, 10f); row[11] = Part(target.AvailableFood, 10f);

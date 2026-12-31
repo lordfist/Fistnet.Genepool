@@ -23,6 +23,20 @@ Godot always loads the Debug build of the viewer; a Release build of the solutio
 
 `Genepool.exe` and the Visual Studio profile below select the Compatibility renderer. They keep the application data and temporary files of Godot in `.tools/godot-process`, use `.tools/nuget/packages`, and set no machine-wide environment variables or PATH entries. The empty file `._sc_` beside the Godot program keeps the editor settings in `.tools/godot/4.8/editor_data`; `Genepool.exe` creates it if it is missing.
 
+## Speed and memory
+
+The Debug build optimizes the Control and Dna libraries, not the viewer UI. For source stepping through the simulation use `dotnet build Fistnet.Genepool.slnx -c Debug -p:GenepoolDebugSimulation=true`. Rebuild without that property to restore the normal speed.
+
+For play, `Genepool.exe` asks .NET to use server garbage collection in the child process. This can spend more memory and CPU on collecting short-lived objects, so the simulation spends less time waiting. No computer settings change. Existing `DOTNET_gcServer` or `COMPlus_gcServer` settings take precedence. Set `DOTNET_gcServer=0` in the launching environment for workstation collection. Editor starts and direct Godot launches (including the separate breakpoints profile) keep their environment.
+
+To measure the actual viewer loop without drawing, run this from the repository root in PowerShell after building Debug. Save an existing report first; this replaces it.
+
+```powershell
+.\Genepool.exe --wait --headless res://Scenes/Verification.tscn -- --mode=throughput --evolved "--output=$PWD\KnowledgeBase\throughput_headless.json"
+```
+
+This selects Fastest, Realism numbers, GP16, seed 11, both species options on, no selection and no influence comparison. With `--evolved`, one run starts at 10% density and measures at least 128 seasons from the first displayed season ≥640. Without it, three runs start full and measure at least 96 seasons from ≥32. `measurements` includes the actual endpoints and populations, the opening rate from ≥2 to the start, the wall rate, GC mode and optimization flags. Use repeated starts and compare similar populations. The world checks have no speed threshold. Rendering and GPU costs are excluded.
+
 ## Visual Studio 2026 and .NET 11
 
 Open `Fistnet.Genepool.slnx`, choose **Debug** and press **F5**. The startup project is **Fistnet.Genepool.Launcher**, the first in the list; it builds the viewer and starts it. The debugger does not follow into Godot.

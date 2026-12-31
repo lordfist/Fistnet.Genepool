@@ -45,6 +45,17 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
         private static bool IsExternal(string key) => key.StartsWith("E:", StringComparison.Ordinal);
         private long Version(byte slot) => versions.TryGetValue(slot, out long value) ? value : 0;
 
+        // Synchronizing a replaced gene can draw a new neural row. Such an organism
+        // must stay in the ordered pass. A direction change alone draws nothing.
+        internal bool HasCurrentRows()
+        {
+            if (gp8 == null) return true;
+            if (me.DnaSequence.Count != Gp8Kernel.Slots) return false;
+            for (int i = 0; i < Gp8Kernel.Slots; i++)
+                if (!gp8.Holds(i, me.DnaSequence[i])) return false;
+            return true;
+        }
+
         // Reconcile direct gene replacement as well as explicit mutation notifications.
         public void SynchronizeGenes()
         {
@@ -287,59 +298,62 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
             long contextsVisited = 0, entriesVisited = 0, matchingEntries = 0;
             try
             {
-                var totals = new Dictionary<string, Dictionary<byte, double>>(StringComparer.Ordinal);
-                var counts = new Dictionary<string, Dictionary<byte, int>>(StringComparer.Ordinal);
-                var orders = new List<string[]>();
-                foreach (var parent in new[] { first, second })
+                // There are exactly two sources. Each has at most one score per (context, slot),
+                // so a collision is the complete pair. No per-context sum or count tables needed.
+                int size = Math.Max(first?.Brain.mesh.Count ?? 0, second?.Brain.mesh.Count ?? 0);
+                var inherited = new Dictionary<string, Dictionary<byte, float>>(size, StringComparer.Ordinal);
+                List<(string Key, long Age)> Copy(Organism parent)
                 {
-                    if (parent == null) { orders.Add(Array.Empty<string>()); continue; }
+                    var order = new List<(string Key, long Age)>(parent?.Brain.recency.Count ?? 0);
+                    if (parent == null) return order;
                     parent.Brain.SynchronizeGenes();
-                    // Gene compatibility is constant throughout this parent copy,
-                    // so compare each slot once, not once per history entry.
-                    var matchingSlots = new bool[256];
+                    Span<bool> matches = stackalloc bool[256];
+                    matches.Clear();
                     for (int slot = 0; slot < Math.Min(me.DnaSequence.Count, parent.DnaSequence.Count); slot++)
-                        matchingSlots[slot] = MatchesParent(parent, (byte)slot);
-                    var contributed = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var context in parent.Brain.mesh)
+                        matches[slot] = MatchesParent(parent, (byte)slot);
+                    foreach (var (key, history) in parent.Brain.mesh)
                     {
                         contextsVisited++;
-                        foreach (var entry in context.Value)
+                        Dictionary<byte, float> values = null;
+                        foreach (var (slot, score) in history)
                         {
                             entriesVisited++;
-                            if (!matchingSlots[entry.Key]) continue;
-                            if (!float.IsFinite(entry.Value)) throw new InvalidOperationException("Inherited score must be finite.");
+                            if (!matches[slot]) continue;
+                            if (!float.IsFinite(score)) throw new InvalidOperationException("Inherited score must be finite.");
                             matchingEntries++;
-                            if (!totals.TryGetValue(context.Key, out var values))
-                            {
-                                totals[context.Key] = values = new Dictionary<byte, double>();
-                                counts[context.Key] = new Dictionary<byte, int>();
-                            }
-                            values.TryGetValue(entry.Key, out double sum);
-                            counts[context.Key].TryGetValue(entry.Key, out int count);
-                            values[entry.Key] = sum + entry.Value;
-                            counts[context.Key][entry.Key] = count + 1;
-                            if (IsExternal(context.Key)) contributed.Add(context.Key);
+                            if (values == null && !inherited.TryGetValue(key, out values))
+                                inherited.Add(key, values = new Dictionary<byte, float>(history.Count));
+                            // Start the sum at +0 as before, including for a lone -0 score.
+                            values[slot] = values.TryGetValue(slot, out float previous)
+                                ? OrganismEvaluation.FiniteScore(((double)previous + score) / 2) : 0f + score;
                         }
+                        if (values != null && IsExternal(key)) order.Add((key, parent.Brain.recency.GetValueOrDefault(key)));
                     }
-                    orders.Add(contributed.OrderByDescending(key => parent.Brain.recency.TryGetValue(key, out long age) ? age : 0)
-                        .ThenBy(key => key, StringComparer.Ordinal).ToArray());
+                    order.Sort(static (a, b) => a.Age != b.Age ? b.Age.CompareTo(a.Age) : string.CompareOrdinal(a.Key, b.Key));
+                    return order;
                 }
-                int capacity = policy.Learning == LearningPolicy.BoundedExploratory ? policy.ExternalContextLimit : int.MaxValue;
-                var newest = new List<string>();
-                var included = new HashSet<string>(StringComparer.Ordinal);
-                int length = orders.Count == 0 ? 0 : orders.Max(order => order.Length);
-                for (int index = 0; index < length && newest.Count < capacity; index++)
-                    foreach (var order in orders)
-                        if (newest.Count < capacity && index < order.Length && included.Add(order[index]))
-                            newest.Add(order[index]);
 
+                var left = Copy(first);
+                var right = Copy(second);
+                int capacity = policy.Learning == LearningPolicy.BoundedExploratory ? policy.ExternalContextLimit : int.MaxValue;
+                var newest = new List<string>(Math.Min(inherited.Count, capacity));
+                // Both copies are complete, even if a direct caller supplied itself as a parent.
+                // Use the child's own recency keys to suppress duplicates while interleaving.
                 mesh.Clear(); recency.Clear(); clock = 0;
-                foreach (var context in totals)
+                recency.EnsureCapacity(newest.Capacity);
+                void Include(string key)
                 {
-                    if (IsExternal(context.Key) && !included.Contains(context.Key)) continue;
-                    mesh[context.Key] = context.Value.ToDictionary(entry => entry.Key,
-                        entry => OrganismEvaluation.FiniteScore(entry.Value / counts[context.Key][entry.Key]));
+                    if (newest.Count < capacity && recency.TryAdd(key, 0)) newest.Add(key);
                 }
+                for (int i = 0; i < Math.Max(left.Count, right.Count) && newest.Count < capacity; i++)
+                {
+                    if (i < left.Count) Include(left[i].Key);
+                    if (i < right.Count) Include(right[i].Key);
+                }
+                mesh.EnsureCapacity(Math.Min(inherited.Count, newest.Count + 3));
+                foreach (var (key, values) in inherited)
+                    if (capacity == int.MaxValue || !IsExternal(key) || recency.ContainsKey(key)) mesh.Add(key, values);
+                recency.Clear(); // Preserve oldest-first insertion order as well as the clock values.
                 for (int index = newest.Count - 1; index >= 0; index--) Touch(newest[index]);
             }
             finally

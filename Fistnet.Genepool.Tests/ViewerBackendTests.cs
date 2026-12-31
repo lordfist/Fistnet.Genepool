@@ -16,6 +16,7 @@ internal static class ViewerBackendTests
         yield return new("viewer: observing cells and one trace leaves reference state and RNG unchanged", "viewer-backend", PassiveObservation);
         yield return new("viewer: frames of an empty, default and full board leave reference state and RNG unchanged", "viewer-backend", FrameDensities);
         yield return new("viewer: cells keep their place, the food under an organism and a visible color", "viewer-backend", CellValues);
+        yield return new("viewer: the twelve most common species, their ties and all genes are counted anew for each frame", "viewer-backend", CommonSpecies);
         yield return new("viewer: new-run food settings apply exactly and alter reference state", "viewer-backend", RunSettings);
         yield return new("viewer: invalid settings fail before changing the board", "viewer-backend", InvalidSettings);
         yield return new("viewer: selected identity follows movement and retains only sixteen actions", "viewer-backend", FollowMovement);
@@ -95,6 +96,37 @@ internal static class ViewerBackendTests
         Check.Equal(3, cell.Food, "Food under the organism is lost");
         int color = BoardPresentation.OrganismArgb(cell.ColorArgb, cell.PatternKey, null);
         Check.True(color != BoardPresentation.OrganismsBackgroundArgb && color != BoardPresentation.FoodArgb(cell.Food), "Legal all-Eat pattern is invisible");
+    }
+    // The collector keeps its species table between captures: a later frame inherits no count and changes no earlier frame.
+    private static void CommonSpecies()
+    {
+        static void Place(int x, int y, IEnumerable<DnaTypes> genes)
+        {
+            var actor = new FixtureOrganism(); actor.DnaSequence.Clear();
+            foreach (DnaTypes type in genes) actor.DnaSequence.Add(Gp16Tests.Gene(actor, (byte)actor.DnaSequence.Count, (type, TargetTypes.Self)));
+            Board.BoardElement[x, y].AddOccupant(actor);
+        }
+        // Species 1 to 14: the number in binary, 0 = Eat and 1 = Move. A higher number is a higher code.
+        static IEnumerable<DnaTypes> Genes(int species) => Enumerable.Range(0, 8).Select(slot => (DnaTypes)(species >> (7 - slot) & 1));
+        static string Species(ViewFrame frame) => string.Join(" ", frame.Patterns.Select(p => Convert.ToInt32(p.Key.Replace(",", ""), 2) + "x" + p.Count));
+        static string Census(ViewFrame frame) => string.Join(" ", frame.GeneCounts.Select(c => c.Count));
+
+        Board.Reset(Empty());
+        for (int species = 14; species >= 1; species--) Place(14 - species, 0, Genes(species)); // the capture meets the highest code first
+        Place(0, 1, Genes(14)); Place(1, 1, Genes(14)); Place(2, 1, Genes(13)); Place(3, 1, Genes(12));
+        // Genomes of other lengths count the genes they have. Their codes are higher still, so these ties leave them out of the list.
+        Place(0, 2, Enumerable.Repeat(DnaTypes.Infect, 5)); Place(1, 2, Enumerable.Repeat(DnaTypes.Evolve, 11));
+        using var collector = new ViewCollector();
+        ViewFrame first = Frame(collector);
+        foreach (var (x, y) in new[] { (0, 0), (0, 1), (1, 1) }) Board.BoardElement[x, y].RemoveOccupant(); // species 14 is gone
+        ViewFrame second = Frame(collector);
+
+        Check.Equal("14x3 12x2 13x2 1x1 2x1 3x1 4x1 5x1 6x1 7x1 8x1 9x1", Species(first), "Species of the first frame");
+        Check.Equal("12x2 13x2 1x1 2x1 3x1 4x1 5x1 6x1 7x1 8x1 9x1 10x1", Species(second), "Species after one died out");
+        Check.Equal("105 39 0 0 0 11 0 5", Census(first), "Genes of the first frame");
+        Check.Equal("90 30 0 0 0 11 0 5", Census(second), "Genes after one species died out");
+        foreach (ViewPattern pattern in first.Patterns.Concat(second.Patterns))
+            Check.Equal(string.Join(" → ", pattern.Key.Split(',').Select(digit => digit == "1" ? "Move" : "Eat reserves")), pattern.Description, pattern.Key);
     }
     private static void RunSettings()
     {

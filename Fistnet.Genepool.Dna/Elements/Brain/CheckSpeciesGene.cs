@@ -21,6 +21,9 @@ namespace Fistnet.Genepool.Dna.Elements.Brain
 
         /// <summary>1 for another organism of the same species in the cell it looks at; 0 for a different one, nobody, or itself.</summary>
         public float Sense(Organism found) =>
-            found != null && !ReferenceEquals(found, action.Me) && found.SpeciesCode == action.Me.SpeciesCode ? 1f : 0f;
+            found != null && !ReferenceEquals(found, action.Me) ? Sense(found.SpeciesCode == action.Me.SpeciesCode) : 0f;
+
+        /// <summary>The same for another organism that is there, when the species have already been compared.</summary>
+        internal static float Sense(bool sameSpecies) => sameSpecies ? 1f : 0f;
     }
 }

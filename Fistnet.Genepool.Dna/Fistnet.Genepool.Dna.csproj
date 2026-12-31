@@ -6,6 +6,8 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <ImplicitUsings>false</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <!-- The Godot editor and local player both load Debug. Keep symbols, but optimize the simulation. -->
+    <Optimize Condition="'$(Configuration)' == 'Debug' and '$(GenepoolDebugSimulation)' != 'true'">true</Optimize>
   </PropertyGroup>
 
 </Project>

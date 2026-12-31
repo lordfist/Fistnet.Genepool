@@ -161,7 +161,7 @@ namespace Fistnet.Genepool.Control
                     long started = Stopwatch.GetTimestamp();
                     lastSeasonStarted = started;
                     collector.BeginSeason();
-                    Board.ExecuteSingleSeason(false);
+                    Board.ExecuteViewerSeason();
                     long ended = Stopwatch.GetTimestamp();
                     lastMilliseconds = (ended - started) * 1000.0 / Stopwatch.Frequency;
                     if (previousSeasonEnd != 0)

@@ -75,6 +75,12 @@ namespace Fistnet.Genepool.Dna
         private byte currentSequenceIndex;
         private byte _reproductionsInAge;
 
+        // Only independent neural choices can leave the viewer's owner thread. Legacy choices
+        // draw random numbers. Aging queues a system effect; a watch calls the observer.
+        internal bool IndependentChoice => currentSequenceIndex < DNA_SEQUENCE_MAXLENGTH && Brain.Gp8 != null
+            && Gp8Watch.Current?.OrganismId != Id && Gp16Watch.Current?.OrganismId != Id
+            && Brain.HasCurrentRows();
+
         public void Activate() => _isActive = true;
 
         public void Deactivate() => _isActive = false;

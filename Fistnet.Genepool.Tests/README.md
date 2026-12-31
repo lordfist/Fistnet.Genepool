@@ -148,6 +148,14 @@ regression. The exporter deliberately omits the newly added settings only when
 they equal the prior defaults, and omits display-only choice text. Nondefault
 food/regrowth/reserve settings and nondefault cell scheduling are represented.
 
+## Live worker throughput
+
+The `viewer-season` group in `--all` compares the viewer’s scheduler with ordinary `Board.ExecuteSingleSeason(false)` on the same production worlds. It checks ordered actions, frames, watches, random streams, neural values, learned scores and dispatch. `viewer-backend` also checks species counts and ties across captures. These are correctness checks, not speed assertions.
+
+The viewer’s worker can use up to six threads in crowded worlds (≥1,024 organisms, multiple processors, Production, Automatic or BoundedParallel, diagnostics off). It freezes inputs, builds candidates, prepares independent neural decisions and finishes learning in stages. Shared actions, random draws, aging costs and observer callbacks stay with the owner. Public board calls don’t opt into those passes. `Serial` disables them for the live worker too.
+
+The Control and Dna projects optimize in Debug by default. `--group gp16-performance` times ordinary board updates, not the live worker. For player throughput use the [headless viewer check](../docs/index.html#tests-speed) through `Genepool.exe`.
+
 ## R02 Part 3 viewer and performance checks
 
 The viewer uses one simulation worker and detached completed-season frames. The
