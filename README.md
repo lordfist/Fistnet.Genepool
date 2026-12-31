@@ -8,6 +8,8 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 
 ![The Genepool window: a green board seen from above at an angle, with coloured organisms, details of the selected one on the right and charts below](docs/images/window.jpg)
 
+*Screenshots show an earlier version. See the [current species colours and IDs](docs/index.html#viewer-dna).*
+
 ## How the world works
 
 - **DNA.** Every organism has eight DNA slots. Each slot holds one action and a direction: one of the eight neighbouring cells, or the organism itself.
@@ -26,7 +28,9 @@ A small artificial-life world for Windows, written in C#. Up to 10,000 organisms
 | Heal | Gives health to a target with the same sum of gene codes, for example itself |
 | Infect | Tries to replace up to two DNA slots of the target |
 
-**A species is a pattern.** The eight action types in order give an organism its base DNA colour. Members of one species can have different directions, brains and behaviour. There is no separate species ID or change to the starting population.
+**A species is a pattern.** Click an organism. Between age and health, its **species ID** spells out its eight action types in order, for example `S-14211425`. Click the ID to highlight every member, even if the species is too rare for **Patterns**. Click again to clear.
+
+Each species has the same [colour swatch](docs/index.html#viewer-dna) in every view and across runs. Colours can repeat; the ID is exact. Members can have different directions, brains and behaviour.
 
 For GP8 and GP16, **New simulation…** has two independent options, off by default. Restrict neural communication to the same species, or give each action a directional **Check species** sensor instead of the original gene-sum check, or use both. See the [switches](docs/index.html#settings-species) and [worked example](docs/index.html#signals-species).
 

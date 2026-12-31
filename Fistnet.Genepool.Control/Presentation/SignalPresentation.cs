@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Fistnet.Genepool.Control.Presentation;
 
-/// <summary>What the Original 2D board shows of a GP16 world instead of food and DNA colours.</summary>
+/// <summary>What the Original 2D board shows of a GP16 world instead of food and species colours.</summary>
 public enum SignalMode { Off, Activity, Channel1, Channel2, Channel3, Channel4, Influence }
 
 /// <summary>One connection of the followed organism's last watched decision: from a place it read to the place where it decided.</summary>
@@ -105,7 +105,7 @@ public static class SignalPresentation
 
     public static string Explanation(SignalMode mode) => mode switch
     {
-        SignalMode.Off => "The board shows food and DNA colours.",
+        SignalMode.Off => "The board shows food and species colours.",
         SignalMode.Activity => "The strongest of the four channels of each organism, without its sign, where the organism stands now.",
         SignalMode.Influence => "Would another action have won without the received signals? Marked where each decision was made, before anyone moved.",
         _ => $"Channel {ChannelNumber(mode)} of each organism, where it stands now. Blue is negative, orange is positive, grey is zero."

@@ -6,8 +6,8 @@ namespace Fistnet.Genepool.GodotViewer.Verification;
 
 public partial class VerificationRunner
 {
-    // The owner replaced the initial seven-hue/saturation proposal with the original full RGB values.
-    // These prospective checks therefore permit black, white, grey and naturally pale DNA colours.
+    // Test the species mapping separately from the material. The latter must work across
+    // the whole RGB range, including artificial black, grey and terrain-coloured inputs.
     // Pixel-distance bounds are local readability regressions, not accessibility certification.
     private static readonly (string Name, int Rgb)[] Step5RgbSamples =
     {
@@ -30,18 +30,19 @@ public partial class VerificationRunner
         {
             var cell = new ViewCell(12, 17, 3, 49, unchecked((int)0xFF000000) | rgb, "same action pattern");
             Color color = BoardView3D.ColonyColor(cell);
-            if (!ExactRgb(color, rgb)) mismatches++;
+            if (!ExactRgb(color, SpeciesDisplay.Argb(rgb))) mismatches++;
             rendered.Add(color.R8 << 16 | color.G8 << 8 | color.B8);
         }
-        Check("DNA RGB reaches the renderer without a restricted palette", mismatches == 0 && rendered.Count == rgbValues.Count,
+        // A swatch is not an identifier. Different codes can share an RGB value.
+        Check("the species palette reaches the renderer across the range of packed DNA", mismatches == 0 && rendered.Count > rgbValues.Count / 2,
             $"distinct inputs={rgbValues.Count}; distinct outputs={rendered.Count}; mapping errors={mismatches}");
 
         var sample = new ViewCell(50, 50, 0, 12345, unchecked((int)0xFF137BCE), "first pattern");
         Color original = BoardView3D.ColonyColor(sample);
-        Check("same DNA RGB is independent of pattern labels location identity and food",
+        Check("same species swatch is independent of pattern labels location identity and food",
             original == BoardView3D.ColonyColor(sample with { X = 4, Y = 91, OrganismId = 98765, Food = 10, PatternKey = "different pattern" }));
         Check("organism RGB stays opaque regardless of incoming ARGB alpha", new[] { 0, 1, 17, 128, 254, 255 }.All(alpha =>
-            ExactRgb(BoardView3D.ColonyColor(sample with { ColorArgb = unchecked(alpha << 24 | 0x137BCE) }), 0x137BCE)));
+            ExactRgb(BoardView3D.ColonyColor(sample with { ColorArgb = unchecked(alpha << 24 | 0x137BCE) }), SpeciesDisplay.Argb(0x137BCE))));
         Check("decorative mould shape follows identity independently of DNA colour and movement",
             BoardView3D.ColonySeed(sample) == BoardView3D.ColonySeed(sample with
             { X = 77, Y = 2, Food = 10, ColorArgb = unchecked((int)0xFFFFFFFF), PatternKey = "mutated pattern" }));
@@ -53,6 +54,15 @@ public partial class VerificationRunner
         Math.Abs(color.B - (rgb & 255) / 255f) < .000001f;
 
     private async Task Step5RgbPixelChecks()
+    {
+        var board = viewer!.DepthView;
+        board.InstanceColorOverride = static cell => Rgb(cell.ColorArgb);
+        try { await Step5MaterialChecks(); await Step5HighlightPixelChecks(material: true); }
+        finally { board.InstanceColorOverride = null; }
+        await Step5HighlightPixelChecks(material: false);
+    }
+
+    private async Task Step5MaterialChecks()
     {
         Main main = viewer!; var board = main.DepthView;
         foreach (var backdrop in new[] { ("grey", 1, 0), ("brown", 0, 0), ("olive", 0, 5), ("green", 0, 10) })
@@ -122,16 +132,18 @@ public partial class VerificationRunner
             }
         }
         SelectLayerThroughUi(main, 0);
-        await Step5HighlightPixelChecks();
     }
 
-    private async Task Step5HighlightPixelChecks()
+    private async Task Step5HighlightPixelChecks(bool material)
     {
         Main main = viewer!; var board = main.DepthView;
-        var bare = ViewerFixtures.Create(0, run: 540);
+        var bare = ViewerFixtures.Create(0, run: material ? 540 : 541);
         var cells = bare.Cells.ToArray();
-        var specimens = new[] { (46, "medium RGB threshold crossing", 0x404040, "other"),
-            (50, "near-black pale boundary", 0x080808, "other"), (54, "matched RGB", 0x3399AA, "match") };
+        const string match = "1,4,2,1,1,4,2,5";
+        var specimens = material ? new[] { (46, "medium RGB threshold crossing", 0x404040, "other"),
+            (50, "near-black pale boundary", 0x080808, "other"), (54, "matched RGB", 0x3399AA, match) } :
+            new[] { (46, "S-14212424", 0x311514, "1,4,2,1,2,4,2,4"),
+            (50, "S-14212421", 0x311511, "1,4,2,1,2,4,2,1"), (54, "S-14211425", 0x311315, match) };
         foreach (var specimen in specimens)
             cells[50 * bare.Width + specimen.Item1] = cells[50 * bare.Width + specimen.Item1] with
             { OrganismId = specimen.Item1, ColorArgb = unchecked((int)0xFF000000) | specimen.Item3, PatternKey = specimen.Item4 };
@@ -143,19 +155,21 @@ public partial class VerificationRunner
         using var ground = board.BoardViewport.GetTexture().GetImage();
         main.DisplayFrame(occupied, true); await Frames(4);
         using var normal = board.BoardViewport.GetTexture().GetImage();
-        board.HighlightedPattern = "match"; await Frames(4);
+        board.HighlightedPattern = match; await Frames(4);
         using var highlighted = board.BoardViewport.GetTexture().GetImage();
         foreach (var specimen in specimens)
         {
             Vector2[] quad = new[] { new Vector2(specimen.Item1, 50), new Vector2(specimen.Item1 + 1, 50),
                 new Vector2(specimen.Item1 + 1, 51), new Vector2(specimen.Item1, 51) }.Select(point =>
                     board.BoardCamera.UnprojectPosition(new Vector3(point.X, 0, point.Y))).ToArray();
-            int covered = 0, brightened = 0; float largestFall = 0, largestChange = 0;
+            int covered = 0, brightened = 0, surround = 0; float largestFall = 0;
             for (int y = (int)MathF.Floor(quad.Min(point => point.Y)); y <= (int)MathF.Ceiling(quad.Max(point => point.Y)); y++)
             for (int x = (int)MathF.Floor(quad.Min(point => point.X)); x <= (int)MathF.Ceiling(quad.Max(point => point.X)); x++)
             {
                 if (!InsidePolygon(new Vector2(x + .5f, y + .5f), quad)) continue;
                 Color background = ground.GetPixel(x, y), before = normal.GetPixel(x, y), after = highlighted.GetPixel(x, y);
+                // A white surround can extend beyond the unhighlighted body onto previously bare ground.
+                if (Math.Min(after.R, Math.Min(after.G, after.B)) > .90f && ColorDistance(before, after) > .12f) surround++;
                 if (ColorDistance(background, before) < .08f) continue;
                 covered++;
                 // Paired identical ground/geometry avoids mistaking increased contrast of a darker
@@ -164,11 +178,12 @@ public partial class VerificationRunner
                 if (dimmedContribution.R - originalContribution.R > .015f || dimmedContribution.G - originalContribution.G > .015f ||
                     dimmedContribution.B - originalContribution.B > .015f) brightened++;
                 largestFall = Math.Max(largestFall, before.R + before.G + before.B - after.R - after.G - after.B);
-                largestChange = Math.Max(largestChange, ColorDistance(before, after));
             }
+            Vector2 center = board.CellCenter(specimen.Item1, 50);
+            float coreChange = ChannelError(AveragePatch(normal, center, 1), AveragePatch(highlighted, center, 1));
             Check("pattern filtering preserves correct body and boundary emphasis: " + specimen.Item2,
-                covered > 10 && (specimen.Item4 == "match" ? largestChange < .005f : brightened == 0 && largestFall > .10f),
-                $"covered={covered}; brightened={brightened}; largest channel-sum decrease={largestFall:0.000}; largest RGB change={largestChange:0.000}");
+                covered > 10 && (specimen.Item4 == match ? surround > 10 && coreChange < .005f : surround == 0 && brightened == 0 && largestFall > .10f),
+                $"covered={covered}; brightened={brightened}; largest channel-sum decrease={largestFall:0.000}; new white pixels={surround}; core change={coreChange:0.000}");
         }
         board.HighlightedPattern = null; SelectLayerThroughUi(main, 0);
     }
@@ -234,7 +249,7 @@ public partial class VerificationRunner
         if (!gpu || !outputValidated) return;
         Main main = viewer!; var board = main.DepthView;
         var fixture = Step4Fixtures.Create(1800, run: 550, variedActions: true);
-        // Illustrative full RGB values, not a claimed ecological state or pattern palette.
+        // Illustrative species codes, not a claimed ecological state.
         var cells = fixture.Cells.Select(cell => cell.OrganismId.HasValue ? cell with
         { ColorArgb = unchecked((int)0xFF000000) | ((cell.X * 37 + cell.Y * 11) & 255) << 16 |
             ((cell.X * 13 + cell.Y * 53) & 255) << 8 | ((cell.X * 67 + cell.Y * 7) & 255) } : cell).ToArray();

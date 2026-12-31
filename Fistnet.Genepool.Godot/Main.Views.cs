@@ -56,12 +56,13 @@ public partial class Main
         UpdateViewStatus();
     }
 
-    /// <summary>The one place that passes the selection and the highlighted pattern to every view, shown or hidden.</summary>
+    /// <summary>The one place that passes the selection and the highlighted pattern to every view, shown or hidden, and to the minimap.</summary>
     private void ShowSelectionInViews()
     {
         BoardView.SelectedCell = selectedCell; BoardView.SelectedOrganismId = selectedId; BoardView.HighlightedPattern = patternKey;
         DepthView.SelectedCell = selectedCell; DepthView.SelectedOrganismId = selectedId; DepthView.HighlightedPattern = patternKey;
         FullView.SelectedCell = selectedCell; FullView.SelectedOrganismId = selectedId; FullView.HighlightedPattern = patternKey;
+        Minimap.HighlightedPattern = patternKey;
     }
 
     private static SubViewport.UpdateMode RenderWhen(bool shown) => shown ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;

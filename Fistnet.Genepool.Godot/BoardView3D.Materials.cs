@@ -77,9 +77,14 @@ public partial class BoardView3D
             // Screen derivatives preserve the edge at different perspective depths without bleaching tiny bodies.
             float aa=max(0.004,fwidth(distance)*0.6);
             float alpha=1.0-smoothstep(fringe*detail-aa,fringe*detail+aa,distance);
-            if(alpha<0.025) { discard; }
+            // A highlighted colony lies on a white disc. Close up the disc has a dark rim, which shows it on pale ground too.
+            float disc_edge=max(0.01,fwidth(radius)*0.6);
+            float disc=colony_data.z>0.5 ? 1.0-smoothstep(0.93-disc_edge,0.93+disc_edge,radius) : 0.0;
+            if(max(alpha,disc)<0.025) { discard; }
             float colony_grain=noise(p*20.0+phase)*0.10+noise(p*65.0-phase)*0.07;
-            vec3 color=COLOR.rgb*(0.93+colony_grain*detail);
+            // At World scale there is no grain. Keep the whole swatch, including faint channels,
+            // instead of applying the shadows without any of the highlights.
+            vec3 color=COLOR.rgb*(1.0+(colony_grain-0.07)*detail);
             // Keep the existing flat branching mat. Veins retain its hue instead of turning the colony chalk-white.
             float branch=abs(sin(angle*13.0+sin(radius*27.0+phase)*0.55+phase));
             float veins=(1.0-smoothstep(0.035,0.12,branch))*smoothstep(0.18,0.60,radius)*detail;
@@ -89,8 +94,8 @@ public partial class BoardView3D
             color=mix(color,living_fringe,rim*0.22);
             float micro=noise(p*80.0+phase);
             color=mix(color,color*0.72,smoothstep(0.77,0.92,micro)*detail*0.32);
-            // A thin irregular fringe separates the silhouette without replacing the inherited RGB colour.
-            // Dark DNA keeps a black/dark interior with a pale edge; lighter DNA receives a dark edge.
+            // A thin irregular fringe separates the silhouette without replacing the species colour.
+            // A dark colour keeps a black/dark interior with a pale edge; a lighter one receives a dark edge.
             // Keep the existing edge sizing for Views 2–4; World disables the colour blend below.
             float outer_distance=distance-fringe*detail;
             float close_edge_width=min(0.085,max(0.018,aa*1.5));
@@ -103,8 +108,13 @@ public partial class BoardView3D
             color=mix(color,edge_color,edge*mix(0.98,0.90,detail)*step(12.0,cell_pixels));
             // Choose the edge from the original RGB, then dim the entire unmatched colony consistently.
             // Otherwise dimming a medium-dark colour can incorrectly switch its edge to bright pale.
-            ALBEDO=color*colony_data.y;
-            ALPHA=alpha;
+            color*=colony_data.y;
+            if(disc>0.0) {
+                vec3 surround=mix(vec3(1.0),vec3(0.04),smoothstep(0.84-disc_edge,0.84+disc_edge,radius)*detail);
+                color=mix(surround,color,alpha);
+            }
+            ALBEDO=color;
+            ALPHA=max(alpha,disc);
         }
         """;
 }

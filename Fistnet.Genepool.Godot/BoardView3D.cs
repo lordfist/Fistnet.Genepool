@@ -152,12 +152,28 @@ public partial class BoardView3D : global::Godot.Control
         return amount < .5f ? dirt.Lerp(middle, amount * 2) : middle.Lerp(grass, (amount - .5f) * 2);
     }
 
-    /// <summary>The full RGB colour of the organism's DNA, which the completed snapshot already supplies.</summary>
-    public static Color ColonyColor(ViewCell cell, string? highlightedPattern = null)
+    /// <summary>The display colour of the organism's species. While another species is highlighted it is darkened.</summary>
+    public static Color ColonyColor(ViewCell cell, string? highlightedPattern = null) =>
+        Darkened(SpeciesColor(cell), cell, highlightedPattern);
+
+    private static Color SpeciesColor(ViewCell cell)
     {
-        uint rgb = unchecked((uint)cell.ColorArgb);
-        Color color = new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1);
-        return highlightedPattern != null && cell.PatternKey != highlightedPattern ? color.Darkened(.64f) : color;
+        uint rgb = unchecked((uint)SpeciesDisplay.Argb(cell.ColorArgb));
+        return new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1);
+    }
+
+    internal static Color Darkened(Color color, ViewCell cell, string? highlightedPattern) =>
+        highlightedPattern != null && cell.PatternKey != highlightedPattern ? color.Darkened(.64f) : color;
+
+    private Func<ViewCell, Color>? instanceColorOverride;
+    /// <summary>
+    /// For controlled rendering checks only: exact colours instead of species colours. It replaces the plain colour of an organism;
+    /// a highlight still darkens and surrounds as usual. Null, the default, is the only value outside those checks.
+    /// </summary>
+    internal Func<ViewCell, Color>? InstanceColorOverride
+    {
+        get => instanceColorOverride;
+        set { if (instanceColorOverride == value) return; instanceColorOverride = value; UploadFrame(); }
     }
 
     private void UploadFrame()
@@ -193,8 +209,9 @@ public partial class BoardView3D : global::Godot.Control
                 layer == BoardLayer.Organisms ? 0 : Math.Clamp(cell.Food, 0, 10) / 10f, CellSeed(cell.X, cell.Y, 0));
             if (cell.OrganismId.HasValue && layer != BoardLayer.Food)
                 WriteInstance(organismBuffer, colonyCount++, cell.X + .5f, .024f, cell.Y + .5f,
-                    DetailLevel == 1 ? .88f : .92f, ColonyColor(cell), seed,
-                    highlightedPattern != null && cell.PatternKey != highlightedPattern ? .36f : 1);
+                    DetailLevel == 1 ? .88f : .92f, instanceColorOverride?.Invoke(cell) ?? SpeciesColor(cell), seed,
+                    highlightedPattern != null && cell.PatternKey != highlightedPattern ? .36f : 1,
+                    BoardPresentation.IsHighlighted(cell.PatternKey, highlightedPattern) ? 1 : 0);
         }
         groundMaterial!.SetShaderParameter("cell_pixels", ProjectedCellSize);
         colonyMaterial!.SetShaderParameter("cell_pixels", ProjectedCellSize);
@@ -217,14 +234,14 @@ public partial class BoardView3D : global::Godot.Control
     public static float ColonySeed(ViewCell cell) => CellSeed(0, 0, cell.OrganismId ?? 0);
 
     private static void WriteInstance(float[] buffer, int index, float x, float height, float z, float side,
-        Color color, float data0, float data1)
+        Color color, float data0, float data1, float data2 = 0)
     {
         int p = index * Stride;
         buffer[p] = side; buffer[p + 1] = 0; buffer[p + 2] = 0; buffer[p + 3] = x;
         buffer[p + 4] = 0; buffer[p + 5] = 1; buffer[p + 6] = 0; buffer[p + 7] = height;
         buffer[p + 8] = 0; buffer[p + 9] = 0; buffer[p + 10] = side; buffer[p + 11] = z;
         buffer[p + 12] = color.R; buffer[p + 13] = color.G; buffer[p + 14] = color.B; buffer[p + 15] = color.A;
-        buffer[p + 16] = data0; buffer[p + 17] = data1; buffer[p + 18] = 0; buffer[p + 19] = 0;
+        buffer[p + 16] = data0; buffer[p + 17] = data1; buffer[p + 18] = data2; buffer[p + 19] = 0;
     }
 
     public void SetAngled(bool value)

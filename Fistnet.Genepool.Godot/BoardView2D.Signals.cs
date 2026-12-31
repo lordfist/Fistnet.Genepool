@@ -11,7 +11,7 @@ public partial class BoardView2D
     private SignalMode signal;
     private bool showLinks = true;
 
-    /// <summary>What fills the cells instead of food and DNA colours. Without effect in a world without GP16.</summary>
+    /// <summary>What fills the cells instead of food and species colours. Without effect in a world without GP16.</summary>
     public SignalMode Signal
     {
         get => signal;
@@ -54,7 +54,8 @@ public partial class BoardView2D
             {
                 if (!cell.OrganismId.HasValue) continue;
                 color = influence ? SignalPresentation.QuietOrganismArgb : SignalPresentation.CellArgb(signal, SignalPresentation.Value(signals, index, signal));
-                color = BoardPresentation.OrganismArgb(color, cell.PatternKey, highlightedPattern);
+                color = BoardPresentation.TintArgb(color, cell.PatternKey, highlightedPattern);
+                side = Highlight(cell, side);
             }
             BoardPresentation.WriteInstance(organismBuffer, markCount++, cell.X + .5f, cell.Y + .5f, side, color);
         }

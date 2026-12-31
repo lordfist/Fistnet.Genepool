@@ -33,7 +33,7 @@ public partial class Main : Godot.Control
         BuildLayout(); Resized += AdaptHistory; ApplyPanels();
         if (PassiveMode) { RefreshControls(); return; }
         hostWindow = GetWindow(); GetTree().AutoAcceptQuit = false;
-        hostWindow.CloseRequested += OnCloseRequested;
+        hostWindow.CloseRequested += OnCloseRequested; hostWindow.FocusExited += EndHold;
         _ = StartSimulationAsync();
     }
 
@@ -92,11 +92,11 @@ public partial class Main : Godot.Control
             pendingCommand = 0; pendingText = settlementRequest = null;
         }
         UpdatePlayback(); RefreshControls();
-        if (forceDetails || newRun || (!ReferenceEquals(detailedFrame, frame) && Stopwatch.GetElapsedTime(lastDetails).TotalMilliseconds >= 500))
+        if (forceDetails || newRun || (!ReferenceEquals(detailedFrame, frame) && Stopwatch.GetElapsedTime(lastDetails).TotalMilliseconds >= 500 && !PanelHeld))
         {
             StatisticsLabel.Text = $"{frame.Population:N0} living   ·   Season {frame.Season:N0}   ·   Cycle {frame.Age:N0}\nLocal food {frame.LocalFood:N0}   ·   Carried {frame.StoredFood:N0}   ·   Births {frame.Births:N0} / Deaths {frame.Deaths:N0}";
             ConfigurationLabel.Text = Configuration(frame.Options); ConfigurationLabel.TooltipText = ConfigurationLabel.Text + "\n\n" + SurvivalNumber.Differences(frame.Options.Policy);
-            UpdateInspector(); UpdatePatterns(); UpdateActivity(); History.SetFrame(frame);
+            UpdateHighlightBar(); UpdateInspector(); UpdatePatterns(); UpdateActivity(); History.SetFrame(frame);
             detailedFrame = frame; lastDetails = Stopwatch.GetTimestamp();
         }
         LastUiUpdateMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -188,7 +188,7 @@ public partial class Main : Godot.Control
     public override void _ExitTree()
     {
         closing = true;
-        if (hostWindow != null && GodotObject.IsInstanceValid(hostWindow)) hostWindow.CloseRequested -= OnCloseRequested;
+        if (hostWindow != null && GodotObject.IsInstanceValid(hostWindow)) { hostWindow.CloseRequested -= OnCloseRequested; hostWindow.FocusExited -= EndHold; }
         if (simulation != null) _ = simulation.StopAsync();
     }
 }

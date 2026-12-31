@@ -34,6 +34,7 @@ public partial class Main
         Append(InspectorText, $"Position {selected.X}, {selected.Y}   ·   Generation {selected.Generation}\n", Ink);
         Append(InspectorText, $"Parents {Parent(selected.Parent1Id)} / {Parent(selected.Parent2Id)}\n", Muted);
         Append(InspectorText, $"Lifetime {selected.LifetimeSeasons} seasons\nBiological age {selected.Age}   ·   Sequence age {selected.SequenceAge} (inheritable)\n\n", Muted);
+        AppendSpecies(selected.Pattern);
         Append(InspectorText, $"Health {selected.Health}   ·   Carried reserves {selected.Food} / 10\nLocal food {selected.LocalFood} / 10\nOffspring {selected.ChildrenObserved} observed since selection\n\n", Ink);
         Append(InspectorText, "DNA · EIGHT ORDERED SLOTS\n", Accent, true);
         var last = selected.Trace.LastOrDefault();
@@ -74,7 +75,7 @@ public partial class Main
             const string ground = "GROUND\nGrass grows only where there is food: none on bare dirt, most at 10. Ground is darker under and beside an organism; that is its shade, not less food. Detail: Low hides the grass and the fine patterns.\n\n";
             const string organs = "EIGHT ORGANS\nSac · Eat reserves\nRunner · Move\nRoot tuft · Gather local food\nThorn · Attack\nBloom · Reproduce\nFiddlehead · Mutate\nPad · Heal\nSpore pod · Infect\n\n";
             Append(InspectorText, "FOLLOW A LIFE\n\n", Accent, true);
-            Append(InspectorText, "Click an organism to follow its movement, DNA and completed actions. Click an empty cell to inspect its food.\n\nColored mould patches are organisms; dirt to green describes local food, including food underneath them. " + (full ? organShapes : "Shape is decorative.") + " Base color comes from the eight ordered DNA action types, three bits each. The same eight types in the same order are one species and have the same base color; directions and learned behavior can still differ.\n\n" + (full ? organs + ground : "") + "ZOOM TO DISCOVER\n1 World · distribution\n2 Habitat · food and colonies\n3 Organism · " + (full ? "organs and muted visible actions" : "muted visible actions") + "\n4 Inspect · the focused life\n\nWheel to zoom; right or middle drag to pan. Use the minimap to move around the world.\n\nSeason = one opportunity to act\nCycle = eight seasons\nGeneration = parent-to-child depth\nBiological age = the organism's aging clock\nSequence age = DNA clock, which can be inherited", Muted);
+            Append(InspectorText, "Click an organism to follow its movement, DNA and completed actions. Click an empty cell to inspect its food.\n\nColored mould patches are organisms; dirt to green describes local food, including food underneath them. " + (full ? organShapes : "Shape is decorative.") + " The eight DNA action types in slot order are the species. Its ID, such as S-14211425, has one digit for each. A species has the same color in every view and every world, but different species can look alike: the ID tells them apart. Directions and learned behavior can still differ. Click a species ID, or a row under Patterns, to highlight it.\n\n" + (full ? organs + ground : "") + "ZOOM TO DISCOVER\n1 World · distribution\n2 Habitat · food and colonies\n3 Organism · " + (full ? "organs and muted visible actions" : "muted visible actions") + "\n4 Inspect · the focused life\n\nWheel to zoom; right or middle drag to pan. Use the minimap to move around the world.\n\nSeason = one opportunity to act\nCycle = eight seasons\nGeneration = parent-to-child depth\nBiological age = the organism's aging clock\nSequence age = DNA clock, which can be inherited", Muted);
         }
     }
 
@@ -82,20 +83,24 @@ public partial class Main
     {
         if (DisplayedFrame is not { } frame) return;
         var scroll = (ScrollContainer)patternList.GetParent(); int previous = scroll.ScrollVertical;
-        foreach (Node child in patternList.GetChildren()) { patternList.RemoveChild(child); child.QueueFree(); }
+        foreach (Node child in patternList.GetChildren()) { if (child == heldPart) EndHold(); patternList.RemoveChild(child); child.QueueFree(); }
         int index = 0;
         foreach (var pattern in frame.Patterns.Take(12))
         {
-            string key = pattern.Key;
-            var card = MakeButton("Pattern" + index++, "", () =>
-            { patternKey = patternKey == key ? null : key; ShowSelectionInViews(); UpdatePatterns(); }, patternKey == key);
-            card.CustomMinimumSize = new Vector2(0, 104);
-            card.TooltipText = pattern.Description + "\nOne species: the same eight action types in the same order. Directions and learned preferences may differ. This is not a fitness ranking.";
+            string key = pattern.Key; bool on = patternKey == key, known = SpeciesDisplay.TryCode(key, out int code);
+            var card = MakeButton("Pattern" + index++, "", () => ToggleHighlight(key), on); HoldRow(card);
+            // Room for the longest description, which takes four lines.
+            card.CustomMinimumSize = new Vector2(0, 138);
+            card.TooltipText = (known ? SpeciesDisplay.Id(code) + "\n" : "") + pattern.Description + "\nOne species: the same eight action types in the same order. Directions and learned preferences may differ. This is not a fitness ranking.";
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; Pad(margin, 9); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); card.AddChild(margin);
             var body = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; margin.AddChild(body);
-            var count = MakeLabel($"{pattern.Count:N0} organisms   ·   {(frame.Population == 0 ? 0 : pattern.Count * 100.0 / frame.Population):0.0}%", 14, patternKey == key ? Accent : Ink);
-            count.MouseFilter = MouseFilterEnum.Ignore; body.AddChild(count);
-            var description = MakeLabel(pattern.Description, 12, Muted); description.AutowrapMode = TextServer.AutowrapMode.WordSmart; description.MouseFilter = MouseFilterEnum.Ignore; body.AddChild(description);
+            var heading = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore }; heading.AddThemeConstantOverride("separation", 7); body.AddChild(heading);
+            if (known) heading.AddChild(Swatch(code, on));
+            var name = MakeLabel(known ? SpeciesDisplay.Id(code) : "No species ID", 14, known || on ? Ink : Muted); name.Name = "SpeciesId"; name.SizeFlagsHorizontal = SizeFlags.ExpandFill; heading.AddChild(name);
+            if (on) heading.AddChild(MakeLabel("highlighted", 12, Warm));
+            var count = MakeLabel($"{pattern.Count:N0} organisms   ·   {(frame.Population == 0 ? 0 : pattern.Count * 100.0 / frame.Population):0.0}%", 13);
+            count.Name = "SpeciesCount"; count.MouseFilter = MouseFilterEnum.Ignore; body.AddChild(count);
+            var description = MakeLabel(pattern.Description, 12, on ? Ink : Muted); description.Name = "SpeciesActions"; description.AutowrapMode = TextServer.AutowrapMode.WordSmart; description.MouseFilter = MouseFilterEnum.Ignore; body.AddChild(description);
             patternList.AddChild(card);
         }
         if (frame.Patterns.Count == 0) patternList.AddChild(MakeLabel("No living patterns in this world.", 13, Muted));

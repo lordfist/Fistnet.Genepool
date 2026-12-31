@@ -11,7 +11,8 @@ public static class BoardPresentation
 {
     public const int InstanceStride = 12;
     public const int OrganismsBackgroundArgb = unchecked((int)0xff0e151f);
-    public const int BlackOrganismFallbackArgb = unchecked((int)0xff5f7085);
+    /// <summary>What surrounds an organism of the highlighted species, in every view.</summary>
+    public const int HighlightArgb = unchecked((int)0xffffffff);
 
     public static int FoodArgb(int food)
     {
@@ -20,16 +21,33 @@ public static class BoardPresentation
             (int)(28 + 160 * t) << 8 | (int)(37 + 99 * t);
     }
 
+    /// <summary>True for an organism of the highlighted species. Without a highlight there is none.</summary>
+    public static bool IsHighlighted(string? pattern, string? highlightedPattern) =>
+        highlightedPattern != null && pattern == highlightedPattern;
+
+    /// <summary>
+    /// The colour of an organism where species are shown. A highlighted species keeps exactly its own colour, which the views surround
+    /// with <see cref="HighlightArgb"/>; all others are darkened so far that even a dark blue match stands out.
+    /// </summary>
+    /// <param name="colorArgb">The species as packed in <see cref="ViewCell.ColorArgb"/>, not a colour to show.</param>
     public static int OrganismArgb(int colorArgb, string? pattern, string? highlightedPattern)
     {
-        int color = colorArgb | unchecked((int)0xff000000);
-        if ((color & 0xffffff) == 0) color = BlackOrganismFallbackArgb;
-        if (highlightedPattern == null || pattern == highlightedPattern) return color;
-        int red = ((color >> 16) & 255) / 4 + 16;
-        int green = ((color >> 8) & 255) / 4 + 16;
-        int blue = (color & 255) / 4 + 20;
-        return unchecked((int)0xff000000) | red << 16 | green << 8 | blue;
+        int color = SpeciesDisplay.Argb(colorArgb);
+        return highlightedPattern == null || pattern == highlightedPattern ? color : Darken(color, 5, 12, 16);
     }
+
+    /// <summary>The same for a colour that is already meant for display, such as a signal: only darkened beside a highlighted species.</summary>
+    public static int TintArgb(int displayArgb, string? pattern, string? highlightedPattern)
+    {
+        int color = displayArgb | unchecked((int)0xff000000);
+        return highlightedPattern == null || pattern == highlightedPattern ? color : Darken(color, 4, 16, 20);
+    }
+
+    private static int Darken(int color, int divisor, int lift, int blueLift) => unchecked((int)0xff000000) |
+        ((color >> 16 & 255) / divisor + lift) << 16 | ((color >> 8 & 255) / divisor + lift) << 8 | (color & 255) / divisor + blueLift;
+
+    /// <summary>The sides of a highlighted organism on the flat board and of the light square behind it, for its usual side.</summary>
+    public static (float Organism, float Surround) HighlightSides(float side) => side < 1 ? (.5f, .86f) : (.62f, 1);
 
     /// <summary>Godot 2D MultiMesh layout: two four-float transform rows, then RGBA.</summary>
     public static void WriteInstance(Span<float> buffer, int instance, float centerX, float centerY,

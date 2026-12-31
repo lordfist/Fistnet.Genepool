@@ -12,10 +12,10 @@ public partial class BoardView2D : global::Godot.Control
     private ViewFrame? frame;
     private SubViewport? viewport;
     private Camera2D? camera;
-    private MultiMesh? foodMesh, organismMesh;
-    private MultiMeshInstance2D? foodInstances, organismInstances;
+    private MultiMesh? foodMesh, organismMesh, highlightMesh;
+    private MultiMeshInstance2D? foodInstances, organismInstances, highlightInstances;
     private Node2D? overlay;
-    private float[] foodBuffer = Array.Empty<float>(), organismBuffer = Array.Empty<float>();
+    private float[] foodBuffer = Array.Empty<float>(), organismBuffer = Array.Empty<float>(), highlightBuffer = Array.Empty<float>();
     private int capacity, allocatedWidth, allocatedHeight;
     private BoardLayer layer = BoardLayer.Combined;
     private string? highlightedPattern;
@@ -35,6 +35,8 @@ public partial class BoardView2D : global::Godot.Control
     public float Zoom => zoom;
     public int FoodInstanceCount { get; private set; }
     public int OrganismInstanceCount { get; private set; }
+    /// <summary>Organisms of the highlighted species, each with a light square behind it.</summary>
+    public int HighlightInstanceCount { get; private set; }
     public double LastUploadMilliseconds { get; private set; }
     public bool MarkersVisible => showMarkers && !markersExpired && frame != null;
 
@@ -102,10 +104,11 @@ public partial class BoardView2D : global::Godot.Control
         container.AddChild(viewport);
         var world = new Node2D { Name = "BoardWorld", TextureFilter = TextureFilterEnum.Nearest };
         viewport.AddChild(world);
-        foodMesh = CreateMesh(); organismMesh = CreateMesh();
+        foodMesh = CreateMesh(); organismMesh = CreateMesh(); highlightMesh = CreateMesh();
         foodInstances = new MultiMeshInstance2D { Name = "FoodBatch", Multimesh = foodMesh };
         organismInstances = new MultiMeshInstance2D { Name = "OrganismBatch", Multimesh = organismMesh };
-        world.AddChild(foodInstances); world.AddChild(organismInstances);
+        highlightInstances = new MultiMeshInstance2D { Name = "HighlightBatch", Multimesh = highlightMesh };
+        world.AddChild(foodInstances); world.AddChild(highlightInstances); world.AddChild(organismInstances);
         overlay = new Node2D { Name = "SelectionAndEvents" };
         world.AddChild(overlay);
         overlay.Draw += DrawOverlay;
@@ -147,12 +150,12 @@ public partial class BoardView2D : global::Godot.Control
 
     private void UploadFrame()
     {
-        if (foodMesh == null || organismMesh == null) return;
+        if (foodMesh == null || organismMesh == null || highlightMesh == null) return;
         long started = Stopwatch.GetTimestamp();
         if (frame == null)
         {
-            FoodInstanceCount = OrganismInstanceCount = SignalCellCount = 0; Links = Array.Empty<SignalLink>();
-            foodMesh.VisibleInstanceCount = organismMesh.VisibleInstanceCount = 0;
+            FoodInstanceCount = OrganismInstanceCount = HighlightInstanceCount = SignalCellCount = 0; Links = Array.Empty<SignalLink>();
+            foodMesh.VisibleInstanceCount = organismMesh.VisibleInstanceCount = highlightMesh.VisibleInstanceCount = 0;
             LastUploadMilliseconds = 0; overlay?.QueueRedraw(); return;
         }
         if (frame.Width <= 0 || frame.Height <= 0 || (long)frame.Width * frame.Height > 1_000_000)
@@ -165,11 +168,16 @@ public partial class BoardView2D : global::Godot.Control
             organismBuffer = new float[count * BoardPresentation.InstanceStride];
             foodMesh.InstanceCount = organismMesh.InstanceCount = count;
             var bounds = new Aabb(new Vector3(0, 0, -.5f), new Vector3(frame.Width, frame.Height, 1));
-            foodMesh.CustomAabb = organismMesh.CustomAabb = bounds;
+            foodMesh.CustomAabb = organismMesh.CustomAabb = highlightMesh.CustomAabb = bounds;
+        }
+        // Most of the time nothing is highlighted, so this batch gets its memory with the first highlight.
+        if (highlightedPattern != null && highlightBuffer.Length != organismBuffer.Length)
+        {
+            highlightBuffer = new float[organismBuffer.Length]; highlightMesh.InstanceCount = count;
         }
         int foodCount = 0, organismCount = 0;
         float organismSide = layer == BoardLayer.Combined ? 1f / 3 : 1;
-        SignalCellCount = 0;
+        SignalCellCount = HighlightInstanceCount = 0;
         if (signal != SignalMode.Off && frame.Gp16 is { } signals) WriteSignals(frame, signals, ref foodCount, ref organismCount);
         else foreach (ViewCell cell in frame.Cells)
         {
@@ -181,15 +189,26 @@ public partial class BoardView2D : global::Godot.Control
             if (!cell.OrganismId.HasValue || layer == BoardLayer.Food) continue;
             int color = BoardPresentation.OrganismArgb(cell.ColorArgb, cell.PatternKey, highlightedPattern);
             BoardPresentation.WriteInstance(organismBuffer, organismCount++, cell.X + .5f, cell.Y + .5f,
-                organismSide, color);
+                Highlight(cell, organismSide), color);
         }
         // Native calls upload complete reused buffers. Only the packed active prefix is drawn.
         RenderingServer.MultimeshSetBuffer(foodMesh.GetRid(), foodBuffer);
         if (organismCount > 0) RenderingServer.MultimeshSetBuffer(organismMesh.GetRid(), organismBuffer);
+        if (HighlightInstanceCount > 0) RenderingServer.MultimeshSetBuffer(highlightMesh.GetRid(), highlightBuffer);
+        highlightMesh.VisibleInstanceCount = HighlightInstanceCount;
         foodMesh.VisibleInstanceCount = FoodInstanceCount = foodCount;
         organismMesh.VisibleInstanceCount = OrganismInstanceCount = organismCount;
         LastUploadMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         overlay?.QueueRedraw();
+    }
+
+    /// <summary>Puts a light square behind an organism of the highlighted species. Returns the side of the organism itself.</summary>
+    private float Highlight(ViewCell cell, float side)
+    {
+        if (!BoardPresentation.IsHighlighted(cell.PatternKey, highlightedPattern)) return side;
+        var (organism, surround) = BoardPresentation.HighlightSides(side);
+        BoardPresentation.WriteInstance(highlightBuffer, HighlightInstanceCount++, cell.X + .5f, cell.Y + .5f, surround, BoardPresentation.HighlightArgb);
+        return organism;
     }
 
     private BoardProjection Projection => new(
@@ -366,7 +385,8 @@ public partial class BoardView2D : global::Godot.Control
         // Node-owned instances release their references with the scene; wrappers release ours here.
         if (foodInstances != null) foodInstances.Multimesh = null;
         if (organismInstances != null) organismInstances.Multimesh = null;
-        foodMesh?.Mesh?.Dispose(); organismMesh?.Mesh?.Dispose();
-        foodMesh?.Dispose(); organismMesh?.Dispose();
+        if (highlightInstances != null) highlightInstances.Multimesh = null;
+        foodMesh?.Mesh?.Dispose(); organismMesh?.Mesh?.Dispose(); highlightMesh?.Mesh?.Dispose();
+        foodMesh?.Dispose(); organismMesh?.Dispose(); highlightMesh?.Dispose();
     }
 }

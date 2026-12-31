@@ -192,9 +192,10 @@ public partial class Full3DView
 
         """ + SurfaceCode;
 
+    /// <summary>INSTANCE_CUSTOM.z is 1 for a body of the highlighted species, otherwise 0. Bodies have no action, so w stays 0.</summary>
     private const string BodyShader = TravelCode + """
         void vertex() {
-            seed = COLOR.a; excited = 0.0;
+            seed = COLOR.a; excited = 0.0; marked = INSTANCE_CUSTOM.z; in_cell = VERTEX.xz;
             spread = (MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 0.0)).xz;
             VERTEX = travel(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM.xy);
         }
@@ -207,7 +208,8 @@ public partial class Full3DView
     private const string OrganShader = TravelCode + """
         uniform float elapsed = 1000.0;
         void vertex() {
-            seed = COLOR.a; excited = 0.0; spread = vec2(0.0);
+            // Organs stand inside the ring of a highlighted organism, so they never show it.
+            seed = COLOR.a; excited = 0.0; spread = vec2(0.0); marked = 0.0; in_cell = vec2(0.0);
             float progress = (elapsed - INSTANCE_CUSTOM.z) / 0.4;
             if (INSTANCE_CUSTOM.w > 4.0 && progress > 0.0 && progress < 1.0) {
                 float kind = floor(INSTANCE_CUSTOM.w / 8.0), angle = INSTANCE_CUSTOM.w - kind * 8.0;

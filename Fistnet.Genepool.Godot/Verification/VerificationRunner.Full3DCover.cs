@@ -33,7 +33,7 @@ public partial class VerificationRunner
         await GrassColorCheck();
         await GrassTravelCheck();
         await ClosedBoardCheck();
-        await LowDetailImageChecks();
+        await WithFull3DTestColors(LowDetailImageChecks);
     }
 
     /// <summary>Every baked tuft: more with more food, low, inside its own cell, few and short beside a mat.</summary>

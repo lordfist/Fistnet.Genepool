@@ -463,6 +463,10 @@ learned biases `p` before the decision, row by row, then slot, lights and the st
 These checks show that the rule is carried out as described. They do not show that brains help a population or that
 organisms use the lights.
 
+## Species IDs, colour and highlighting
+
+Run `--group palette` for the [display rules](../docs/index.html#viewer-dna), including three patterns whose former colours looked almost identical, changes in each slot, exact IDs, leading zeros and a live snapshot check. `--group godot-board` covers the board helpers. These tests compare data, not rendered pixels. For the actual controls, use the Godot verification scene’s `--mode=palette`; see the [mode and report table](../docs/index.html#tests-viewer). The independent `species` group checks simulation behaviour, not the palette.
+
 ## Species recognition and communication
 
 Run `--group species` for the GP8 and GP16 species options. Use `--all` for the full regression check, including the original rules and reference results. A match means the eight ordered actions are the same, even when individual codes, directions and weights differ. `SimulationPolicy.SameSpeciesOnly` filters the target lights, nearby light counts and GP16 local and distant channels before a decision. `SimulationPolicy.CheckSpecies` selects a pattern check instead of the gene-sum test at sensor index 8. Test the switches independently, including a different-pattern sender that is present but contributes zero. Both switches default to `false`; they should not silently change old reference worlds. See the [worked example](../docs/index.html#signals-species).

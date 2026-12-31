@@ -64,12 +64,7 @@ public partial class VerificationRunner
             await Full3DGrownEdgeCheck();
             await Full3DMovingClickCheck();
             await Full3DMarkChecks();
-            if (gpu)
-            {
-                await Full3DOrganImageChecks();
-                await Full3DTravelImageChecks();
-                await Full3DRestImageChecks();
-            }
+            if (gpu) await WithFull3DTestColors(Full3DOrganImageChecks, Full3DTravelImageChecks, Full3DRestImageChecks);
         }
         finally { view.MotionClock = real; SelectLayerThroughUi(main, 0); }
     }

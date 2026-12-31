@@ -1,21 +1,23 @@
 using Fistnet.Genepool.Control;
+using Fistnet.Genepool.Control.Presentation;
 using Godot;
 using BoardLayer = Fistnet.Genepool.Control.Presentation.BoardLayer;
 
 namespace Fistnet.Genepool.GodotViewer;
 
 /// <summary>
-/// Soil, contact shade and tissue surface. All of it only multiplies the food and DNA colours, so no hue ever shifts;
-/// the two neutral exceptions are the acting organ and a faint sheen on raised strands. Everything fades out towards
+/// Soil, contact shade and tissue surface. All of it only multiplies the food and species colours, so no hue ever shifts;
+/// the neutral exceptions are the acting organ, a faint sheen on raised strands and the white ring of a highlighted species. Everything fades out towards
 /// 12 pixels per cell, where the board shows plain colours.
 /// </summary>
 public partial class Full3DView
 {
     /// <summary>
     /// What the ground shader reads from the alpha channel of a cell: one of these, plus four times the variant, plus the turn
-    /// of the body, which tell the outline of its mat. A travelling body takes its shade along.
+    /// of the body, which tell the outline of its mat. A travelling body takes its shade along. An organism of the highlighted
+    /// species adds the one value between them that is still free.
     /// </summary>
-    private const byte FreeCell = 0, LeavingCell = 64, ArrivingCell = 128, OccupiedCell = 192;
+    private const byte FreeCell = 0, LeavingCell = 64, ArrivingCell = 128, OccupiedCell = 192, HighlightedCell = 32;
     private ImageTexture? grainTexture, matShadeTexture;
 
     /// <summary>Marks where organisms touch the ground. The Food layer draws none, so nothing shades it.</summary>
@@ -23,7 +25,8 @@ public partial class Full3DView
     {
         if (layer == BoardLayer.Food) return;
         for (int i = 0; i < occupied.Length; i++)
-            if (occupied[i]) pixels[i * 4 + 3] = (byte)((travelling && (motions[i].Grows || motions[i].Glide != default) ? ArrivingCell : OccupiedCell) + ShapeOf(i));
+            if (occupied[i]) pixels[i * 4 + 3] = (byte)((travelling && (motions[i].Grows || motions[i].Glide != default) ? ArrivingCell : OccupiedCell) + ShapeOf(i) +
+                (BoardPresentation.IsHighlighted(frame!.Cells[i].PatternKey, highlightedPattern) ? HighlightedCell : 0));
         for (int i = 0; travelling && i < occupied.Length; i++)
         {
             if (!occupied[i] || motions[i].Glide == default) continue;
@@ -102,6 +105,24 @@ public partial class Full3DView
         """;
 
     /// <summary>
+    /// The white ring with dark edges in the cell of a highlighted organism. Its body and the ground both draw it at the same distance
+    /// from the middle of the cell, so it is closed whether the mat stands alone or is joined to neighbours. From far away the white
+    /// fills the cell around the body, and the edges are left out.
+    /// </summary>
+    private const string HighlightCode = """
+        // Returns how much of the ring lies here: x white, y white and dark edges together.
+        vec2 highlight_ring(vec2 offset, float pixels, float detail) {
+            float around = length(offset), soft = max(0.012, 0.5 / pixels), edge = 0.035;
+            float inner = mix(0.30, 0.36, detail), outer = mix(0.80, 0.465, detail);
+            float white = smoothstep(inner - soft, inner + soft, around) * (1.0 - smoothstep(outer - soft, outer + soft, around));
+            float both = smoothstep(inner - edge - soft, inner - edge + soft, around) * (1.0 - smoothstep(outer + edge - soft, outer + edge + soft, around));
+            return vec2(white, both * detail);
+        }
+        vec3 with_ring(vec3 color, vec2 ring) { return mix(mix(color, vec3(0.04), ring.y), vec3(1.0), ring.x); }
+
+        """;
+
+    /// <summary>
     /// How much of the ground at a place lies in the shade of tissue. It follows the same rule as the film: the outline of
     /// its own mat when alone, joined between side neighbours, closed in a full block.
     /// </summary>
@@ -147,7 +168,7 @@ public partial class Full3DView
 
         """ + DetailCode + """
         vec4 cell_at(vec2 index) { return texelFetch(cells, ivec2(clamp(index, vec2(0.0), board - 1.0)), 0); }
-        """ + ContactCode + """
+        """ + ContactCode + HighlightCode + """
         void fragment() {
             vec2 place = UV * board;
             float pixels = cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z), detail = detail_at(pixels);
@@ -168,6 +189,11 @@ public partial class Full3DView
             if (detail > 0.0) {
                 float shade = contact(place, uneven.x * 0.10);
                 color *= 1.0 - 0.45 * shade * detail;
+            }
+            int here = int(cell_at(floor(place)).a * 255.0 + 0.5);
+            if ((here & 32) != 0) {
+                // The ring on the ground waits for a travelling body, which brings its own.
+                color = with_ring(color, highlight_ring(fract(place) - 0.5, pixels, detail) * ((here >> 6) == 3 ? 1.0 : 1.0 - travel_left));
             }
             ALBEDO = color;
         }
@@ -200,6 +226,7 @@ public partial class Full3DView
     /// <summary>
     /// The surface of bodies and organs. UV is the baked shade and how much of a strand this is; UV2 is the place on the film,
     /// counted from the crown. COLOR.a varies brightness between organisms and turns their fibres.
+    /// The ring of a highlighted species is drawn where marked is 1, by the place within the cell.
     /// </summary>
     private const string SurfaceCode = """
         uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
@@ -207,10 +234,12 @@ public partial class Full3DView
         varying vec2 spread;
         varying flat float seed;
         varying float excited;
+        varying flat float marked;
+        varying vec2 in_cell;
 
-        """ + DetailCode + """
+        """ + DetailCode + HighlightCode + """
         void fragment() {
-            float detail = detail_at(cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z));
+            float pixels = cell_pixels(PROJECTION_MATRIX, VIEWPORT_SIZE.y, -VERTEX.z), detail = detail_at(pixels);
             float shade = 1.0;
             if (detail > 0.0) {
                 float around = length(spread), relief = 0.0, fibre = 0.5;
@@ -242,6 +271,10 @@ public partial class Full3DView
             // Shading cannot show the form of a black body, so dark ones get a faint neutral sheen. Bright colours stay pure.
             float dark = 1.0 - smoothstep(0.12, 0.45, max(COLOR.r, max(COLOR.g, COLOR.b)));
             EMISSION = vec3(min(0.075, 0.16 * UV.y * smoothstep(0.35, 0.95, up)) * dark * detail);
+            if (marked > 0.5) {
+                vec2 ring = highlight_ring(in_cell, pixels, detail);
+                ALBEDO = with_ring(ALBEDO, ring); EMISSION += vec3(0.3 * ring.x);
+            }
             ROUGHNESS = 1.0;
         }
 

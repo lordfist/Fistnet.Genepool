@@ -29,12 +29,17 @@ internal static class GodotBoardTests
 
     private static void OrganismPalette()
     {
-        Check.Equal(unchecked((int)0xff5f7085), BoardPresentation.OrganismArgb(0, "A", null));
-        Check.Equal(unchecked((int)0xff5f7085), BoardPresentation.OrganismArgb(unchecked((int)0xff000000), "A", "A"));
-        Check.Equal(unchecked((int)0xff272c35), BoardPresentation.OrganismArgb(0, "B", "A"));
-        Check.Equal(unchecked((int)0xffc86420), BoardPresentation.OrganismArgb(0x22c86420, "A", "A"));
-        Check.Equal(unchecked((int)0xff42291c), BoardPresentation.OrganismArgb(0x22c86420, "B", "A"));
-        Check.Equal(unchecked((int)0xff42291c), BoardPresentation.OrganismArgb(0x22c86420, null, "A"));
+        // The packed species is not the colour on the board: the species of eight zeros is packed as black. PaletteTests holds the colours.
+        foreach (int species in new[] { 0, 0xc86420 })
+        {
+            int normal = BoardPresentation.OrganismArgb(species, "A", null);
+            int dimmed = BoardPresentation.OrganismArgb(species, "B", "A");
+            Check.True((normal & 0xffffff) != species && (normal >> 24 & 255) == 255, "The packed species is shown as its colour");
+            Check.Equal(normal, BoardPresentation.OrganismArgb(species | 0x22 << 24, "A", "A"), "Colour of the chosen pattern");
+            Check.Equal(dimmed, BoardPresentation.OrganismArgb(species | 0x22 << 24, null, "A"), "Colour of an organism without a pattern");
+            foreach (int shift in new[] { 0, 8, 16 })
+                Check.True((dimmed >> shift & 255) < Math.Max(64, normal >> shift & 255), "Another pattern is not dimmed");
+        }
     }
 
     private static void PickingBorders()

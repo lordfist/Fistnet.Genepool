@@ -244,12 +244,13 @@ public partial class VerificationRunner
         using (var image = board.BoardViewport.GetTexture().GetImage())
         {
             Color organism = AveragePatch(image, board.CellCenter(50, 50), 4);
-            Color darkDna = AveragePatch(image, board.CellCenter(52, 50), 4);
+            Color firstSpecies = AveragePatch(image, board.CellCenter(52, 50), 4);
             Check("mould body separates from its food background", ColorDistance(organism, plain) > .10f,
                 $"organism={organism}; food={plain}");
-            Check("black DNA retains a black body visible against its actual ground",
-                Math.Max(darkDna.R, Math.Max(darkDna.G, darkDna.B)) < .15f && ColorDistance(darkDna, blackGround) > .10f,
-                $"body={darkDna}; bare ground={blackGround}");
+            Color expected = Rgb(SpeciesDisplay.Argb(0));
+            Check("the all-zero species has its own swatch visible against its actual ground",
+                ChannelError(firstSpecies, expected) <= .15f && ColorDistance(firstSpecies, blackGround) > .10f,
+                $"body={firstSpecies}; palette={expected}; bare ground={blackGround}");
         }
         Vector2 click = board.GlobalPosition + board.CellCenter(48, 50);
         Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = click, GlobalPosition = click });

@@ -39,12 +39,12 @@ public partial class VerificationRunner : Node
                 "r04_step1_godot_step4_verification.json", "r04_step1_godot_step4_headless.json", "r04_step1_godot_step4_benchmark.json",
                 "r04_step3_full3d_verification.json", "r04_step3_full3d_headless.json", "r04_step3_full3d_benchmark.json",
                 "brain_verification.json", "brain_headless.json", "gp16_verification.json", "gp16_headless.json", "species_verification.json", "species_headless.json",
-                "realism_verification.json", "realism_headless.json" };
+                "realism_verification.json", "realism_headless.json", "palette_verification.json", "palette_headless.json" };
             if (!string.Equals(Path.GetDirectoryName(output), Path.Combine(root, "KnowledgeBase"), StringComparison.OrdinalIgnoreCase) ||
                 !allowedReports.Contains(Path.GetFileName(output), StringComparer.OrdinalIgnoreCase))
                 throw new ArgumentException("Verification output must use an approved report filename directly inside the project KnowledgeBase.");
             outputValidated = true;
-            if (mode is not ("smoke" or "benchmark" or "preview" or "step4" or "step4-benchmark" or "full3d" or "full3d-benchmark" or "brain" or "gp16" or "species" or "realism")) throw new ArgumentException("Unknown verification mode.");
+            if (mode is not ("smoke" or "benchmark" or "preview" or "step4" or "step4-benchmark" or "full3d" or "full3d-benchmark" or "brain" or "gp16" or "species" or "realism" or "palette")) throw new ArgumentException("Unknown verification mode.");
             Engine.MaxFps = 60;
             gpu = DisplayServer.GetName() != "headless";
             string adapter = RenderingServer.GetVideoAdapterName();
@@ -61,6 +61,7 @@ public partial class VerificationRunner : Node
             else if (mode == "gp16") await Gp16Checks();
             else if (mode == "species") await SpeciesChecks();
             else if (mode == "realism") await RealismChecks();
+            else if (mode == "palette") await PaletteChecks();
             else if (mode == "step4")
             {
                 await DepthPassiveChecks();
@@ -254,24 +255,34 @@ public partial class VerificationRunner : Node
             Pixel("GPU food under organism", image, board.CellCenter(3, 4), 46, 76, 66);
             Pixel("GPU food maximum and axes", image, board.CellCenter(4, 3), 116, 188, 136);
         }
+        // The display colours of the species 00000000 and 77660140, written out here so that a changed palette is noticed.
         board.Layer = BoardLayer.Organisms;
         await Frames(3);
         using (var image = board.BoardViewport.GetTexture().GetImage())
         {
-            Pixel("GPU black DNA stays visible", image, board.CellCenter(3, 4), 95, 112, 133);
-            Pixel("GPU organism color", image, board.CellCenter(5, 4), 255, 96, 96);
+            Pixel("GPU black DNA shows the bright color of its species", image, board.CellCenter(3, 4), 191, 82, 250);
+            Pixel("GPU organism shows the color of its species", image, board.CellCenter(5, 4), 40, 213, 35);
         }
-        board.HighlightedPattern = "black";
-        await Frames(3);
-        using (var image = board.BoardViewport.GetTexture().GetImage())
-            Pixel("GPU other patterns dim rather than disappear", image, board.CellCenter(5, 4), 79, 40, 44);
-        board.HighlightedPattern = null; board.Layer = BoardLayer.Combined;
+        // Closer, so that the light surround is several pixels wide.
+        board.HighlightedPattern = "black"; board.ZoomAt(2, board.CellCenter(4, 4));
+        foreach (var (layer, surround) in new[] { (BoardLayer.Organisms, .4f), (BoardLayer.Combined, .34f) })
+        {
+            board.Layer = layer;
+            await Frames(3);
+            using var image = board.BoardViewport.GetTexture().GetImage();
+            Vector2 match = board.CellCenter(3, 4);
+            float side = board.CellCenter(4, 4).X - match.X;
+            Pixel($"GPU highlighted organism keeps its color: {layer}", image, match, 191, 82, 250);
+            Pixel($"GPU highlighted organism has a light surround: {layer}", image, match + new Vector2(surround * side, 0), 255, 255, 255);
+            Pixel($"GPU other species dim rather than disappear: {layer}", image, board.CellCenter(5, 4), 20, 54, 23);
+        }
+        board.HighlightedPattern = null; board.Fit();
         await Frames(3);
         using (var image = board.BoardViewport.GetTexture().GetImage())
         {
             Vector2 center = board.CellCenter(3, 4);
             float side = board.CellCenter(4, 4).X - center.X;
-            Pixel("GPU combined organism center", image, center, 95, 112, 133);
+            Pixel("GPU combined organism center", image, center, 191, 82, 250);
             Pixel("GPU combined food surround", image, center + new Vector2(-.38f * side, -.38f * side), 46, 76, 66);
         }
         // Exercise Godot's input route, including the viewport/container coordinate transforms.

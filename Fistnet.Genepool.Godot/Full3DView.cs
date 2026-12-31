@@ -76,7 +76,18 @@ public partial class Full3DView : global::Godot.Control
     public string? HighlightedPattern
     {
         get => highlightedPattern;
-        set { if (highlightedPattern == value) return; highlightedPattern = value; Invalidate(); }
+        // The ground shows the rings around highlighted organisms where no tissue covers it.
+        set { if (highlightedPattern == value) return; highlightedPattern = value; groundStale = true; Invalidate(); }
+    }
+    private Func<ViewCell, Color>? instanceColorOverride;
+    /// <summary>
+    /// For controlled rendering checks only: exact colours instead of species colours. It replaces the plain colour of an organism;
+    /// a highlight still darkens and surrounds as usual. Null, the default, is the only value outside those checks.
+    /// </summary>
+    internal Func<ViewCell, Color>? InstanceColorOverride
+    {
+        get => instanceColorOverride;
+        set { if (instanceColorOverride == value) return; instanceColorOverride = value; Invalidate(); }
     }
     public long? SelectedOrganismId
     {
@@ -280,13 +291,16 @@ public partial class Full3DView : global::Godot.Control
     private void AddOrganism(ViewCell cell, byte tier, Motion motion)
     {
         // The bodies are opaque, so the alpha channel is free to carry what differs between organisms of one colour.
-        Color color = BoardView3D.ColonyColor(cell, highlightedPattern) with { A = Vary(SeedOf(cell), 5) };
+        Color plain = instanceColorOverride is { } chosen ? BoardView3D.Darkened(chosen(cell), cell, highlightedPattern) : BoardView3D.ColonyColor(cell, highlightedPattern);
+        Color color = plain with { A = Vary(SeedOf(cell), 5) };
+        // A body never acts, so in its row the place of the start tells whether its species is highlighted.
+        float marked = BoardPresentation.IsHighlighted(cell.PatternKey, highlightedPattern) ? 1 : 0;
         PlaceOrganism(cell, tier);
         Vector2 way = motion.Grows ? new Vector2(9, 0) : motion.Glide;
         for (int i = 0; i < parts.Count; i++)
             // The shader keeps few digits, so the start is counted from this upload. Part 0 is the body, then come the slots.
             if (motion.Acts && i == motion.Slot + 1) AddInstance(parts[i], color, way, (float)(motion.Start - uploadedAt), PackAction(motion));
-            else AddInstance(parts[i], color, way, 0, 0);
+            else AddInstance(parts[i], color, way, i == 0 ? marked : 0, 0);
         OrganismInstanceCount++;
         if (tier == 1) LowBodyCount++; else if (tier == 2) MiddleBodyCount++; else NearBodyCount++;
         OrganInstanceCount += parts.Count - 1;

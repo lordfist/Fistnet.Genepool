@@ -37,9 +37,8 @@ public partial class VerificationRunner
         await Full3DCoverChecks();
         if (gpu)
         {
-            await Full3DImageChecks();
-            await Full3DLookChecks();
-            await Full3DLookSheets();
+            await WithFull3DTestColors(Full3DImageChecks, Full3DLookChecks, Full3DLookSheets);
+            await Full3DSpeciesPixelChecks();
             await Full3DClickCheck();
             await Full3DLateLayoutCheck();
         }
@@ -47,7 +46,16 @@ public partial class VerificationRunner
         await Full3DLiveChecks();
     }
 
-    /// <summary>A synthetic board whose colours are arbitrary DNA codes, so every organ type occurs in every slot.</summary>
+    /// <summary>Give the material known RGB inputs for picking by pixel ID, channel and light checks. Never used with live worlds.</summary>
+    private async Task WithFull3DTestColors(params Func<Task>[] checks)
+    {
+        var view = viewer!.FullView;
+        view.InstanceColorOverride = static cell => Rgb(cell.ColorArgb);
+        try { foreach (var check in checks) await check(); }
+        finally { view.InstanceColorOverride = null; }
+    }
+
+    /// <summary>A synthetic board with arbitrary DNA codes, so every organ type occurs in every slot.</summary>
     private static ViewFrame Full3DFixture(int population, long run)
     {
         ViewFrame bare = ViewerFixtures.Create(population, run: run);
@@ -299,8 +307,9 @@ public partial class VerificationRunner
         await Expect("nothing", 0, 0, () => { });
         await Expect("many camera changes in one frame", 1, 0, () => { MoveFull3DCamera(view, 0); view.CenterOn(30, 40); view.SetPreset(Full3DPreset.Side); view.ZoomBy(1.2f); });
         void PressPattern() => Control<VBoxContainer>("PatternList").FindChildren("*", nameof(Button), true, false).OfType<Button>().First().EmitSignal(Button.SignalName.Pressed);
-        await Expect("a highlighted pattern", 1, 0, PressPattern);
-        await Expect("a cleared highlight", 1, 0, PressPattern);
+        // The highlight ring crosses both the body and its ground.
+        await Expect("a highlighted pattern", 1, 1, PressPattern);
+        await Expect("a cleared highlight", 1, 1, PressPattern);
         await Expect("another layer", 1, 1, () => SelectLayerThroughUi(main, 1));
         await Expect("a new season during a camera move", 1, 1, () => { MoveFull3DCamera(view, 1); main.DisplayFrame(full with { Season = 66 }, true); view.ZoomBy(1.1f); });
         await Expect("a hidden view", 0, 0, () => { main.SetViewMode(ViewMode.HabitatAngled); main.DisplayFrame(full with { Season = 67 }, true); });
@@ -665,7 +674,7 @@ public partial class VerificationRunner
             using Image bareGround = await GroundImage(); Color soil = AveragePatch(bareGround, view.BoardCamera.UnprojectPosition(new Vector3(47.5f, 0, 49.5f)), 3);
             Color food = BoardView3D.FoodColor(main.DisplayedFrame!.Cells[4947].Food);
             measurements.Add(new { kind = "full3d_colour", lit = detail.Trim(), soilSeen = soil.ToHtml(false), soilSource = food.ToHtml(false) });
-            Check("lit bodies stay close to their DNA colour", worst <= .20, $"largest channel error={worst:0.000}; {detail}");
+            Check("lit bodies stay close to their supplied test colour", worst <= .20, $"largest channel error={worst:0.000}; {detail}");
             Check("the food ground keeps its exact colour", ColorDistance(soil, food) < .03f, $"seen={soil.ToHtml(false)}; source={food.ToHtml(false)}");
         }
     }
@@ -699,8 +708,41 @@ public partial class VerificationRunner
                 offenders++; if (first.Length == 0) first = $"; first {Step5RgbSamples[i].Name} at ({x},{y}): {now.ToHtml(false)}, ground {before.ToHtml(false)}";
             }
         }
-        Check("the far view shows plain DNA colour without dark or pale outlines", view.DetailLevel == 1 && changed > 160 && offenders == 0 && worst <= .04,
+        Check("the far view shows unhighlighted test colours without dark or pale outlines", view.DetailLevel == 1 && changed > 160 && offenders == 0 && worst <= .04,
             $"changed pixels={changed}; outline pixels={offenders}; largest centre channel error={worst:0.000}{first}", false);
+    }
+
+    /// <summary>Use the actual species palette. On joined mats the ring must light tissue, not just the bare ground.</summary>
+    private async Task Full3DSpeciesPixelChecks()
+    {
+        Main main = viewer!; Full3DView view = main.FullView;
+        const string key = "1,4,2,1,1,4,2,5";
+        var block = Enumerable.Range(0, 9).Select(i => (48 + i % 3, 49 + i / 3, 0x311315)).Append((52, 50, 0x311514));
+        ViewFrame world = WithOrganisms(Full3DFixture(0, motionRun++), block.ToArray());
+        var cells = world.Cells.Select(cell => cell.OrganismId.HasValue ? cell with
+            { PatternKey = cell.X == 52 ? "1,4,2,1,2,4,2,4" : key } : cell).ToArray();
+        main.DisplayFrame(world with { Cells = System.Array.AsReadOnly(cells) }, true);
+        SelectLayerThroughUi(main, 1); view.SetPreset(Full3DPreset.Fit); view.SetDetailLevel(3); view.CenterOn(50.5f, 50.5f); await Frames(4);
+        using Image plain = BoardImage(); bool[] tissue = await TissueMask();
+        try
+        {
+            view.HighlightedPattern = key; await Frames(4);
+            using Image lit = BoardImage(); int white = 0, dimmed = 0, pink = 0, width = lit.GetWidth();
+            for (int i = 0; i < tissue.Length; i++)
+            {
+                if (!Inside(tissue, i, width)) continue;
+                Color before = plain.GetPixel(i % width, i / width), after = lit.GetPixel(i % width, i / width);
+                if (before.R > before.G + .15f && before.R > before.B)
+                {
+                    if (Math.Min(after.R, Math.Min(after.G, after.B)) > .85f) white++;
+                    if (ChannelError(before, after) < .02f) pink++;
+                }
+                if (before.B > before.R + .2f && after.B < before.B * .6f) dimmed++;
+            }
+            Check("Full 3D lights the joined pink species, keeps its colour inside and dims the blue neighbour",
+                white > 20 && pink > 20 && dimmed > 20, $"white ring={white}, pink tissue={pink}, dimmed blue={dimmed}");
+        }
+        finally { view.HighlightedPattern = null; SelectLayerThroughUi(main, 0); }
     }
 
     private async Task Full3DClickCheck()

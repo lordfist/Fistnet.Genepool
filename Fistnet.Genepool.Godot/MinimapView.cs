@@ -13,6 +13,7 @@ public partial class MinimapView : Godot.Control
     private Vector2[] footprint = Array.Empty<Vector2>();
     private (int X, int Y)? selected;
     private BoardLayer layer;
+    private string? highlightedPattern;
     private readonly StyleBoxFlat panel = new() { BgColor = new Color("101923ed"), BorderColor = new Color("51616c"),
         BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
         CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4 };
@@ -25,6 +26,8 @@ public partial class MinimapView : Godot.Control
     }
     public (int X, int Y)? SelectedCell { get => selected; set { if (selected == value) return; selected = value; QueueRedraw(); } }
     public BoardLayer Layer { get => layer; set { if (layer == value) return; layer = value; Upload(); } }
+    /// <summary>The pattern key of the highlighted species, as in the boards. Its organisms keep their colour and get a light surround.</summary>
+    public string? HighlightedPattern { get => highlightedPattern; set { if (highlightedPattern == value) return; highlightedPattern = value; Upload(); } }
     private Rect2 Map => new(6, 6, Size.X - 12, Size.Y - 29);
 
     public override void _Ready()
@@ -47,17 +50,38 @@ public partial class MinimapView : Godot.Control
         foreach (ViewCell cell in frame.Cells)
         {
             if (!BoardPresentation.ContainsCell(cell.X, cell.Y, frame.Width, frame.Height)) continue;
-            Color color = cell.OrganismId.HasValue && layer != BoardLayer.Food ? BoardView3D.ColonyColor(cell) :
+            Color color = cell.OrganismId.HasValue && layer != BoardLayer.Food ? BoardView3D.ColonyColor(cell, highlightedPattern) :
                 layer == BoardLayer.Organisms ? BoardView3D.OrganismsGroundColor : BoardView3D.FoodColor(cell.Food);
             int offset = (cell.Y * frame.Width + cell.X) * 4;
             pixels[offset] = (byte)color.R8; pixels[offset + 1] = (byte)color.G8;
             pixels[offset + 2] = (byte)color.B8; pixels[offset + 3] = 255;
         }
+        if (highlightedPattern != null && layer != BoardLayer.Food) SurroundHighlighted(frame, pixels);
         using var image = Image.CreateFromData(frame.Width, frame.Height, false, Image.Format.Rgba8, pixels);
         if (texture == null || texture.GetWidth() != frame.Width || texture.GetHeight() != frame.Height)
         { texture?.Dispose(); texture = ImageTexture.CreateFromImage(image); }
         else texture.Update(image);
         QueueRedraw();
+    }
+
+    /// <summary>
+    /// A cell is about one pixel here, so even a single highlighted organism lights up the four cells beside it. Cells of the same
+    /// species keep their colour. This is a picture for finding them; what else is in the lighted cells shows on the board.
+    /// </summary>
+    private void SurroundHighlighted(ViewFrame shown, byte[] pixels)
+    {
+        var matches = new bool[shown.Width * shown.Height];
+        foreach (ViewCell cell in shown.Cells)
+            if (BoardPresentation.ContainsCell(cell.X, cell.Y, shown.Width, shown.Height))
+                matches[cell.Y * shown.Width + cell.X] = cell.OrganismId.HasValue && BoardPresentation.IsHighlighted(cell.PatternKey, highlightedPattern);
+        for (int y = 0; y < shown.Height; y++)
+        for (int x = 0; x < shown.Width; x++)
+        {
+            int index = y * shown.Width + x;
+            if (matches[index] || !(x > 0 && matches[index - 1] || x < shown.Width - 1 && matches[index + 1] ||
+                y > 0 && matches[index - shown.Width] || y < shown.Height - 1 && matches[index + shown.Width])) continue;
+            pixels[index * 4] = pixels[index * 4 + 1] = pixels[index * 4 + 2] = 255;
+        }
     }
 
     public override void _GuiInput(InputEvent input)

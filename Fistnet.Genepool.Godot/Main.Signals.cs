@@ -9,7 +9,7 @@ public partial class Main
 {
     private const string LinksTooltip = "Where the selected organism read signals for its last watched decision. The arrows end where it decided; a diamond marks that place when it has moved since.\n" +
         "Line width: four channels from a neighbour, two or one from the distant place (dashed). A ring or cross: nobody was there, or it lies outside the board.";
-    private const string LayersReplacedTooltip = "The board shows signals instead of food and DNA colours. Choose \"Signals: off\" to use these layers again.";
+    private const string LayersReplacedTooltip = "The board shows signals instead of food and species colors. Choose \"Signals: off\" to use these layers again.";
     /// <summary>In the order of <see cref="SignalMode"/>. Visible on the Original 2D board of a GP16 world.</summary>
     public OptionButton SignalBox { get; private set; } = null!;
     public CheckBox LinksToggle { get; private set; } = null!;
