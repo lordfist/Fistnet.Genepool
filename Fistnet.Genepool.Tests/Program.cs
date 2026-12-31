@@ -114,6 +114,7 @@ internal static class Program
         cases.AddRange(GodotBoardTests.Cases());
         cases.AddRange(GodotSettingsTests.Cases());
         cases.AddRange(SeasonObservationTests.Cases());
+        cases.AddRange(ObservatoryTests.Cases());
         cases.AddRange(SeasonObservationBenchmark.Cases());
         cases.AddRange(PerformanceBenchmarks.Cases());
         cases.AddRange(SeasonReuseTests.Cases());

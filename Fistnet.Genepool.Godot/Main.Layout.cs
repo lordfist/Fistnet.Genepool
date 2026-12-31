@@ -30,7 +30,7 @@ public partial class Main
     public SettingsDialog Settings { get; private set; } = null!;
     public HistoryView History { get; private set; } = null!;
     public Label PlaybackLabel { get; private set; } = null!;
-    private Label StatisticsLabel = null!, ConfigurationLabel = null!, ZoomLabel = null!;
+    private Label StatisticsLabel = null!, ConfigurationLabel = null!, ZoomLabel = null!, viewerTitle = null!;
     private VBoxContainer patternList = null!;
 
     private void BuildLayout()
@@ -44,7 +44,7 @@ public partial class Main
         margin.AddThemeConstantOverride("margin_top", 12); margin.AddThemeConstantOverride("margin_bottom", 10); AddChild(margin);
         var root = new VBoxContainer(); root.AddThemeConstantOverride("separation", 8); margin.AddChild(root);
         var heading = new HBoxContainer(); root.AddChild(heading);
-        var title = MakeLabel("GENEPOOL", 27, Accent); title.SizeFlagsHorizontal = SizeFlags.ExpandFill; heading.AddChild(title);
+        viewerTitle = MakeLabel("GENEPOOL", 27, Accent); viewerTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill; heading.AddChild(viewerTitle);
         PlaybackLabel = MakeLabel("PREPARING · a new random world", 15); PlaybackLabel.Name = "PlaybackLabel";
         PlaybackLabel.HorizontalAlignment = HorizontalAlignment.Right; heading.AddChild(PlaybackLabel);
         ConfigurationLabel = MakeLabel("Starting settings will appear here", 12, Muted); ConfigurationLabel.Name = "ConfigurationLabel";

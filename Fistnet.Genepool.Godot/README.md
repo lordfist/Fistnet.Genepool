@@ -14,7 +14,7 @@ dotnet build Fistnet.Genepool.slnx -c Debug
 .\Genepool.exe --editor   # edit scenes and UI in Godot
 ```
 
-- Other arguments go to Godot, unchanged and in the same order.
+- `--observatory` is a [launcher command](#optional-observatory) rather than a Godot argument. Put it first, or immediately after `--wait`. Other arguments on a normal launch go to Godot, unchanged and in the same order.
 - With `--wait` as the first argument, `Genepool.exe` stays until Godot ends and returns Godot's exit code. Its messages then go to the error output and not to a message box. Scripts and checks need this.
 - The launcher finds the repository relative to the loaded `Genepool.dll`, not the current folder or the location of `dotnet.exe`. Use a shortcut to start it from elsewhere; a copy of the EXE alone does not work.
 - If Godot or the built viewer is missing, it says what to do.
@@ -34,6 +34,22 @@ If the supervisor ends child processes when a command returns, use `--wait` firs
 Godot always loads the Debug build of the viewer; a Release build of the solution builds the Godot project as ExportRelease. If Release was built last, `Genepool.exe` does not start a viewer that may be older than the code, but asks for a Debug build. A standalone exported package and its export templates are deferred.
 
 `Genepool.exe` and the Visual Studio profile below select the Compatibility renderer. They keep the application data and temporary files of Godot in `.tools/godot-process`, use `.tools/nuget/packages`, and set no machine-wide environment variables or PATH entries. The empty file `._sc_` beside the Godot program keeps the editor settings in `.tools/godot/4.8/editor_data`; `Genepool.exe` creates it if it is missing.
+
+## Optional Observatory
+
+The [field guide](../docs/index.html#observatory) walks through a pin, an agent request and reading the files. **Off by default.** From the repository root after building Debug, choose a new folder dedicated to observations. For example:
+
+```powershell
+dotnet .\bin\Genepool.dll --observatory setup "..\My Genepool observations"
+dotnet .\bin\Genepool.dll --observatory status
+dotnet .\bin\Genepool.dll --wait
+```
+
+Setup associates this checkout with the folder for subsequent player launches. The launcher passes the validated path and store identity to the player process (`GENEPOOL_OBSERVATORY_ROOT`, `GENEPOOL_OBSERVATORY_ID`); the editor is not the recording path. The direct Godot debug profile bypasses launcher setup. Use `dotnet .\bin\Genepool.dll --observatory off` to detach future launches. It neither deletes the folder nor stops an open viewer.
+
+**F8 pins what you are looking at.** Pause, select an organism, step once and let the details catch up before pressing it. Check for **Pinned** beside the title before closing. Hover for the full status. Hiding Top hides the label but doesn’t stop recording. A pin goes to `pinned/` and can outlast the run. An [agent request](../docs/index.html#observatory-agents) asks the viewer for an ordinary capture, not a pin. Neither changes the selection or asks the worker to execute a turn. A restart gets a new run ID even with the same seed.
+
+The viewer offers detached frames to a background writer. The frame, inspector and displayed brain can refer to different seasons; read the manifest and `viewer.json` before interpreting a decision. A picture comes from the Godot viewport, not the desktop. A minimized or headless window, an oversized viewport or no draw within two seconds can give data without a picture. See `imageNote` for omissions and resizing. Reading pixels back can briefly slow drawing; writing history and encoding captures also cost CPU, memory and disk space. Leave automatic captures off for a light workload. When measuring speed, state whether recording was enabled and how often pictures were requested.
 
 ## Speed and memory
 
@@ -157,6 +173,17 @@ After building the root solution, run the existing console test suite in either 
 The opt-in `Scenes/Verification.tscn` exercises real Godot controls, transformed selection, pixels, settings, simulation passivity and shutdown. `KnowledgeBase/tools/run_godot_checks.py` runs it with an external deadline and current-result files. With an existing Python 3.11+ runtime, use `--mode headless` for logic, `--mode smoke` for the actual GPU window, or `--mode benchmark` for the 45-second renderer workload. Run graphics measurements while the desktop is otherwise idle. The runner deliberately replaces its current reports and previews; it does not create historical test archives. See the implementation review for the verified local Python path.
 
 For Habitat and its Step 5 polish, use `--mode step4-headless`, `--mode step4`, and `--mode step4-benchmark` respectively. The Habitat suite checks the palette mapping and, with a window, actual pixels. Synthetic material and picking checks in Habitat and Full 3D supply explicit test colours such as pure black and white; live worlds always use the palette. The benchmark includes 0/1,000/10,000-organism overview fixtures plus a dense close view with complete outcome batches. These opt-in scenes close their own window and simulation worker when finished. Historical results and screenshots are linked in `KnowledgeBase/R03_STEP5_GRAPHICS_RESULT.md`; Step 4 reports remain dated evidence of the accepted baseline.
+
+For the Observatory, run the verification scene **with a rendered window**, not `--headless`. From the repository root after a Debug build, save any previous report first:
+
+```powershell
+New-Item -ItemType Directory -Force KnowledgeBase | Out-Null
+$report = "$PWD\KnowledgeBase\observatory_verification.json"
+& .\Genepool.exe --wait res://Scenes/Verification.tscn -- --mode=observatory "--output=$report" | Out-Null
+$LASTEXITCODE
+```
+
+This mode uses its own scratch folder under `.tools`, not your launcher binding. It checks a paused GP16 selection, an F8 pin and a file request, sampled board pixels, state preservation, restart and close. The report names the scratch folder in `measurements` (`observatory_scratch`). The evidence stays there; it’s separate from your observations and their retention limits. The console [test group](../Fistnet.Genepool.Tests/README.md#observatory-files-and-viewer-handoff) checks data without a window.
 
 For species controls, use `--mode=palette` in the verification scene itself, not the older wrapper. The output is `palette_headless.json` without a window or `palette_verification.json` with one. See the [invocation and report paths](../docs/index.html#tests-viewer).
 

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / live status.json and run summary.json",
+  "description": "Not the summary inside a snapshot. Older than 30 seconds is stale even if status says running.",
+  "type": "object",
+  "required": ["schemaVersion", "viewerId", "runId", "engineRunId", "heartbeatUtc", "status", "season", "population", "latestCapture", "lastError", "usedBytes"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "viewerId": {"$ref": "#/$defs/id"},
+    "runId": {"$ref": "#/$defs/id"},
+    "engineRunId": {"type": "integer"},
+    "heartbeatUtc": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["starting", "running", "paused", "error", "closed"]},
+    "season": {"$ref": "#/$defs/count"},
+    "population": {"$ref": "#/$defs/count"},
+    "localFood": {"$ref": "#/$defs/count"},
+    "storedFood": {"$ref": "#/$defs/count"},
+    "births": {"$ref": "#/$defs/count"},
+    "deaths": {"$ref": "#/$defs/count"},
+    "actualSeasonsPerSecond": {"type": "number"},
+    "selectedId": {"type": ["integer", "null"], "minimum": 1},
+    "latestCapture": {"type": ["string", "null"], "pattern": "^(runs/[0-9a-f]{32}/snapshots|pinned)/[0-9a-f]{32}$", "description": "Store-relative directory. Check its manifest and retention."},
+    "lastReason": {"enum": [null, "pin", "request", "event", "interval"]},
+    "lastError": {"type": ["string", "null"]},
+    "usedBytes": {"$ref": "#/$defs/count"},
+    "budgetMiB": {"type": "integer", "minimum": 8, "maximum": 4096},
+    "captures": {"$ref": "#/$defs/count"},
+    "bytesPublished": {"$ref": "#/$defs/count"},
+    "failures": {"$ref": "#/$defs/count"},
+    "dropped": {"$ref": "#/$defs/count"},
+    "readbackMs": {"type": "number", "minimum": 0},
+    "serializeMs": {"type": "number", "minimum": 0},
+    "publishMs": {"type": "number", "minimum": 0},
+    "pending": {"type": "boolean"}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "count": {"type": "integer", "minimum": 0}
+  }
+}

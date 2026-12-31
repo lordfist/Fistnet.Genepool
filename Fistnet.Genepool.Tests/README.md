@@ -148,6 +148,19 @@ regression. The exporter deliberately omits the newly added settings only when
 they equal the prior defaults, and omits display-only choice text. Nondefault
 food/regrowth/reserve settings and nondefault cell scheduling are represented.
 
+## Observatory files and viewer handoff
+
+From the repository root, after a Debug build:
+
+```powershell
+& '.\Fistnet.Genepool.Tests\bin\Debug\net11.0-windows7.0\Fistnet.Genepool.Tests.exe' --group observatory
+$LASTEXITCODE
+```
+
+The `observatory` group is in the default suite and `--all`. It uses a disposable folder under the system’s temporary directory, not the Observatory configured for play. Cases cover writer exclusion and single-use requests, space and retention limits, distinct viewers and restarts, manifest and board data, rare species, neural decisions and gaps in sampled history. These are not reference-state exports: a capture describes a displayed frame, not everything required to replay the world.
+
+**Check the real handoff separately.** The Godot scene’s [windowed `--mode=observatory`](../Fistnet.Genepool.Godot/README.md#repeatable-verification) exercises F8, a file request, screenshot pixels and restart. To check the actual launcher and folder as a reader, follow the [first pin](../docs/index.html#observatory-pin) in a dedicated test folder. Compare the paused board and selected organism with the capture, including any differing inspector or brain season. Request a second capture through [the agent interface](../docs/index.html#observatory-agents); check that it is unpinned and the viewer did not advance. Restart with the same seed and check for a new run ID, then close and read the original pin again. A headless test cannot establish that the screenshot matches the visible controls. For timing comparisons, note capture frequency and separate the cost of the live viewer from that of the simulation worker.
+
 ## Live worker throughput
 
 The `viewer-season` group in `--all` compares the viewer’s scheduler with ordinary `Board.ExecuteSingleSeason(false)` on the same production worlds. It checks ordered actions, frames, watches, random streams, neural values, learned scores and dispatch. `viewer-backend` also checks species counts and ties across captures. These are correctness checks, not speed assertions.

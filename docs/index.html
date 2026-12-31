@@ -30,6 +30,7 @@
   <a href="#actions">Eight actions</a>
   <a href="#brain">Brains &amp; learning</a>
   <a href="#signals">Signals &amp; influence</a>
+  <a href="#observatory">Observatory</a>
   <a href="#engineering">Setup &amp; architecture</a>
   <a href="#tests">Tests &amp; experiments</a>
   <a href="#glossary">Glossary &amp; index</a>
@@ -54,6 +55,7 @@
 <li><strong>Step season.</strong> Watch the same #ID. Ask which slot acted and whether food, health, position or offspring changed. A new occupant of the old cell is a different life.</li>
 </ol>
 <p>A <strong>season</strong> is a simulation update, not a second or a rendered frame. <strong>Cycle · 8</strong> advances eight seasons. Use single steps for cause and effect: at speed the viewer can skip over the very event you wanted to see.</p>
+<p>Want to keep a decision or ask an agent to explain it? Set up the <a href="#observatory">Observatory</a> <strong>before</strong> starting the viewer. It’s optional. If it’s already on, use <kbd>F8</kbd> to pin the moment.</p>
 <h3 id="start-neural">I want the brain with messages</h3>
 <p class="warn"><strong>Already looking at A1–A8 and C1–C4?</strong> Keep your current world. Jump to <a href="#case">the panel walkthrough</a>. Creating a world or restarting replaces the current run; neither is a way to inspect its past.</p>
 <ol>
@@ -352,6 +354,7 @@
 <tr><td>Click in the minimap</td><td>Jump there (Habitat and Full 3D).</td></tr>
 <tr><td><kbd>H</kbd></td><td>Hide all panels, or bring them back. Not while you type, while the settings are open or while you drag.</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Close the Larger view of a brain.</td></tr>
+<tr><td><kbd>F8</kbd></td><td>With the <a href="#observatory-pin">Observatory</a> enabled, request a pinned capture. It doesn’t pause the world.</td></tr>
 <tr><td><strong>Fit</strong></td><td>Show the whole world.</td></tr>
 <tr><td><strong>−</strong> and <strong>+</strong></td><td>Zoom in steps. The number beside them is the zoom, where 100% is the whole world.</td></tr>
 <tr><td><strong>Zoom to selection</strong></td><td>Go to the followed organism.</td></tr>
@@ -975,6 +978,7 @@ Associated reward +0.10 · GP16</pre>
 <tr><td>whom it listens to</td><td>As above with <strong>Signal links</strong> ticked, then <strong>Zoom to selection</strong>.</td></tr>
 <tr><td>the same place in another view</td><td>Select an organism there, change the view, press <strong>Zoom to selection</strong>.</td></tr>
 <tr><td>only the board, for a picture</td><td>Press <kbd>H</kbd>. The four small buttons stay.</td></tr>
+<tr><td>the numbers behind a picture, later</td><td>Start with the <a href="#observatory">Observatory</a> enabled. Pause, wait for the inspector and press <kbd>F8</kbd>.</td></tr>
 </tbody>
 </table>
 </div>
@@ -1004,7 +1008,7 @@ Associated reward +0.10 · GP16</pre>
 <h3 id="viewer-limits">What the viewer can’t tell you</h3>
 <ul>
 <li><strong>The past before your click.</strong> The actions and decisions of an organism are recorded only while it is selected. Charts are kept for the whole world.</li>
-<li><strong>An earlier season.</strong> There is no rewind and no saved world. See <a href="#engineering-files">what is kept</a>.</li>
+<li><strong>An arbitrary earlier season.</strong> There is no rewind. You can read <a href="#observatory">observations you kept</a> but can’t load them as a world.</li>
 <li><strong>Ancestry from color, intentions or language.</strong> A species is a pattern, not a family tree. The meaning of a signal isn’t written anywhere.</li>
 <li><strong>Whether a choice was good.</strong> “Went through” means that it was carried out. Whether it helped shows only in what comes after.</li>
 </ul>
@@ -2267,6 +2271,63 @@ Associated reward +0.10 · GP16</pre>
 <p class="sources">Source trail: <a href="../Fistnet.Genepool.Control/Rules/SignalPlane.cs">read the board</a> · <a href="../Fistnet.Genepool.Dna/Elements/Brain/Gp16Kernel.cs">calculate</a> · <a href="../Fistnet.Genepool.Control/Presentation/Gp16Explanation.cs">explain</a> · <a href="../Fistnet.Genepool.Control/Presentation/SignalPresentation.cs">map the colors</a> · <a href="GP16.md">GP16 reference</a>.</p>
 </section>
 
+<section id="observatory">
+<h2>Observatory: keep a moment, share a run</h2>
+<p class="lead">Why did this organism choose Move? What changed just before the population fell? The Observatory puts a picture and the numbers behind it in a folder that you or an agent can read. No server, second viewer or connection to the simulation is needed.</p>
+<p><strong>Off by default.</strong> Once enabled, the viewer updates status and a rolling history while you play. Detailed captures come from your pins, requests from someone with write access or optional automatic triggers. This is a notebook, not a save game: it can’t rewind, resume or recover a world you’ve closed.</p>
+
+<h3 id="observatory-setup">Set up a portable folder</h3>
+<p>After the <a href="#engineering-install">Debug build</a>, open PowerShell in the repository folder. Pick a <strong>new</strong> folder on a local drive, writable by the viewer and readable by whoever will help you. Let setup create it; even an existing empty folder is refused. This example puts it next to the repository. Avoid links and junctions. Don’t use the repository’s own <code>Observatory</code> folder: it holds the templates.</p>
+<pre><code>dotnet .\bin\Genepool.dll --observatory setup "..\My Genepool observations"
+dotnet .\bin\Genepool.dll --observatory status</code></pre>
+<p>Check that the reported folder is the one you intended. A relative path starts at the terminal’s current folder; an absolute drive path also works. In a sandbox choose a location inside its writable area. Setup doesn’t grant anyone permissions.</p>
+<p>Now start <code>Genepool.exe</code> as usual. Look beside the title for <strong>OBSERVATORY · F8 pin</strong> and space used. Hover to read a clipped message. Hiding Top hides the label but doesn’t stop recording. Setup applies to <strong>new launches from this checkout</strong>, not a window already open. No agent needs to be present.</p>
+<p><strong>No label?</strong> Show Top, check <code>--observatory status</code> again and make sure you used the launcher, not the editor. If the folder is missing or invalid, the game can still start without recording.</p>
+
+<h3 id="observatory-pin">Pin a decision with F8</h3>
+<ol class="flow">
+<li><strong>Choose.</strong> For a neural decision, start a <a href="#start-neural">GP16 world</a>. Pause. Click a living organism and open <strong>Organism Brain</strong>.</li>
+<li><strong>Watch.</strong> Press <strong>Step season</strong>. Wait for the details to update. Check the #ID and the season printed on the decision. Selection can’t recover an earlier turn.</li>
+<li><strong>Pin.</strong> Press <kbd>F8</kbd> once. Wait for <strong>Pinned</strong>, not just <strong>Pin requested</strong>, before moving on. If it says busy, let the current capture finish first.</li>
+<li><strong>Read.</strong> In the observations folder open <code>pinned/</code>, then the new folder’s <code>manifest.json</code>. Follow its file list to the viewer picture, board and selected life.</li>
+</ol>
+<p><code>screenshot.png</code> shows the Godot view when drawn, including visible panels, not the desktop. The image may be resized to fit 4,096 pixels per side and 3,750,000 bytes. A minimized or headless viewer can still supply data without a picture. See <code>imageNote</code> in the manifest.</p>
+<p class="note"><strong>Reading example.</strong> Suppose <code>viewer.json</code> says <code>season</code> 83 and <code>brainTurnSeason</code> 82. The visible decision explains 82, not 83. Check <code>brainOrganismId</code> against the manifest’s <code>selectedId</code>. If they match, look for season 82 in the <code>selected/decisions-…</code> files and compare it with the <a href="#case-result">actual result</a> in <code>selected/organism.json</code>. Don’t substitute the current weights in <code>brain.json</code> or another body’s turn. The inspector can lag, or a new selection can still be pending.</p>
+
+<figure><img src="images/observatory-pin.png" alt="Genepool paused in season 2 with the Observatory pin requested beside the title and organism 492 selected on the Brain tab" loading="lazy"><figcaption>F8 in a GP16 verification run. The screenshot records the moment of the request. The live badge changes to Pinned once the files are saved.</figcaption></figure>
+
+<h3 id="observatory-agents">Hand the folder to an agent</h3>
+<p>Give the reader the path to the <strong>observations folder</strong>, not the source tree. Its own <code>README.md</code>, <code>SCHEMA.md</code> and <code>GLOSSARY.md</code> travel with the data. For a single decision, share those guides and a read-only copy of the complete pin folder. For example:</p>
+<blockquote>Start with README.md. Read the pin I sent and quote its run ID, capture ID and seasons. Which slots were possible, which won, and did the action work? Point to the recorded evidence. If a number wasn’t observed, say so. Don’t request a new capture.</blockquote>
+<figure>
+<a href="images/observatory.svg"><img src="images/observatory.svg" width="720" height="268" alt="One window restarts from run A to run B. An F8 pin is kept separately; a requested capture belongs to B’s snapshots."></a>
+<figcaption><strong>Example: same window, different worlds.</strong> A and B stand for long run IDs. Restart changes the run ID even with the same seed. Don’t match two organisms across runs just because their #IDs agree.</figcaption>
+</figure>
+<h4 id="observatory-live">If the viewer is still open</h4>
+<ol>
+<li>Check <code>index.json</code> for format <code>genepool-observatory</code>, schema version 1. Under <code>live/</code>, read each viewer’s <code>status.json</code>. If there are several windows, match the season, population and selection with the owner before choosing a <code>viewerId</code>. Use a running or paused viewer with a fresh <code>heartbeatUtc</code> (within 30 seconds). Closed or stale entries are not live evidence. The launcher’s <code>--observatory status</code> lists viewer IDs first, before their run IDs.</li>
+<li>Follow <code>runId</code> to <code>runs/&lt;runId&gt;/</code>. Read <code>settings.json</code> for the starting conditions and <code>summary.json</code> for progress. If <code>latestCapture</code> is present, follow that path from the observations folder and check its manifest before asking for another.</li>
+<li>For a fresh, <strong>unpinned</strong> capture, with permission, create one empty file <code>live/&lt;viewerId&gt;/capture.request</code> in that viewer’s folder. No text, arguments or other edits. Alternatively use the launcher from a second terminal at the repository root, replacing the example ID with the actual one:</li>
+</ol>
+<pre><code>dotnet .\bin\Genepool.dll --observatory capture 0123456789abcdef0123456789abcdef</code></pre>
+<p>A request doesn’t pause, step, select or steer the viewer. Note the old capture first. Wait for a <em>new</em> manifest and check the reason, viewer and run again; the window may have restarted. Requests can overlap and a pin takes priority. If nothing arrives, check the heartbeat and <code>lastError</code> rather than sending repeated requests.</p>
+<p>For a past run, open <code>runs/&lt;runId&gt;/run.json</code> for the start time and build. Ordinary captures are in <code>snapshots/</code> under that run. Use <code>capturedUtc</code> in each manifest to order them. For the whole population read all the listed species pages, not just the twelve patterns shown on screen. For an individual cell, use the board pages even if the camera was zoomed in.</p>
+
+<h3 id="observatory-history">Read a trend without inventing seasons</h3>
+<p>Under a run’s <code>history/</code>, start with <code>recent.json</code> (up to 1,000 individual readings). Older readings are grouped in <code>tens.json</code> and <code>hundreds.json</code>, then dropped. The writer normally updates status about every two seconds and changed history about every five. These aren’t deadlines. Read each file’s column names and coverage. Ten readings needn’t mean ten consecutive seasons. Check <code>throughSeason</code> across files: a live viewer can refresh one before the next.</p>
+<p>For example, if ten population readings sum to 7,200, the mean is 720 <em>over those readings</em>. Don’t divide by the number of seasons spanned. Use <code>samples.json</code> for leading species and GP16 signal trends, and <code>events.json</code> for observed threshold crossings. A gap is unknown, not zero. An event can precede the picture it triggered.</p>
+
+<h3 id="observatory-limits">Space, speed and switching off</h3>
+<ul>
+<li><strong>Space.</strong> The default 256 MiB budget for managed files includes 64 MiB just for pins, shared across viewers. It measures file contents, not disk allocation. Pins aren’t automatically removed. When the allowance fills, new pins fail. Close all viewers before moving old pin folders to an archive elsewhere.</li>
+<li><strong>Retention.</strong> By default, cleanup keeps up to 32 ordinary snapshots per run and 10 completed runs, with a 7-day age limit. Old observations can go sooner under space pressure. Keep your own notes outside the managed folders.</li>
+<li><strong>Speed.</strong> History uses copies of completed frames. Sampling and writing still take resources; reading a picture back from the graphics card can briefly slow drawing. For light use, leave automatic captures off. For a speed comparison, keep the same settings and report whether recording was on. <code>status.json</code> reports the last capture’s pixel readback, serialization and publication times in milliseconds. These aren’t a measurement of total slowdown.</li>
+<li><strong>Automatic captures.</strong> With all viewers closed, edit the observations folder’s <code>policy.json</code>, not the template. For example, change <code>"intervalSeconds": 0</code> to <code>"intervalSeconds": 60</code> for periodic requests. <code>populationDropPercent</code> compares consecutive readings, not a fall from the peak. <code>dominancePercent</code> checks the leading species’ share of the living population in a sampled frame. Zero disables each trigger. See the folder’s <code>SCHEMA.md</code> for exact rules.</li>
+</ul>
+<pre><code>dotnet .\bin\Genepool.dll --observatory off</code></pre>
+<p><strong>Off</strong> detaches future launches without deleting data. Close recording viewers before moving the folder. Keep the whole folder together, including its index, empty subfolders and unchanged guides and schemas. After moving the data <em>or the checkout</em>, run <a href="#observatory-setup">setup and status</a> with the current path. If the folder isn’t recognized, leave it intact and choose a new one.</p>
+</section>
+
 <section id="engineering">
 <h2>Install it, start it, look inside</h2>
 <p class="lead">You build Genepool once from its source, then start it with a double click. This chapter gets you there, helps when something refuses to start, and then opens the lid: which part calculates the world, which part draws it, and why looking can never change what lives there.</p>
@@ -2314,6 +2375,7 @@ Associated reward +0.10 · GP16</pre>
 <tr><td><code>.\Genepool.exe</code></td><td>Opens the viewer. The same as a double click.</td></tr>
 <tr><td><code>.\Genepool.exe --editor</code></td><td>Opens the project in the Godot editor, for scenes and the user interface.</td></tr>
 <tr><td><code>.\Genepool.exe --wait …</code></td><td>Stays until Godot ends and returns Godot’s exit code. Its own messages go to the error output instead of a message box. Made for scripts. It must be the <strong>first</strong> argument.</td></tr>
+<tr><td><code>.\Genepool.exe --observatory …</code></td><td>Manages the <a href="#observatory">optional observation folder</a> without starting Godot. Use <code>setup</code>, <code>status</code>, <code>capture</code> or <code>off</code>. Put <code>--observatory</code> first or immediately after <code>--wait</code>.</td></tr>
 <tr><td><code>.\Genepool.exe</code> + anything else</td><td>Goes on to Godot, unchanged and in the same order. For example <code>--headless</code> (no window) or <code>--quit-after 120</code> (end after 120 turns of Godot’s main loop).</td></tr>
 </tbody>
 </table>
@@ -2369,9 +2431,11 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 <p>What you <em>can</em> keep is the recipe. The small line under the title names the start population, founder DNA, seed, food, regrowth, reserves and all three rules. Write it down, or take a screenshot. With the same version of Genepool you can enter it again and start the same way. How exact the repetition is, you’ll find under <a href="#tests-repeat">Can I get the same world again?</a></p>
 <div class="scroll">
 <table>
-<caption>Files that Genepool writes, all inside the repository folder</caption>
+<caption>Local files inside the repository folder</caption>
 <thead><tr><th scope="col">Place</th><th scope="col">Contents</th><th scope="col">Can I delete it?</th></tr></thead>
 <tbody>
+<tr><td><code>.tools\observatory.local</code></td><td>Optional link between this checkout and the observations folder</td><td>Use <code>--observatory off</code> to detach it</td></tr>
+<tr><td><code>.tools\obs-…</code></td><td>Scratch captures from the Observatory window check</td><td>After the check, if you no longer need its evidence</td></tr>
 <tr><td><code>.tools\godot-process</code></td><td>Godot’s logs, caches and temporary files</td><td>Yes, while nothing is running</td></tr>
 <tr><td><code>.tools\nuget</code></td><td>Downloaded packages for the build</td><td>Yes; the next build needs the internet again</td></tr>
 <tr><td><code>.tools\godot\4.8</code></td><td>Your copy of Godot and its editor settings</td><td>Only if you unpack it again</td></tr>
@@ -2380,7 +2444,8 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 </tbody>
 </table>
 </div>
-<p>Git ignores all of these. The start program redirects Godot’s usual folders just for the process it starts. It changes no setting of Windows and no PATH. The panels you hide and the view you choose are also forgotten when you close.</p>
+<p>Git ignores all of these. The start program redirects Godot’s usual folders just for the process it starts. It changes no setting of Windows and no PATH. The viewer doesn’t restore hidden panels or camera settings when you open it again.</p>
+<p><strong>Optional, separate data.</strong> The <a href="#observatory">Observatory</a> records the recipe, history and captures in the folder <em>you</em> choose. Keep it outside the repository to avoid committing your data. A capture describes the view but cannot restore it.</p>
 
 <h3 id="engineering-parts">Five projects, one direction</h3>
 <p>The source is split so that the world doesn’t know who’s watching. Each part only uses the ones below it.</p>
@@ -2468,6 +2533,8 @@ $LASTEXITCODE   # 0 = started and ended normally</code></pre>
 <li><strong>A selection starts empty.</strong> The collector records the turns of an organism from the moment you select it. It can’t reconstruct what it didn’t watch.</li>
 <li><strong>Watching is free of side effects.</strong> A frame is a copy, and observing draws no random numbers. Tests compare watched and unwatched worlds and expect the same result, down to the last number.</li>
 </ul>
+
+<p>With the <a href="#observatory">Observatory</a> enabled, a background writer samples the newest detached frame. Godot pairs a capture with the displayed board and records which details and decision were on screen. The writer has no playback controls or access to the live board.</p>
 
 <h3 id="engineering-season">One season in the engine</h3>
 <p>Every season has the same six phases. Everyone decides from the same picture, before anyone acts. After that, the order of the shuffle can still decide who succeeds.</p>
@@ -2568,6 +2635,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <tr><td>Where is a button or a panel?</td><td><a href="../Fistnet.Genepool.Godot/Main.Layout.cs">Godot/Main.Layout.cs</a>, its effect in <a href="../Fistnet.Genepool.Godot/Main.cs">Main.cs</a> and the other <code>Main.*.cs</code> files</td></tr>
 <tr><td>How is the board drawn?</td><td>Original 2D: <a href="../Fistnet.Genepool.Godot/BoardView2D.cs">BoardView2D.cs</a>; Habitat: <a href="../Fistnet.Genepool.Godot/BoardView3D.cs">BoardView3D.cs</a>; Full 3D: <a href="../Fistnet.Genepool.Godot/Full3DView.cs">Full3DView.cs</a></td></tr>
 <tr><td>How is the brain tab built?</td><td><a href="../Fistnet.Genepool.Godot/BrainPanel.cs">BrainPanel.cs</a> and the <code>BrainCanvas.*.cs</code> files</td></tr>
+<tr><td>How do observations get to disk?</td><td><a href="../Fistnet.Genepool.Launcher/Observatory.cs">Launcher setup</a>, <a href="../Fistnet.Genepool.Godot/Main.Observatory.cs">Godot capture</a>, <a href="../Fistnet.Genepool.Control/Observatory/">Control writer</a>, <a href="../Observatory/README.md">portable reader guide</a></td></tr>
 <tr><td>What does the start program check?</td><td><a href="../Fistnet.Genepool.Launcher/Program.cs">Launcher/Program.cs</a></td></tr>
 </tbody>
 </table>
@@ -2597,6 +2665,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <tr><td>Species ID, color or highlighting</td><td><code>--group palette</code>, <code>godot-board</code> and the viewer checks <code>palette</code>, <code>smoke</code>, <code>step4</code>, <code>full3d</code></td><td><a href="#viewer-dna">Species swatches</a> and <a href="#viewer-patterns">Patterns</a></td></tr>
 <tr><td>A view, a panel or a text on screen</td><td>the matching <a href="#tests-viewer">viewer check</a>, with a window</td><td><a href="#viewer">Viewer &amp; controls</a>, and any picture that shows it</td></tr>
 <tr><td>The start program, .NET or Godot</td><td>a fresh build, a start, and a start after a Release build, which must be refused</td><td>this chapter, both READMEs</td></tr>
+<tr><td>Observatory folder or captures</td><td><code>--group observatory</code>, <a href="#tests-viewer">windowed observatory</a> and <a href="../Fistnet.Genepool.Tests/README.md">a viewer handoff</a></td><td><a href="#observatory">Observatory</a>, reader guide and schemas</td></tr>
 <tr><td>A test command or a group</td><td><code>--group runner</code></td><td><a href="#tests-cli">All commands</a>, <a href="#tests-groups">groups</a></td></tr>
 </tbody>
 </table>
@@ -2607,7 +2676,7 @@ Console.WriteLine(SimulationSnapshot.Capture().Sha256);</code></pre>
 <section id="tests">
 <h2>Repeat it, check it, measure it</h2>
 <p class="lead">You saw something odd in a world. Was it the rules, or chance? The test program can answer that without a window. It replays worlds number by number, checks every rule, follows a population for 2,048 seasons and measures speed.</p>
-<p>It’s an ordinary console program, <a href="../Fistnet.Genepool.Tests/">Fistnet.Genepool.Tests</a>. It doesn’t touch a viewer that is running, and it writes no files. Everything appears in the terminal.</p>
+<p>It’s an ordinary console program, <a href="../Fistnet.Genepool.Tests/">Fistnet.Genepool.Tests</a>. It doesn’t touch a running viewer. Results appear in the terminal. The Observatory checks use temporary files, not your observations folder.</p>
 
 <h3 id="tests-first">Your first check</h3>
 <p>From the repository folder:</p>
@@ -2697,14 +2766,15 @@ $LASTEXITCODE   # 0 = everything passed</code></pre>
 <tr><td><code>founder-setup</code></td><td>Are the founders made as the settings say?</td></tr>
 <tr><td><code>ecology</code></td><td>Does the long-term observer count correctly?</td></tr>
 <tr><td><code>production</code></td><td>Do production worlds with the older rules still match their recorded results?</td></tr>
-<tr><th scope="rowgroup" rowspan="6">Learning and brains</th><td><code>learning</code></td><td>Do the two older rules learn and forget as described?</td></tr>
+<tr><th scope="rowgroup" rowspan="7">Learning and brains</th><td><code>learning</code></td><td>Do the two older rules learn and forget as described?</td></tr>
 <tr><td><code>gp8</code></td><td>Does every brain see, decide, learn and inherit as GP8.md says? Two worlds are calculated a second time.</td></tr>
 <tr><td><code>gp16</code></td><td>The same for inference, signals and distant places. In one case four organisms together work out “both A and B”, over two hops.</td></tr>
 <tr><td><code>species</code></td><td>Do directional recognition, filtered lights and GP16 channels agree with the recorded decision and settings?</td></tr>
 <tr><td><code>realism</code></td><td>Are survival settings validated, applied to eligibility and effects, carried through restarts and reflected in snapshots? Also run <code>godot-settings</code> for preset availability.</td></tr>
 <tr><td><code>gp16-legacy</code></td><td>Do the three older rules still give the worlds they gave before GP16?</td></tr>
 <tr><td><code>brain-view</code></td><td>Does the brain tab get exactly what the brain saw?</td></tr>
-<tr><th scope="rowgroup" rowspan="4">What the viewer shows</th><td><code>viewer-backend</code></td><td>Are frames true copies? Do pause, step and restart behave?</td></tr>
+<tr><th scope="rowgroup" rowspan="6">What the viewer shows</th><td><code>viewer-backend</code></td><td>Are frames true copies? Do pause, step and restart behave?</td></tr>
+<tr><td><code>observatory</code></td><td>Are captures complete, requests single-use, histories bounded, runs separate and pins protected? See the <a href="#observatory">folder guide</a>.</td></tr>
 <tr><td><code>season-observation</code></td><td>Is every action of a season reported, with its real result?</td></tr>
 <tr><td><code>palette</code></td><td>Do exact IDs, shared swatches, contrast and highlighting agree with the patterns in the world?</td></tr>
 <tr><td><code>godot-board</code></td><td>Does a click hit the right cell? Are colors and trails right?</td></tr>
@@ -2896,6 +2966,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <tr><td><code>species</code></td><td>Species options, blocked links and lights, sensor 9, live GP8 and GP16 turns</td><td><code>species_headless.json</code></td><td><code>species_verification.json</code></td></tr>
 <tr><td><code>palette</code></td><td>Organism and Patterns IDs, swatches, rare species, highlighting and reset</td><td><code>palette_headless.json</code></td><td><code>palette_verification.json</code></td></tr>
 <tr><td><code>realism</code></td><td>Startup, templates, editable and folded survival numbers, small-window layout and restart</td><td><code>realism_headless.json</code></td><td><code>realism_verification.json</code></td></tr>
+<tr><td><code>observatory</code></td><td>GP16 pin, agent request, PNG pixels, unchanged paused world, restart and close</td><td>needs a window</td><td><code>observatory_verification.json</code></td></tr>
 <tr><td><code>benchmark</code></td><td>Drawing speed of Original 2D, 45 seconds</td><td>needs a window</td><td><code>r04_step1_godot_benchmark.json</code></td></tr>
 <tr><td><code>step4-benchmark</code></td><td>Drawing speed of Habitat, 40 seconds</td><td>needs a window</td><td><code>r04_step1_godot_step4_benchmark.json</code></td></tr>
 <tr><td><code>full3d-benchmark</code></td><td>Drawing speed of Full 3D, about 5 minutes</td><td>needs a window</td><td><code>r04_step3_full3d_benchmark.json</code></td></tr>
@@ -2904,7 +2975,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 </div>
 <ul>
 <li><strong>The scene is strict about the report.</strong> The folder must be <code>KnowledgeBase</code> in the repository, it must exist, and the file must have one of these names. Older names that begin with <code>r03_godot_</code> or <code>r03_step4_</code> are accepted too. Without <code>--output</code> it writes <code>r03_godot_verification.json</code>. Exit code 1 and no report usually means that this went wrong.</li>
-<li><strong>A new run replaces the old report</strong> and the old pictures. Copy what you want to keep.</li>
+<li><strong>A new run replaces the old report.</strong> Copy any report and preview pictures you want to keep first. The <a href="../Fistnet.Genepool.Godot/README.md">Observatory window check</a> leaves its captures in a new <code>.tools/obs-…</code> folder on each run, separate from your recording folder. See <code>observatory_scratch</code> in the report.</li>
 <li><strong>“Headless” is only half of it.</strong> Without a window you can test the color values and controls, but not the final pixels or the appearance of a highlight.</li>
 <li><strong>It has no time limit of its own.</strong> If it hangs, end the Godot process.</li>
 <li><strong>The benchmarks measure drawing only.</strong> They show prepared boards ten times a second, at 60 pictures per second at most. A run passes if 95% of the pictures come within 33.3 milliseconds. A software renderer is refused.</li>
@@ -2939,6 +3010,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <tr><th>“Why no children?”</th><td>Check ages, the acting parent’s stock and birth count, a matching DNA instruction and space beside the actor. <a href="#actions-reproduce">Birth checklist</a>.</td></tr>
 <tr><th>“Two bodies look identical but behave differently.”</th><td>Compare <a href="#world-colour">species IDs</a>. Even an exact match tells you nothing about directions, learning, health, age or ancestry.</td></tr>
 <tr><th>“I lost the panels or my selection.”</th><td>Press H outside dialogs or text fields, restore Right, and try Fit. Check if the followed life died before clicking a new one. <a href="#viewer">Viewer guide</a>.</td></tr>
+<tr><th>“How do I share a decision?”</th><td>With the <a href="#observatory-pin">Observatory</a> on, press F8. Give the reader the observations folder, not the code.</td></tr>
 <tr><th>“I can’t start the viewer.”</th><td>Use the repository-root launcher, a current Debug build and the .NET edition of Godot. <a href="#engineering">Setup and failure checks</a>.</td></tr>
 </tbody></table>
 </div>
@@ -2956,6 +3028,7 @@ $r.checks | Where-Object { -not $_.passed } | Format-List name, detail, error</c
 <dt>A1–A8 · lights A and B</dt><dd>Eight action neurons, one per slot. The two lights are separate yes/no outputs from all the action neurons, not abbreviations for A1 and A2. <a href="#brain-memory">Memory and lights</a>.</dd>
 <dt>N1–N8 · C1–C4</dt><dd>Eight GP16 inference neurons and four signed message channels. A receiver gets four nearby and four distant input positions. <a href="#brain-gp16">Inference math</a> · <a href="#signals-distance">Distance rules</a>.</dd>
 <dt>Counterfactual · influence</dt><dd>A second calculation asking “what if the inputs had been different?” A different winning slot is the viewer’s measure of influence. <a href="#case">Real example</a>.</dd>
+<dt>Observatory · capture · pin</dt><dd>A <a href="#observatory">portable observations folder</a>; one viewer frame with data and, when available, a picture; a capture protected from automatic cleanup. <a href="#observatory-agents">Agent handoff</a>.</dd>
 <dt>Seed · snapshot · replay</dt><dd>A starting number for randomness; state at a point in time; running again to compare behavior. A displayed frame isn’t a save file. <a href="#tests">Reproducibility</a>.</dd>
 </dl>
 <h3 id="glossary-map">Where to go deeper</h3>

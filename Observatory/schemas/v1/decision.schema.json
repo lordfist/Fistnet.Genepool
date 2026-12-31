@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / selected/decisions-NN.json",
+  "description": "One watched neural turn. Pair with the selected organism and run in the same manifest. Arrays without a look are empty, not zero-padded.",
+  "type": "object",
+  "required": ["season", "kind", "x", "y", "survived", "genes", "weights", "sensors", "before", "learned", "after", "slot", "lights", "around", "outcome", "looked", "gp16"],
+  "properties": {
+    "season": {"type": "integer", "minimum": 0},
+    "kind": {"enum": ["Decision", "NoEligibleGene", "Aging", "AgeLimit", "Unknown"]},
+    "x": {"type": "integer"}, "y": {"type": "integer"},
+    "survived": {"type": "boolean"}, "looked": {"type": "boolean"},
+    "sameSpeciesOnly": {"type": "boolean"}, "checkSpecies": {"type": "boolean"},
+    "slot": {"$ref": "#/$defs/slot"}, "lights": {"type": "integer", "minimum": 0, "maximum": 3},
+    "genes": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["slot", "name", "target", "code", "eligible", "inBounds", "targetId"]}},
+    "around": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["x", "y", "place", "organismId", "lights", "speciesBlocked"]}},
+    "weights": {"$ref": "#/$defs/numbers", "maxItems": 224},
+    "sensors": {"type": "array", "maxItems": 128, "items": {"type": "number", "minimum": 0, "maximum": 1}},
+    "before": {"$ref": "#/$defs/numbers", "maxItems": 8},
+    "learned": {"$ref": "#/$defs/numbers", "maxItems": 8},
+    "after": {"$ref": "#/$defs/numbers", "maxItems": 8},
+    "outcome": {
+      "type": ["object", "null"], "required": ["status", "wentThrough", "staleCredit", "learned", "learnedBefore", "learnedAfter"],
+      "properties": {
+        "status": {"type": "string"}, "wentThrough": {"type": "boolean"}, "staleCredit": {"type": "boolean"},
+        "learned": {"type": "boolean"}, "learnedBefore": {"type": "number"}, "learnedAfter": {"type": "number"}
+      }
+    },
+    "gp16": {
+      "type": ["object", "null"], "required": ["mayAct", "weights", "before", "received", "after", "sent", "mutedSlot", "sources", "published"],
+      "properties": {
+        "mayAct": {"type": "boolean"}, "mutedSlot": {"$ref": "#/$defs/slot"},
+        "weights": {"$ref": "#/$defs/numbers", "minItems": 264, "maxItems": 264},
+        "before": {"$ref": "#/$defs/eight"}, "received": {"$ref": "#/$defs/eight"}, "after": {"$ref": "#/$defs/eight"},
+        "sent": {"$ref": "#/$defs/four"}, "published": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/four"}]},
+        "sources": {
+          "type": "array", "minItems": 9, "maxItems": 9,
+          "items": {
+            "type": "object", "required": ["x", "y", "place", "organismId", "mask", "values", "speciesBlocked"],
+            "properties": {"mask": {"type": "integer", "minimum": 0, "maximum": 15}, "values": {"$ref": "#/$defs/four"}}
+          }
+        }
+      }
+    }
+  },
+  "if": {"properties": {"looked": {"const": true}}},
+  "then": {"properties": {
+    "genes": {"minItems": 8}, "around": {"minItems": 9}, "weights": {"minItems": 224}, "sensors": {"minItems": 128},
+    "before": {"minItems": 8}, "learned": {"minItems": 8}, "after": {"minItems": 8}
+  }},
+  "else": {"properties": {
+    "genes": {"maxItems": 0}, "around": {"maxItems": 0}, "weights": {"maxItems": 0}, "sensors": {"maxItems": 0},
+    "before": {"maxItems": 0}, "learned": {"maxItems": 0}, "after": {"maxItems": 0}, "slot": {"const": -1}
+  }},
+  "$defs": {
+    "slot": {"type": "integer", "minimum": -1, "maximum": 7},
+    "numbers": {"type": "array", "items": {"type": "number"}},
+    "four": {"$ref": "#/$defs/numbers", "minItems": 4, "maxItems": 4},
+    "eight": {"$ref": "#/$defs/numbers", "minItems": 8, "maxItems": 8}
+  }
+}

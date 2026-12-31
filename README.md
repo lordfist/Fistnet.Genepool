@@ -76,6 +76,24 @@ To start it from the desktop, make a shortcut to `Genepool.exe`. A copy in anoth
 
 You can also open `Fistnet.Genepool.slnx` in Visual Studio 2026. The [viewer guide](Fistnet.Genepool.Godot/README.md) explains that, all controls and the views in detail.
 
+## Optional: keep a moment or show it to an agent
+
+The **[Observatory](docs/index.html#observatory)** is off by default. It writes observations to a folder you choose, not a save game. You can read it with a text editor and image viewer, even after Genepool closes.
+
+After the Debug build, choose a **new, dedicated folder** where the viewer can write and your reader can look. Let setup create it. This example puts it next to the repository. Run from the repository folder:
+
+```powershell
+dotnet .\bin\Genepool.dll --observatory setup "..\My Genepool observations"
+dotnet .\bin\Genepool.dll --observatory status
+.\Genepool.exe
+```
+
+Look for **OBSERVATORY · F8 pin** beside the title. Pause, select an organism, **Step season**, wait for the inspector to update and press **F8**. When the label says **Pinned**, look in `pinned/` for the new folder. Start with `manifest.json`: it lists the data and the viewer picture, if available. For a brain decision, select **before** the turn in a GP8 or GP16 world.
+
+Give an agent the **observations folder** and ask it to start with the [reader guide](Observatory/README.md) copied there as `README.md`. It can follow a running viewer or read a pin without launching Genepool. History is sampled; ordinary captures can expire. [Request a capture, move the folder or change the limits](docs/index.html#observatory-agents).
+
+To stop recording on **future launches**, run `dotnet .\bin\Genepool.dll --observatory off`. Close any viewers still recording. This does not erase the observations.
+
 ## Projects
 
 | Project | Content |

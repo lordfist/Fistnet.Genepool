@@ -25,8 +25,18 @@ internal static class Program
     private static int Main(string[] args)
     {
         wait = args.Length > 0 && args[0] == "--wait";
-        try { return Launch(wait ? args[1..] : args); }
-        catch (Exception ex) { return Fail("Genepool could not be started.\n\n" + ex.Message); }
+        if (wait) args = args[1..];
+        // The file-management CLI never starts Godot or opens a desktop dialog.
+        bool observatory = args.Length > 0 && args[0] == "--observatory";
+        if (observatory) wait = true;
+        try
+        {
+            return observatory ? Observatory.Command(FindRepository(), args[1..]) : Launch(args);
+        }
+        catch (Exception ex)
+        {
+            return Fail((observatory ? "Observatory: " : "Genepool could not be started.\n\n") + ex.Message);
+        }
     }
 
     private static int Launch(string[] godotArguments)
@@ -62,8 +72,9 @@ internal static class Program
         SetEnvironment(start.Environment, root);
         // Dense seasons produce many short-lived candidates. Ask .NET to collect them in
         // parallel in the player only. Leave the editor and explicit runtime choices alone.
-        if (!godotArguments.Any(arg => arg is "--editor" or "-e" or "--project-manager" or "-p")
-            && !start.Environment.ContainsKey("DOTNET_gcServer") && !start.Environment.ContainsKey("COMPlus_gcServer"))
+        bool player = !godotArguments.Any(arg => arg is "--editor" or "-e" or "--project-manager" or "-p");
+        Observatory.ConfigureChild(start.Environment, root, player);
+        if (player && !start.Environment.ContainsKey("DOTNET_gcServer") && !start.Environment.ContainsKey("COMPlus_gcServer"))
             start.Environment["DOTNET_gcServer"] = "1";
 
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("Godot did not start.");

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / selected/organism.json",
+  "description": "One selected organism at its last observed position. An organism can remain selected after death.",
+  "type": "object",
+  "required": ["id", "parent1Id", "parent2Id", "generation", "x", "y", "isAlive", "health", "food", "localFood", "age", "sequenceAge", "lifetimeSeasons", "childrenObserved", "pattern", "trace"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1, "description": "Unique only within this run."},
+    "parent1Id": {"$ref": "#/$defs/count", "description": "Acting parent; zero for founders."},
+    "parent2Id": {"$ref": "#/$defs/count", "description": "Mate; may equal parent1Id. Zero for founders."},
+    "generation": {"$ref": "#/$defs/count"},
+    "x": {"$ref": "#/$defs/count"},
+    "y": {"$ref": "#/$defs/count"},
+    "isAlive": {"type": "boolean"},
+    "health": {"type": "integer", "description": "Health points."},
+    "food": {"$ref": "#/$defs/food", "description": "Carried reserves."},
+    "localFood": {"$ref": "#/$defs/food", "description": "Ground food at this position when observed."},
+    "age": {"$ref": "#/$defs/count", "description": "Biological age, not lifetime seasons."},
+    "sequenceAge": {"$ref": "#/$defs/count"},
+    "lifetimeSeasons": {"$ref": "#/$defs/count"},
+    "childrenObserved": {"$ref": "#/$defs/count", "description": "Since selection, not lifetime offspring."},
+    "pattern": {"type": "string", "pattern": "^[0-7](,[0-7]){7}$"},
+    "trace": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/turn"}, "description": "Oldest first; can be empty on selection."}
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "food": {"type": "integer", "minimum": 0, "maximum": 10},
+    "turn": {
+      "type": "object",
+      "required": ["season", "slot", "action", "target", "result", "resourceChangesObserved", "foodChange", "healthChange", "reward", "sourceX", "sourceY", "destinationX", "destinationY", "policy", "choiceLabel", "moved", "birthPlaced"],
+      "properties": {
+        "season": {"$ref": "#/$defs/count"},
+        "slot": {"type": "integer", "minimum": -1, "maximum": 7, "description": "-1 means no DNA choice."},
+        "action": {"type": "string"}, "target": {"type": "string"}, "result": {"type": "string"},
+        "resourceChangesObserved": {"type": "boolean"},
+        "foodChange": {"type": ["integer", "null"]}, "healthChange": {"type": ["integer", "null"]},
+        "reward": {"type": ["number", "null"]},
+        "sourceX": {"type": "integer"}, "sourceY": {"type": "integer"},
+        "destinationX": {"type": "integer"}, "destinationY": {"type": "integer"},
+        "targetX": {"type": "integer"}, "targetY": {"type": "integer"},
+        "birthX": {"type": "integer"}, "birthY": {"type": "integer"},
+        "birthOrganismId": {"type": ["integer", "null"], "minimum": 1},
+        "policy": {"type": "string"}, "choiceLabel": {"type": "string"},
+        "foodGathered": {"type": "integer"}, "foodSpent": {"type": "integer"}, "foodTransferred": {"type": "integer"},
+        "damage": {"type": "integer"}, "healing": {"type": "integer"}, "mutations": {"type": "integer"},
+        "birthPlaced": {"type": "boolean"}, "moved": {"type": "boolean"}
+      },
+      "allOf": [
+        {"if": {"properties": {"slot": {"const": -1}}}, "then": {"properties": {"reward": {"type": "null"}}}},
+        {"if": {"properties": {"resourceChangesObserved": {"const": false}}}, "then": {"properties": {"foodChange": {"type": "null"}, "healthChange": {"type": "null"}}}}
+      ]
+    }
+  }
+}

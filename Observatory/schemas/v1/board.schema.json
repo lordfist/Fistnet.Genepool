@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / board/cells-NNNN.json",
+  "description": "A row-major board page. Check offset + index = y × width + x. Published has four entries per cell if present; influence has one.",
+  "type": "object",
+  "required": ["season", "width", "height", "offset", "cells", "published", "influence"],
+  "properties": {
+    "season": {"type": "integer", "minimum": 0},
+    "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1},
+    "offset": {"type": "integer", "minimum": 0, "multipleOf": 200},
+    "cells": {
+      "type": "array", "minItems": 1, "maxItems": 200,
+      "items": {
+        "type": "object", "required": ["x", "y", "food", "organismId", "colorArgb", "patternKey"],
+        "properties": {
+          "x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0},
+          "food": {"type": "integer", "minimum": 0, "maximum": 10},
+          "organismId": {"type": ["integer", "null"], "minimum": 1},
+          "colorArgb": {"type": "integer"},
+          "patternKey": {"type": ["string", "null"], "pattern": "^[0-7](,[0-7]){7}$"}
+        }
+      }
+    },
+    "published": {
+      "type": ["array", "null"], "description": "After movement, C1 through C4 per cell.",
+      "minItems": 4, "maxItems": 800, "items": {"type": "number", "minimum": -1, "maximum": 1}
+    },
+    "influence": {
+      "type": ["array", "null"], "description": "Before movement; null when not compared.",
+      "minItems": 1, "maxItems": 200, "items": {"enum": ["None", "NoAction", "Same", "Changed"]}
+    }
+  }
+}

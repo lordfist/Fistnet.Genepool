@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / settings.json",
+  "description": "Run options in force, not the viewer's draft or a copy of the random generator state.",
+  "type": "object",
+  "required": ["seed", "mode", "initialPopulationPercent", "initialCellFood", "foodRegrowthPerAge", "initialOrganismFood", "founderRepertoire", "cellExecution", "policy"],
+  "properties": {
+    "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+    "mode": {"enum": ["Production", "DeterministicReference"]},
+    "initialPopulationPercent": {"type": "integer", "minimum": 0, "maximum": 100},
+    "initialCellFood": {"$ref": "#/$defs/food"},
+    "foodRegrowthPerAge": {"$ref": "#/$defs/food", "description": "Food added per cell every eight seasons before capping."},
+    "initialOrganismFood": {"$ref": "#/$defs/food"},
+    "founderRepertoire": {"enum": ["UnrestrictedRandom", "GatherAndReproduce"]},
+    "cellExecution": {"enum": ["Automatic", "Serial", "BoundedParallel"]},
+    "policy": {
+      "type": "object",
+      "required": ["learning", "health", "attack", "sameSpeciesOnly", "checkSpecies", "survival"],
+      "properties": {
+        "learning": {"enum": ["RepairedLegacy", "BoundedExploratory", "Gp8", "Gp16"]},
+        "health": {"enum": ["LegacyOverweight", "Capped"]},
+        "attack": {"enum": ["DamageOnly", "ReserveTransfer"]},
+        "externalContextLimit": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "explorationPercent": {"type": "integer", "minimum": 0, "maximum": 100},
+        "maximumHealth": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "attackCost": {"$ref": "#/$defs/food"},
+        "attackFoodLimit": {"$ref": "#/$defs/food"},
+        "sameSpeciesOnly": {"type": "boolean"},
+        "checkSpecies": {"type": "boolean"},
+        "survival": {
+          "type": "object",
+          "required": ["upkeepPerRound", "starvationDamage", "gatherAmount", "birthCost", "attackDamage", "healCost", "healHealth", "healAgeReduction", "mutateHealth", "mutateAgeReduction", "eatAgeReduction", "infectCost"],
+          "properties": {
+            "upkeepPerRound": {"$ref": "#/$defs/cost"},
+            "starvationDamage": {"$ref": "#/$defs/cost"},
+            "gatherAmount": {"$ref": "#/$defs/cost"},
+            "birthCost": {"$ref": "#/$defs/cost"},
+            "attackDamage": {"type": "integer", "minimum": 1, "maximum": 20},
+            "healCost": {"$ref": "#/$defs/cost"},
+            "healHealth": {"type": "integer", "minimum": 1, "maximum": 20},
+            "healAgeReduction": {"$ref": "#/$defs/amount"},
+            "mutateHealth": {"$ref": "#/$defs/amount"},
+            "mutateAgeReduction": {"$ref": "#/$defs/amount"},
+            "eatAgeReduction": {"$ref": "#/$defs/amount"},
+            "infectCost": {"$ref": "#/$defs/cost"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "amount": {"type": "integer", "minimum": 0, "maximum": 10},
+    "food": {"$ref": "#/$defs/amount", "description": "Whole food units."},
+    "cost": {"type": "integer", "minimum": 1, "maximum": 10}
+  }
+}

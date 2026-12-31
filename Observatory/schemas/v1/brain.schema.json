@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / selected/brain.json",
+  "description": "State after a completed season. Read selected/decisions-NN.json for actual decision inputs. Arrays are flat and row-major; all brain values are dimensionless.",
+  "type": "object",
+  "required": ["id", "season", "weights", "activations", "learned", "lights", "sameSpeciesOnly", "checkSpecies", "gp16", "turnCount", "lastTurnSeason", "lastLookSeason", "sensorNames"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1},
+    "season": {"type": "integer", "minimum": 0},
+    "weights": {
+      "type": "array", "minItems": 224, "maxItems": 224, "items": {"$ref": "#/$defs/signed"},
+      "description": "8 rows × 28: sensors 0–15, memory 16–23, lights 24–25, bias 26, learning rate 27."
+    },
+    "activations": {"$ref": "#/$defs/vector"},
+    "learned": {"type": "array", "minItems": 8, "maxItems": 8, "items": {"type": "number", "minimum": -0.25, "maximum": 0.25}, "description": "Learned bias by slot."},
+    "lights": {"type": "integer", "minimum": 0, "maximum": 3, "description": "Bit 0 = A, bit 1 = B."},
+    "sameSpeciesOnly": {"type": "boolean"},
+    "checkSpecies": {"type": "boolean"},
+    "gp16": {
+      "type": ["object", "null"], "description": "Null for GP8. GP16 offsets are in cells relative to this organism.",
+      "required": ["weights", "activations", "published", "offsetX", "offsetY"],
+      "properties": {
+        "weights": {
+          "type": "array", "minItems": 264, "maxItems": 264, "items": {"$ref": "#/$defs/signed"},
+          "description": "8 rows × 33: state 0–3, near 4–7, far 8–11, memory 12–19, bias 20, outgoing 21–24, action pushes 25–32."
+        },
+        "activations": {"$ref": "#/$defs/vector"},
+        "published": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"$ref": "#/$defs/signed"}},
+        "offsetX": {"type": "integer", "minimum": -12, "maximum": 12},
+        "offsetY": {"type": "integer", "minimum": -12, "maximum": 12}
+      }
+    },
+    "turnCount": {"type": "integer", "minimum": 0, "maximum": 16},
+    "lastTurnSeason": {"type": ["integer", "null"], "minimum": 0},
+    "lastLookSeason": {"type": ["integer", "null"], "minimum": 0},
+    "sensorNames": {"type": "array", "minItems": 16, "maxItems": 16, "items": {"type": "string"}}
+  },
+  "$defs": {
+    "signed": {"type": "number", "minimum": -1, "maximum": 1},
+    "vector": {"type": "array", "minItems": 8, "maxItems": 8, "items": {"$ref": "#/$defs/signed"}}
+  }
+}

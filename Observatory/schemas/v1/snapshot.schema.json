@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / snapshot or pin manifest.json",
+  "description": "Validate file names here, then verify the files, identities and seasons in the same capture directory. Display details can lag the board.",
+  "type": "object",
+  "required": ["schemaVersion", "viewerId", "runId", "engineRunId", "captureId", "reason", "build", "capturedUtc", "season", "selectedId", "brainSeason", "detailsEngineRunId", "detailsSeason", "detailsSelectedId", "detailsBrainSeason", "imageNote", "readbackMs", "files"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "viewerId": {"$ref": "#/$defs/id"},
+    "runId": {"$ref": "#/$defs/id"},
+    "engineRunId": {"type": "integer"},
+    "captureId": {"$ref": "#/$defs/id"},
+    "reason": {"enum": ["request", "pin", "interval", "event"]},
+    "build": {"type": "string", "minLength": 1},
+    "capturedUtc": {"type": "string", "format": "date-time"},
+    "season": {"type": "integer", "minimum": 0, "description": "Board season at capture; not necessarily an event's season."},
+    "selectedId": {"type": ["integer", "null"], "minimum": 1},
+    "brainSeason": {"$ref": "#/$defs/seasonOrNull"},
+    "detailsEngineRunId": {"type": ["integer", "null"]},
+    "detailsSeason": {"$ref": "#/$defs/seasonOrNull"},
+    "detailsSelectedId": {"type": ["integer", "null"], "minimum": 1},
+    "detailsBrainSeason": {"$ref": "#/$defs/seasonOrNull"},
+    "imageNote": {"type": ["string", "null"]},
+    "readbackMs": {"type": "number", "minimum": 0},
+    "files": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.(json|png)$", "not": {"const": "manifest.json"}},
+      "allOf": [
+        {"contains": {"const": "settings.json"}},
+        {"contains": {"const": "summary.json"}},
+        {"contains": {"const": "viewer.json"}},
+        {"contains": {"const": "actions.json"}},
+        {"contains": {"const": "species.json"}},
+        {"contains": {"const": "board/cells-0000.json"}}
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"selectedId": {"type": "integer"}}},
+      "then": {"properties": {"files": {"allOf": [{"contains": {"const": "selected/organism.json"}}, {"contains": {"const": "selected/dna.json"}}]}}}
+    },
+    {
+      "if": {"properties": {"brainSeason": {"type": "integer"}}},
+      "then": {"properties": {"selectedId": {"type": "integer"}, "files": {"allOf": [{"contains": {"const": "selected/brain.json"}}, {"contains": {"const": "selected/learning.json"}}]}}}
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "seasonOrNull": {"type": ["integer", "null"], "minimum": 0}
+  }
+}

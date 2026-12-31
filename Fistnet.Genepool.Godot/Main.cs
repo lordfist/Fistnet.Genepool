@@ -34,6 +34,7 @@ public partial class Main : Godot.Control
         if (PassiveMode) { RefreshControls(); return; }
         hostWindow = GetWindow(); GetTree().AutoAcceptQuit = false;
         hostWindow.CloseRequested += OnCloseRequested; hostWindow.FocusExited += EndHold;
+        StartObservatory();
         _ = StartSimulationAsync();
     }
 
@@ -60,6 +61,7 @@ public partial class Main : Godot.Control
         UpdateViewStatus();
         if (!closing && simulation?.LatestFrame is { } frame) DisplayFrame(frame);
         UpdateBrain();
+        if (!closing && observatory != null) UpdateObservatory();
     }
 
     public void DisplayFrame(ViewFrame frame, bool forceDetails = false)
@@ -99,6 +101,7 @@ public partial class Main : Godot.Control
             UpdateHighlightBar(); UpdateInspector(); UpdatePatterns(); UpdateActivity(); History.SetFrame(frame);
             detailedFrame = frame; lastDetails = Stopwatch.GetTimestamp();
         }
+        if (changed) observatory?.Offer(frame);
         LastUiUpdateMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
@@ -175,8 +178,10 @@ public partial class Main : Godot.Control
 
     private async Task StopWorkerAsync()
     {
+        Task observation = StopObservatoryAsync();
         var worker = simulation;
         if (worker != null) { await worker.StopAsync(); worker.Dispose(); simulation = null; }
+        await observation;
     }
 
     private async void OnCloseRequested()
@@ -190,5 +195,17 @@ public partial class Main : Godot.Control
         closing = true;
         if (hostWindow != null && GodotObject.IsInstanceValid(hostWindow)) { hostWindow.CloseRequested -= OnCloseRequested; hostWindow.FocusExited -= EndHold; }
         if (simulation != null) _ = simulation.StopAsync();
+        // --quit-after and direct scene removal skip OnCloseRequested. There will be no
+        // next UI tick for an async continuation. Join only the detached writer, never
+        // a Godot continuation. An interrupted write is recovered at the next lease.
+        if (observatory is { } session)
+        {
+            observatory = null;
+            CancelDrawRequest();
+            if (!discardEncoding && encoding is { IsCompletedSuccessfully: true }) session.Submit(encoding.Result);
+            session.Dispose();
+            if (!session.Completion.Wait(TimeSpan.FromSeconds(3)))
+                GD.PushWarning("Observatory: timed out publishing final status.");
+        }
     }
 }

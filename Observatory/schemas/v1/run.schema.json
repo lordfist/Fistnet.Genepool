@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genepool Observatory v1 / runs/{runId}/run.json",
+  "type": "object",
+  "required": ["schemaVersion", "viewerId", "runId", "engineRunId", "startedUtc", "firstSeason", "build", "seed", "mode"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "viewerId": {"$ref": "#/$defs/id", "description": "One viewer session, possibly across restarts."},
+    "runId": {"$ref": "#/$defs/id", "description": "Directory name; distinct even for repeated seeds."},
+    "engineRunId": {"type": "integer", "description": "Local engine counter; not a portable identifier."},
+    "startedUtc": {"type": "string", "format": "date-time", "description": "UTC when the writer opened the run."},
+    "firstSeason": {"type": "integer", "minimum": 0, "description": "First frame seen; retained chart points may start earlier."},
+    "build": {"type": "string", "minLength": 1, "description": "Control assembly module version ID; not a Git commit."},
+    "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+    "mode": {"enum": ["Production", "DeterministicReference"]}
+  },
+  "$defs": {"id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}
+}

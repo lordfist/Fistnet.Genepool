@@ -14,6 +14,8 @@ public partial class Main
         var frame = DisplayedFrame;
         if (frame == null) { Welcome(); return; }
         var selected = frame.Selected;
+        inspectorSeason = frame.Season;
+        inspectorId = selected?.Id == selectedId ? selectedId : null;
         if (selected == null || selected.Id != selectedId)
         {
             if (selectedId.HasValue && selectionCommand != 0 && frame.AcknowledgedCommand >= selectionCommand)
@@ -82,6 +84,7 @@ public partial class Main
     private void UpdatePatterns()
     {
         if (DisplayedFrame is not { } frame) return;
+        patternsSeason = frame.Season;
         var scroll = (ScrollContainer)patternList.GetParent(); int previous = scroll.ScrollVertical;
         foreach (Node child in patternList.GetChildren()) { if (child == heldPart) EndHold(); patternList.RemoveChild(child); child.QueueFree(); }
         int index = 0;

@@ -96,6 +96,13 @@ public partial class Main
 
     public override void _UnhandledKeyInput(InputEvent input)
     {
+        if (!closing && observatory != null && input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F8,
+            ShiftPressed: false, CtrlPressed: false, AltPressed: false, MetaPressed: false })
+        {
+            // A pin can supersede an automatic request. Do not satisfy it with a pre-keypress picture.
+            if (encoding != null) discardEncoding = true;
+            observatory.Pin(); GetViewport().SetInputAsHandled(); return;
+        }
         if (built && BrainLarge.Visible && !Settings.Visible && input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         { ShowBrainLarge(false); GetViewport().SetInputAsHandled(); return; }
         if (!built || input is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.H, CtrlPressed: false, AltPressed: false, MetaPressed: false }) return;

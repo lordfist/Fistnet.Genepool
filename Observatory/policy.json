@@ -1,0 +1,10 @@
+{
+  "budgetMiB": 256,
+  "pinMiB": 64,
+  "snapshotsPerRun": 32,
+  "completedRuns": 10,
+  "maxDays": 7,
+  "intervalSeconds": 0,
+  "populationDropPercent": 0,
+  "dominancePercent": 0
+}
